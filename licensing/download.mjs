@@ -17,18 +17,20 @@ function page(release, message = '', status = 200) {
   input,button{box-sizing:border-box;font:inherit;border:1px solid #555;border-radius:8px;padding:10px 14px}
   input{width:100%;margin:6px 0 16px;background:#18181b;color:inherit}
   button{background:#f5f3ee;color:#171719;cursor:pointer;margin:0 6px 8px 0}
-  p{color:#cbc9c5}
+  p{color:#cbc9c5} a{color:inherit}
 </style>
 <main><img src="/logo.svg" width="56" height="56" alt="">
 <h1>Svara Pilot</h1>
-${ready ? `<p>Enter your access code and choose your system. Use the same code when you open Svara.</p>
+${ready ? `<p>Version ${release.slice(1)}</p>
+<p>Enter your access code and choose your system. Use the same code when you open Svara.</p>
 <form method="post" action="/download">
 <label for="code">Access code</label>
 <input id="code" name="code" required maxlength="36" autocomplete="off" spellcheck="false">
 <button name="platform" value="mac">Mac with Apple Silicon</button>
 <button name="platform" value="windows">Windows x64</button>
 </form>${message ? `<p role="alert"><strong>${message}</strong></p>` : ''}
-<p>On Windows 11, open the installer. On macOS 14 or later, extract the ZIP and open Svara Pilot.</p>`
+<p>On Windows 11, open the installer. On macOS 14 or later, extract the ZIP and open Svara Pilot.</p>
+<p>The pilot can show a publisher warning. If macOS blocks the app, see <a href="https://support.apple.com/en-us/102445">Apple’s guide to opening apps safely</a>.</p>`
     : '<p>Pilot downloads are temporarily unavailable.</p>'}</main></html>`, {
     status,
     headers: {

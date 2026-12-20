@@ -23,6 +23,8 @@ test("pilot downloads require a code and both installers use one release", async
     });
   }
   const release = "v0.5.0-alpha.1";
+  const page = await download(new Request("https://svara.test/download"), db, bucket, release);
+  assert.match(await page.text(), /Version 0\.5\.0-alpha\.1/);
   assert.equal((await download(request("mac"), db, bucket)).status, 503);
   assert.equal((await download(request("mac", "invalid"), db, bucket, release)).status, 403);
   assert.deepEqual(requests, []);

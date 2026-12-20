@@ -10,7 +10,7 @@ The pilot runs on Apple Silicon Macs with macOS 14 or later and on Windows 11 x6
 2. Set `TRIAL_URL=https://svara-pilot.lowkal-audio-737a.workers.dev` for both packaging commands. Run `bash desktop/trial-mac.sh` and `bash desktop/windows.sh` on Apple Silicon. The Windows build requires the .NET 10 SDK and NSIS. Both packages include the local audio tools.
 3. Upload both files to the private R2 bucket. Use the keys `releases/<tag>/Svara-Mac.zip` and `releases/<tag>/Svara-Windows-Setup.exe`. Upload the exact `dist/app.js` as `ui/<SHA-256>.js` in the same bucket. Use the SHA-256 of the file bytes. Keep the keys for all active releases.
 4. Create a private GitHub draft prerelease for the candidate commit. Attach both installers and the SHA-256 checksums. Set the temporary `SVARA_PILOT_QA_CODE` Actions secret. Push the version tag to run the Windows installer check.
-5. Verify the Mac package with `bash test/trial-mac.sh`. Check activation and library setup from the candidate build. Review the Windows installer and analysis results in GitHub Actions.
+5. Verify the Mac package with `bash test/trial-mac.sh`. Check activation and library setup from the candidate build. Review the Windows installer and analysis results in GitHub Actions. To repeat the installer test, run **Pilot validation** with the release tag.
 
 The Mac build uses an ad hoc signature. The Windows installer is unsigned. Use release signing credentials when they are available.
 

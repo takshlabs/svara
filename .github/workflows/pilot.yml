@@ -1,8 +1,14 @@
 name: Pilot validation
 
 on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Svara release tag to validate
+        required: true
+        type: string
   push:
-    branches: [main, 'codex/pilot*']
+    branches: [main, 'codex/pilot-*', '!codex/pilot-qa']
     tags: ['v*-alpha.*']
 
 permissions:
@@ -33,7 +39,7 @@ jobs:
       - run: node --test test/windows-desktop.test.mjs test/audio-profile.test.mjs
 
   windows-installer:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: windows
     runs-on: windows-2025
     timeout-minutes: 12
@@ -49,8 +55,9 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          SVARA_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          gh release download $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --pattern Svara-Windows-Setup.exe
+          gh release download $env:SVARA_RELEASE_TAG --repo $env:GITHUB_REPOSITORY --pattern Svara-Windows-Setup.exe
           if ($LASTEXITCODE) { throw 'Could not download the candidate installer' }
           $setup = Start-Process -Wait -PassThru -FilePath '.\Svara-Windows-Setup.exe' -ArgumentList '/S'
           if ($setup.ExitCode) { throw "Installer exit code $($setup.ExitCode)" }
@@ -58,7 +65,8 @@ jobs:
             throw 'Missing Svara Pilot Start menu shortcut'
           }
       - name: Activate and import in WebView2
-        run: node test/windows-pilot.mjs
+        shell: powershell
+        run: .\test\windows-pilot.ps1
         env:
           SVARA_PILOT_QA_CODE: ${{ secrets.SVARA_PILOT_QA_CODE }}
       - name: Uninstall the pilot
