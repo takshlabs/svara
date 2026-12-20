@@ -49,12 +49,23 @@ function Find-SvaraElement($name, $type = $null) {
             try {
                 $match = $window.FindFirst($subtree, $filter)
                 if ($match) { return $match }
+                if ($type -eq $types::Button) {
+                    $buttons = $window.FindAll($subtree, $condition::new($element::ControlTypeProperty, $type))
+                    $match = $buttons | Where-Object { ($_.Current.Name -replace '\s+', ' ').Trim() -eq $name } | Select-Object -First 1
+                    if ($match) { return $match }
+                }
             } catch [System.Windows.Automation.ElementNotAvailableException] {
                 # Navigation can replace the accessibility tree.
             }
         }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
+    foreach ($window in $root.FindAll($children, $owner)) {
+        $window.FindAll($subtree, [System.Windows.Automation.Condition]::TrueCondition) |
+            Where-Object { $_.Current.Name } |
+            Select-Object -First 65 |
+            ForEach-Object { Write-Host "$($_.Current.ControlType.ProgrammaticName): $($_.Current.Name)" }
+    }
     throw "Could not find $name in Svara"
 }
 
@@ -108,7 +119,9 @@ try {
     Click-SvaraButton 'Choose XML'
     Select-RekordboxFile (Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml')
     $null = Find-SvaraElement 'Review import'
+    Write-Output 'The Rekordbox review opened from the native picker.'
     Click-SvaraButton 'Import 1 track'
+    $null = Find-SvaraElement 'All Tracks'
     $null = Find-SvaraElement 'Pilot fixture'
     Write-Output 'The native picker and Rekordbox import passed on Windows.'
 
