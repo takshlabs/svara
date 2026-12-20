@@ -34,7 +34,7 @@ $condition = [System.Windows.Automation.PropertyCondition]
 $invoke = [System.Windows.Automation.InvokePattern]::Pattern
 $value = [System.Windows.Automation.ValuePattern]::Pattern
 
-function Find-SvaraElement($name, $type = $null, $parentName = $null) {
+function Find-SvaraElement($name, $type = $null) {
     $owner = $condition::new($element::ProcessIdProperty, $app.Id)
     $filter = $condition::new($element::NameProperty, $name)
     if ($type) {
@@ -46,7 +46,6 @@ function Find-SvaraElement($name, $type = $null, $parentName = $null) {
     do {
         if ($app.HasExited) { throw "Svara closed while waiting for $name" }
         foreach ($window in $root.FindAll($children, $owner)) {
-            if ($parentName -and $window.Current.Name -ne $parentName) { continue }
             try {
                 $match = $window.FindFirst($subtree, $filter)
                 if ($match) { return $match }
@@ -59,8 +58,44 @@ function Find-SvaraElement($name, $type = $null, $parentName = $null) {
     throw "Could not find $name in Svara"
 }
 
-function Click-SvaraButton($name, $parentName = $null) {
-    (Find-SvaraElement $name $types::Button $parentName).GetCurrentPattern($invoke).Invoke()
+function Click-SvaraButton($name) {
+    (Find-SvaraElement $name $types::Button).GetCurrentPattern($invoke).Invoke()
+}
+
+function Select-RekordboxFile($path) {
+    $title = "Select a Rekordbox XML file"
+    $windowType = $condition::new($element::ControlTypeProperty, $types::Window)
+    $dialogTitle = $condition::new($element::NameProperty, $title)
+    $dialogFilter = [System.Windows.Automation.AndCondition]::new($windowType, $dialogTitle)
+    $editType = $condition::new($element::ControlTypeProperty, $types::Edit)
+    $deadline = [DateTime]::UtcNow.AddSeconds(20)
+    do {
+        $dialog = $root.FindFirst($subtree, $dialogFilter)
+        if ($dialog) {
+            $edits = @($dialog.FindAll($subtree, $editType))
+            $filename = $edits | Where-Object { $_.Current.Name -like "File name*" } | Select-Object -First 1
+            if ($filename) { break }
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+    if (-not $filename) {
+        if ($dialog) {
+            $edits | ForEach-Object { Write-Output "Picker field: $($_.Current.Name) [$($_.Current.AutomationId)]" }
+        } else {
+            Write-Output "Svara dialog titles:"
+            $root.FindAll($children, $windowType) | ForEach-Object { Write-Output $_.Current.Name }
+            $window = $root.FindFirst($children, $condition::new($element::ProcessIdProperty, $app.Id))
+            if ($window) {
+                $textType = $condition::new($element::ControlTypeProperty, $types::Text)
+                $window.FindAll($subtree, $textType) | ForEach-Object { Write-Output $_.Current.Name }
+            }
+        }
+        throw "Could not find the file field in the Rekordbox picker"
+    }
+    $filename.GetCurrentPattern($value).SetValue($path)
+    $open = $dialog.FindFirst($subtree, $condition::new($element::NameProperty, "Open"))
+    if (-not $open) { throw "Could not find the Open button in the Rekordbox picker" }
+    $open.GetCurrentPattern($invoke).Invoke()
 }
 
 function Close-Svara($process) {
@@ -84,10 +119,7 @@ try {
     Write-Output 'Svara activated on Windows.'
 
     Click-SvaraButton 'Choose XML'
-    $title = 'Select a Rekordbox XML file'
-    $filename = Find-SvaraElement 'File name:' $types::Edit $title
-    $filename.GetCurrentPattern($value).SetValue((Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml'))
-    Click-SvaraButton 'Open' $title
+    Select-RekordboxFile (Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml')
     $null = Find-SvaraElement 'Review import'
     Click-SvaraButton 'Import 1 track'
     $null = Find-SvaraElement 'Pilot fixture'
