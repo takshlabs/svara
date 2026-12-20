@@ -46,6 +46,7 @@ function Submit({ children }) {
 function Import() {
   const { library, modal, setModal, review, upload, startJob, go } = useApp();
   const ref = useRef();
+  const xmlInput = useRef();
   const r = modal.review;
   const [skip, setSkip] = useState(new Set()),
     [omit, setOmit] = useState(new Set());
@@ -125,6 +126,21 @@ function Import() {
   }
   return (
     <Modal title="Import music">
+      <h3>Rekordbox</h3>
+      <p>In Rekordbox, select File → Export Collection in xml format.</p>
+      <Button
+        icon={ListMusic}
+        onClick={() => library.picker ? review("rekordbox-xml") : xmlInput.current.click()}
+      >
+        Import Rekordbox XML
+      </Button>
+      <input
+        hidden
+        ref={xmlInput}
+        type="file"
+        accept=".xml"
+        onChange={(e) => upload([...e.target.files], "xml")}
+      />
       {library.collection && (
         <Button
           icon={FolderOpen}
@@ -140,10 +156,10 @@ function Import() {
         <>
           <p>Link files in their current location.</p>
           <div className="choices">
-            <Button icon={FileAudio} onClick={() => review(false)}>
+            <Button icon={FileAudio} onClick={() => review("files")}>
               Choose files
             </Button>
-            <Button icon={FolderOpen} onClick={() => review(true)}>
+            <Button icon={FolderOpen} onClick={() => review("folder")}>
               Choose folder
             </Button>
           </div>

@@ -389,24 +389,27 @@ function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  async function review(folder) {
+  async function review(mode) {
     setBusy("Reading library…");
     try {
-      const r = await api("pick", { folder });
+      const picked = await api("pick", { mode });
+      const r = picked.source
+        ? await api("review", { sources: [picked.source.token] })
+        : picked;
       if (r.token) setModal({ type: "import", review: r });
     } finally {
       setBusy("");
     }
   }
-  async function upload(files) {
+  async function upload(files, role) {
     if (!files.length) return;
     const tokens = [];
     try {
       for (const f of files) {
         setBusy("Copying " + (tokens.length + 1) + " of " + files.length);
-        tokens.push(
-          (await api("upload?name=" + encodeURIComponent(f.name), f)).token,
-        );
+        const query = new URLSearchParams({ name: f.name });
+        if (role) query.set("role", role);
+        tokens.push((await api("upload?" + query, f)).token);
       }
       setModal({ type: "import", review: await api("review", { tokens }) });
     } finally {

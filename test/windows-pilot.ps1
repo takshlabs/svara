@@ -118,9 +118,11 @@ try {
     $null = Find-SvaraElement 'Set up your library'
     Write-Output 'Svara activated on Windows.'
 
-    Click-SvaraButton 'Choose XML'
+    Click-SvaraButton 'Skip for now'
+    $null = Find-SvaraElement 'ALL TRACKS' $types::Text
+    Click-SvaraButton 'Import Music'
+    Click-SvaraButton 'Import Rekordbox XML'
     Select-RekordboxFile (Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml')
-    Click-SvaraButton 'Review import'
     $null = Find-SvaraElement 'Review import' $types::Text
     Write-Output 'The Rekordbox review opened from the native picker.'
     Click-SvaraButton 'Import 1 track'

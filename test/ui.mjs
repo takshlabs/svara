@@ -382,7 +382,8 @@ try {
   await page.waitForSelector(".seed-slot");
 
   await btn("Import Music");
-  await page.locator("input[type=file]").setInputFiles({
+  await page.getByRole("button", { name: "Import Rekordbox XML" }).waitFor();
+  await page.locator("input[type=file][multiple]").setInputFiles({
     name: "Test Artist - Test Track.wav",
     mimeType: "audio/wav",
     buffer: render({ ...demo().tracks[0], duration: 32 }),
