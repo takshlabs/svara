@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms
 
 $env:SVARA_FIXTURE_DIR = Join-Path $env:RUNNER_TEMP 'Svara fixtures'
 @'
@@ -67,35 +67,22 @@ function Select-RekordboxFile($path) {
     $windowType = $condition::new($element::ControlTypeProperty, $types::Window)
     $dialogTitle = $condition::new($element::NameProperty, $title)
     $dialogFilter = [System.Windows.Automation.AndCondition]::new($windowType, $dialogTitle)
-    $editType = $condition::new($element::ControlTypeProperty, $types::Edit)
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     do {
         $dialog = $root.FindFirst($subtree, $dialogFilter)
-        if ($dialog) {
-            $edits = @($dialog.FindAll($subtree, $editType))
-            $filename = $edits | Where-Object { $_.Current.Name -like "File name*" } | Select-Object -First 1
-            if ($filename) { break }
-        }
+        if ($dialog) { break }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
-    if (-not $filename) {
-        if ($dialog) {
-            $edits | ForEach-Object { Write-Output "Picker field: $($_.Current.Name) [$($_.Current.AutomationId)]" }
-        } else {
-            Write-Output "Svara dialog titles:"
-            $root.FindAll($children, $windowType) | ForEach-Object { Write-Output $_.Current.Name }
-            $window = $root.FindFirst($children, $condition::new($element::ProcessIdProperty, $app.Id))
-            if ($window) {
-                $textType = $condition::new($element::ControlTypeProperty, $types::Text)
-                $window.FindAll($subtree, $textType) | ForEach-Object { Write-Output $_.Current.Name }
-            }
-        }
-        throw "Could not find the file field in the Rekordbox picker"
-    }
-    $filename.GetCurrentPattern($value).SetValue($path)
-    $open = $dialog.FindFirst($subtree, $condition::new($element::NameProperty, "Open"))
-    if (-not $open) { throw "Could not find the Open button in the Rekordbox picker" }
-    $open.GetCurrentPattern($invoke).Invoke()
+    if (-not $dialog) { throw "The Windows Rekordbox file dialog did not open" }
+
+    # The file name edit control can be absent from the dialog's UI Automation tree.
+    $shell = New-Object -ComObject WScript.Shell
+    if (-not $shell.AppActivate($title)) { throw "Could not focus the Rekordbox file dialog" }
+    [System.Windows.Forms.Clipboard]::SetText($path)
+    [System.Windows.Forms.SendKeys]::SendWait('%n')
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 }
 
 function Close-Svara($process) {
