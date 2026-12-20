@@ -48,10 +48,12 @@ function Find-SvaraElement($name, $type = $null) {
         foreach ($window in $root.FindAll($children, $owner)) {
             try {
                 $match = $window.FindFirst($subtree, $filter)
-                if ($match) { return $match }
+                if ($match -and ($type -ne $types::Button -or $match.Current.IsEnabled)) { return $match }
                 if ($type -eq $types::Button) {
                     $buttons = $window.FindAll($subtree, $condition::new($element::ControlTypeProperty, $type))
-                    $match = $buttons | Where-Object { ($_.Current.Name -replace '\s+', ' ').Trim() -eq $name } | Select-Object -First 1
+                    $match = $buttons | Where-Object {
+                        $_.Current.IsEnabled -and ($_.Current.Name -replace '\s+', ' ').Trim() -eq $name
+                    } | Select-Object -First 1
                     if ($match) { return $match }
                 }
             } catch [System.Windows.Automation.ElementNotAvailableException] {
@@ -118,7 +120,8 @@ try {
 
     Click-SvaraButton 'Choose XML'
     Select-RekordboxFile (Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml')
-    $null = Find-SvaraElement 'Review import'
+    Click-SvaraButton 'Review import'
+    $null = Find-SvaraElement 'Review import' $types::Text
     Write-Output 'The Rekordbox review opened from the native picker.'
     Click-SvaraButton 'Import 1 track'
     $null = Find-SvaraElement 'All Tracks'
