@@ -1,4 +1,4 @@
-# Taalsamhit layout verification
+# Svara layout verification
 
 The [grid specification](docs/LAYOUT-GRID.md) and [Figma workspace frames](https://www.figma.com/design/73rNg04moAhi6UzsitN1CL) define the geometry. The app retains the active theme. Figma shows the module spans together. The app presents the library and map in separate views.
 

@@ -22,6 +22,7 @@ for (const id of ["First", "Second"]) {
   });
 }
 db.setting("samples", false);
+db.setting("setupPending", false);
 db.db.close();
 
 const server = spawn(process.execPath, [process.env.TAAL_SERVER || "server/main.mjs"], {

@@ -7,7 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>Taalsamhit</AssemblyName>
+    <AssemblyName>Svara</AssemblyName>
+    <AssemblyTitle>Svara Pilot</AssemblyTitle>
+    <Product>Svara Pilot</Product>
     <SelfContained>true</SelfContained>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

@@ -4,7 +4,7 @@ using System.Text;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace Taalsamhit;
+namespace Svara;
 
 internal sealed class TrialWindow : Form
 {
@@ -17,13 +17,13 @@ internal sealed class TrialWindow : Form
         Dock = DockStyle.Fill,
         TextAlign = ContentAlignment.MiddleCenter,
         ForeColor = Color.White,
-        Text = "Opening Taalsamhit…",
+        Text = "Opening Svara…",
     };
     private bool showingLicense = true;
 
     internal TrialWindow()
     {
-        Text = "Taalsamhit Trial";
+        Text = "Svara Pilot";
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(16, 16, 24);
@@ -61,7 +61,7 @@ internal sealed class TrialWindow : Form
             };
             core.NavigationCompleted += PageLoaded;
             core.DownloadStarting += SaveDownload;
-            core.AddWebResourceRequestedFilter("https://taalsamhit.invalid/*", CoreWebView2WebResourceContext.All,
+            core.AddWebResourceRequestedFilter("https://svara.invalid/*", CoreWebView2WebResourceContext.All,
                 CoreWebView2WebResourceRequestSourceKinds.Document);
             core.WebResourceRequested += ServeRequest;
             await service.StartAsync(closing.Token);
@@ -70,7 +70,7 @@ internal sealed class TrialWindow : Form
         catch (Exception error) when (error is not OperationCanceledException)
         {
             if (closing.IsCancellationRequested) return;
-            MessageBox.Show(this, error.Message, "Taalsamhit could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, error.Message, "Svara could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
         }
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
@@ -94,7 +94,7 @@ internal sealed class TrialWindow : Form
         using var installer = Process.Start(info) ?? throw new InvalidOperationException("The Windows display runtime could not start.");
         await installer.WaitForExitAsync(closing.Token);
         if (installer.ExitCode != 0)
-            throw new InvalidOperationException("The Windows display runtime could not be installed. Check your internet connection and open Taalsamhit again.");
+            throw new InvalidOperationException("The Windows display runtime could not be installed. Check your internet connection and open Svara again.");
     }
 
     private static bool IsAppPage(string target) => Uri.TryCreate(target, UriKind.Absolute, out var uri) &&
@@ -117,7 +117,7 @@ internal sealed class TrialWindow : Form
         if (!args.IsSuccess)
         {
             if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                startup.Text = "Taalsamhit could not load. Close the window and try again.";
+                startup.Text = "Svara could not load. Close the window and try again.";
             return;
         }
         view.Visible = true;
@@ -138,12 +138,18 @@ internal sealed class TrialWindow : Form
 
     private string[] Pick(string mode)
     {
-        if (mode == "folder")
+        if (mode is "folder" or "music-folder")
         {
             using var dialog = new FolderBrowserDialog { Description = "Select a music folder" };
             return dialog.ShowDialog(this) == DialogResult.OK ? [dialog.SelectedPath] : [];
         }
-        using var files = new OpenFileDialog { Title = "Select files for Taalsamhit", Multiselect = true };
+        var xml = mode == "rekordbox-xml";
+        using var files = new OpenFileDialog
+        {
+            Title = xml ? "Select a Rekordbox XML file" : "Select files for Svara",
+            Filter = xml ? "Rekordbox XML (*.xml)|*.xml" : "All files (*.*)|*.*",
+            Multiselect = !xml,
+        };
         return files.ShowDialog(this) == DialogResult.OK ? files.FileNames : [];
     }
 
@@ -159,7 +165,7 @@ internal sealed class TrialWindow : Form
             {
                 var mode = picker.Single();
                 response.Dispose();
-                response = await service.PrepareAsync(Pick(mode), closing.Token);
+                response = await service.PrepareAsync(mode, Pick(mode), closing.Token);
             }
             var body = await response.Content.ReadAsStreamAsync(closing.Token);
             var stream = new WebResponseStream(response, body);

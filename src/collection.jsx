@@ -121,7 +121,7 @@ export function Collection({ search = "" }) {
             <Disc3 size={22} />
           </div>
           <div>
-            <h2>{c.root.split("/").at(-1)}</h2>
+            <h2>{c.root.split(/[\\/]/).filter(Boolean).at(-1)}</h2>
             <small>Last checked {updated}</small>
           </div>
           <Button icon={RefreshCw} disabled={job.busy} onClick={refresh}>
@@ -152,7 +152,7 @@ export function Collection({ search = "" }) {
             </div>
             <div>
               <h2>Rekordbox snapshot</h2>
-              <small>{c.xml.split("/").at(-1)}</small>
+              <small>{c.xml.split(/[\\/]/).at(-1)}</small>
             </div>
           </div>
           <dl className="audit">
@@ -167,7 +167,7 @@ export function Collection({ search = "" }) {
           </dl>
           {!!c.aliasCueDifferences && (
             <p>
-              When two records refer to one file, Taalsamhit uses the cues from
+              When two records refer to one file, Svara uses the cues from
               the current path. The XML snapshot keeps both records.
             </p>
           )}

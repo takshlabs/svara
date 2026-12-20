@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
-import { join, basename, extname } from "node:path";
+import { join, basename, extname, isAbsolute, win32 } from "node:path";
 import {
   mkdirSync,
   existsSync,
@@ -10,10 +10,10 @@ import {
 } from "node:fs";
 import { stat, readdir, readFile } from "node:fs/promises";
 import { demo, render } from "./demo.mjs";
-import { parseLibrary, audioFile, manifest, serialize } from "./formats.mjs";
+import { parseLibrary, audioFile, manifest, serialize, trackPathKey } from "./formats.mjs";
 import { appearance } from "../src/appearance.mjs";
 import { keys, clamp, camelot } from "../src/music.mjs";
-import { applyXml, decode, sync } from "./source.mjs";
+import { applyXml, decode, saveSourceLists, sync } from "./source.mjs";
 import { classify, available } from "../ml/tagger.mjs";
 import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
@@ -101,6 +101,7 @@ export class Library {
         tracks.forEach((t) => this.save(t));
         lists.forEach((l) => this.saveList(l));
         this.setting("initialized", true);
+        this.setting("setupPending", true);
       });
     this.pending = new Map();
     this.job = { busy: false };
@@ -176,7 +177,8 @@ export class Library {
       dir: this.dir,
       collection: this.setting("collection"),
       appearance: appearance(this.setting("appearance")),
-      layout: this.setting("layout") || "grid",
+      layout: this.setting("layout") || "list",
+      setupPending: this.setting("setupPending") === true,
       mixes: this.setting("mixes") || {},
     };
   }
@@ -261,6 +263,7 @@ export class Library {
   mutate({ action, list, id, ids, value }) {
     this.atomic(() => {
       if (action === "samples") this.setting("samples", !!value);
+      else if (action === "complete-setup") this.setting("setupPending", false);
       else if (action === "appearance")
         this.setting("appearance", appearance(value));
       else if (action === "layout" && ["list", "dense", "grid"].includes(value))
@@ -368,10 +371,14 @@ export class Library {
   }
   async prepare(files) {
     const tracks = new Map(),
+      manifests = [],
       lists = [],
       errors = [];
-    const visit = async (path, filename) => {
+    let relinked = 0;
+    const visit = async ({ path, filename, role }) => {
       try {
+        if (role === "xml" && extname(path).toLowerCase() !== ".xml")
+          throw Error("Select a Rekordbox collection XML file.");
         const info = await stat(path);
         if (info.isDirectory()) {
           for (const entry of await readdir(path, { withFileTypes: true }))
@@ -380,40 +387,99 @@ export class Library {
               !entry.isSymbolicLink() &&
               (entry.isDirectory() ||
                 audioFile.test(entry.name) ||
-                manifest.test(entry.name))
+                (!role && manifest.test(entry.name)))
             )
-              await visit(join(path, entry.name));
+              await visit({ path: join(path, entry.name), role });
         } else if (audioFile.test(path)) {
-          tracks.set(path, { ...tracks.get(path), filename });
-        } else if (manifest.test(path)) {
+          tracks.set(trackPathKey(path), {
+            path, size: info.size, meta: { filename }, present: true,
+          });
+        } else if (role !== "music" && manifest.test(path)) {
           if (info.size > 128 * 1024 * 1024)
             throw Error("Library file exceeds 128 MB");
-          const lib = parseLibrary(path, await readFile(path));
-          errors.push(...(lib.warnings || []));
-          for (const [p, meta] of lib.tracks)
-            tracks.set(p, { ...tracks.get(p), ...meta });
-          for (const list of lib.lists)
-            lists.push({
-              ...list,
-              name:
-                filename && list.name === basename(path, extname(path))
-                  ? basename(filename, extname(filename))
-                  : list.name,
-            });
+          manifests.push({ path, filename, role });
         }
       } catch (e) {
         errors.push(basename(path) + ": " + e.message);
       }
     };
-    for (const { path, filename } of files) await visit(path, filename);
+    for (const file of files) await visit(file);
+    const byIdentity = new Map();
+    const identity = (name, size) =>
+      JSON.stringify([name.normalize("NFC").toLowerCase(), size]);
+    for (const entry of manifests.length ? tracks.values() : []) {
+      const key = identity(entry.meta.filename || basename(entry.path), entry.size);
+      // A null value means more than one file has this name and size.
+      byIdentity.set(key, byIdentity.has(key) ? null : entry.path);
+    }
+    for (const { path, filename, role } of manifests) {
+      try {
+        const lib = parseLibrary(path, await readFile(path));
+        const rekordbox = lib.format === "rekordbox";
+        if (role === "xml" && !rekordbox)
+          throw Error("Select a Rekordbox collection XML file.");
+        errors.push(...(lib.warnings || []));
+        const remapped = new Map(),
+          found = new Set(),
+          moved = [];
+        for (const [p, meta] of lib.tracks) {
+          const key = trackPathKey(p);
+          const entry = tracks.get(key);
+          const present = entry?.present ??
+            (isAbsolute(p) && await stat(p).then((s) => s.isFile(), () => false));
+          if (!present && rekordbox) {
+            moved.push([p, meta]);
+            continue;
+          }
+          if (present) found.add(key);
+          tracks.set(key, {
+            path: entry?.path || p,
+            present,
+            meta: { ...entry?.meta, ...meta },
+          });
+        }
+        for (const [p, meta] of moved) {
+          const key = trackPathKey(p);
+          const local = byIdentity.get(identity(win32.basename(p), Number(meta.rekordbox.attributes.Size)));
+          if (local) {
+            const match = trackPathKey(local);
+            remapped.set(key, match);
+            relinked++;
+            if (!found.has(match)) {
+              const entry = tracks.get(match);
+              entry.meta = { ...entry.meta, ...meta };
+              found.add(match);
+            }
+          } else if (!tracks.has(key)) tracks.set(key, { path: p, meta, present: false });
+        }
+        const snapshot = rekordbox ? trackPathKey(filename || path) : undefined;
+        const occurrences = new Map();
+        for (const list of lib.lists) {
+          const name = filename && list.name === basename(path, extname(path))
+            ? basename(filename, extname(filename))
+            : list.name;
+          const key = JSON.stringify([list.folders, name]);
+          const occurrence = occurrences.get(key) || 0;
+          occurrences.set(key, occurrence + 1);
+          lists.push({
+            ...list,
+            name,
+            snapshot,
+            occurrence,
+            paths: list.paths.map((p) => remapped.get(trackPathKey(p)) || trackPathKey(p)),
+          });
+        }
+      } catch (e) {
+        errors.push((filename || basename(path)) + ": " + e.message);
+      }
+    }
     const entries = [];
-    const known = this.db.prepare("SELECT id FROM tracks WHERE path=?");
-    for (const [path, meta] of tracks) {
-      const old = known.get(path);
-      const found = await stat(path)
-        .then((s) => s.isFile())
-        .catch(() => false);
-      entries.push({ path, meta, old: old?.id, missing: !found });
+    const known = new Map(
+      this.db.prepare("SELECT path,id FROM tracks WHERE path IS NOT NULL").all()
+        .map(({ path, id }) => [trackPathKey(path), id]),
+    );
+    for (const [key, { path, meta, present }] of tracks) {
+      entries.push({ path, meta, old: known.get(key), missing: !present });
     }
     const token = uid();
     this.pending.set(token, { entries, lists });
@@ -428,17 +494,19 @@ export class Library {
         missing,
       })),
       lists: lists.map((l) => l.name),
+      relinked,
       errors,
     };
   }
-  start({ token, selection, playlists }) {
+  start({ token, selection, playlists, setup }) {
     const batch = this.pending.get(token);
     if (!batch || this.job.busy)
       throw Error("Import unavailable. Check the active import.");
-    this.pending.delete(token);
     const entries = selection
       .map((i) => batch.entries[i])
       .filter((t) => t && !t.missing);
+    if (!entries.length) throw Error("Select tracks to import.");
+    this.pending.delete(token);
     const job = (this.job = {
       busy: true,
       total: entries.length,
@@ -446,11 +514,12 @@ export class Library {
       added: 0,
       errors: [],
       name: "",
+      setup: setup === true && this.setting("setupPending") === true,
     });
     this.run(
       job,
       entries,
-      playlists.map((i) => batch.lists[i]),
+      playlists.map((i) => batch.lists[i]).filter(Boolean),
     )
       .catch((e) => job.errors.push(e.message))
       .finally(() => (job.busy = false));
@@ -458,12 +527,18 @@ export class Library {
   async run(job, entries, lists) {
     const known = new Map(),
       recent = [];
-    for (const { path, meta, old } of entries) {
+    const prior = new Map(
+      this.db.prepare("SELECT path,id FROM tracks WHERE path IS NOT NULL").all()
+        .map(({ path, id }) => [trackPathKey(path), id]),
+    );
+    for (const { path, meta } of entries) {
+      const key = trackPathKey(path);
+      const old = known.get(key) || prior.get(key);
       job.name = meta.filename || basename(path);
       try {
         if (old) {
           if (meta.rekordbox) this.save(applyXml(this.get(old), meta));
-          known.set(path, old);
+          known.set(key, old);
           continue;
         }
         const id = uid();
@@ -492,7 +567,7 @@ export class Library {
           });
           if (this.setting("samples") === null) this.setting("samples", false);
         });
-        known.set(path, id);
+        known.set(key, id);
         recent.push(id);
         job.added++;
       } catch (e) {
@@ -503,7 +578,15 @@ export class Library {
     }
     this.atomic(() => {
       if (recent.length) this.setting("recent", recent);
+      const importedSnapshots = new Map();
       for (const l of lists) {
+        const { snapshot } = l;
+        if (snapshot) {
+          const group = importedSnapshots.get(snapshot) || [];
+          group.push(l);
+          importedSnapshots.set(snapshot, group);
+          continue;
+        }
         const ids = l.paths.map((p) => known.get(p)).filter(Boolean);
         if (ids.length)
           this.saveList({
@@ -514,6 +597,10 @@ export class Library {
             chapters: [{ name: "Tracks", ids, target: 0 }],
           });
       }
+      for (const [snapshot, group] of importedSnapshots)
+        saveSourceLists(this, group, known, snapshot);
+      if (job.setup && known.size && !job.errors.length)
+        this.setting("setupPending", false);
     });
   }
   cover(id) {

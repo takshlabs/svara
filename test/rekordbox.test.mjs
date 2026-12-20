@@ -186,6 +186,20 @@ test("Literal hashes, question marks and percent signs survive Rekordbox file UR
   assert.ok(parse(source.replaceAll("50%25%20", "50%%20")).tracks.has(path));
 });
 
+test("Rekordbox reads Windows drives and UNC shares and matches case-only playlist paths", () => {
+  const xml = fixture
+    .replace(/file:\/\/localhost\/tmp\/Bj[^"]+/, "file://localhost/d%3A/Music/Bj%C3%B6rk%20%231%20&amp;%2050%25.flac")
+    .replace('Location="file://localhost/tmp/धुन%20✨.aiff"', 'Location="file://NAS/Shared/धुन%20✨.aiff"')
+    .replace('Key="file://localhost/tmp/धुन%20✨.aiff"', 'Key="file://nas/shared/धुन%20✨.AIFF"');
+  const result = parse(xml);
+  const drive = "d:\\Music\\Björk #1 & 50%.flac";
+  const share = "\\\\nas\\Shared\\धुन ✨.aiff";
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual([...result.tracks.keys()], [drive, share]);
+  assert.deepEqual(result.lists[0].paths, [drive, share, drive]);
+  assert.deepEqual(result.lists[1].paths, [share]);
+});
+
 test("Bad references, invalid timings, and missing files cannot create phantom tracks or cues", () => {
   const xml = fixture
     .replace('Start="0.0915"', 'Start="NaN"')

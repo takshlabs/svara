@@ -20,7 +20,7 @@ export function appearance(value) {
     style:
       typeof value?.style === "string" && Object.hasOwn(styles, value.style)
         ? value.style
-        : "studio",
+        : "ink",
     font:
       typeof value?.font === "string" && Object.hasOwn(fonts, value.font)
         ? value.font

@@ -4,22 +4,22 @@ import {randomUUID} from 'node:crypto';
 import {digest} from '../licensing/access.mjs';
 
 const notices = new Map([
- ['invalid', 'Check your license code and try again.'],
- ['used', 'This license code is active on another installation.'],
- ['revoked', 'This license code has been revoked. Contact the person who gave you the code.'],
+ ['invalid', 'Check your access code and try again.'],
+ ['used', 'This access code is active on another installation.'],
+ ['revoked', 'This access code is inactive. Contact the pilot team.'],
 ]);
 
 function licensePage(message, expired) {
  const removal = process.platform === 'win32'
-  ? 'Close Taalsamhit. Open Settings, then Apps, then Installed apps. Select Uninstall for Taalsamhit Trial.'
-  : 'Quit the app. Move Taalsamhit Trial.app to the Trash.';
+  ? 'Close Svara. Open Settings, then Apps, then Installed apps. Select Uninstall for Svara Pilot.'
+  : 'Quit Svara. Move Svara Pilot to the Trash.';
  const content = expired
-  ? `<h1>Your trial has ended</h1><p>This version of Taalsamhit is no longer available. You can remove it and wait for the next version.</p><h2>Remove this version</h2><p>${removal}</p>`
-  : `<h1>Activate your trial</h1><p>Your free trial lasts seven days from activation. Stay online to use the app.</p><p>A later version will cost ₹99 per month. This trial is free.</p>
-<form id="license-form"><label for="invite">License code</label><input required id="invite" autocomplete="off" spellcheck="false" maxlength="36"><button>Activate trial</button><output role="status">${message}</output></form>`;
- return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Taalsamhit · Private trial</title>
-<style>body{background:#101018;color:#fffaf6;display:grid;place-items:center;min-height:100vh;margin:0;font:16px/1.45 system-ui}main{box-sizing:border-box;width:min(100%,465px);padding:24px 32px}small{color:#ffab72;letter-spacing:.075em}h1{font-size:32px;line-height:1.15;margin:10px 0}h2{font-size:18px;margin:20px 0 0}p{color:#d4c9d1;margin:10px 0}form{margin-top:16px}input,button{display:block;width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #635762;background:#211b23;color:inherit;margin:6px 0 10px}input:focus-visible,button:focus-visible{outline:2px solid #ffc3a1;outline-offset:2px}button{background:#ffab72;color:#231008;cursor:pointer}output{color:#ffbd91}</style>
-<main data-license-screen><small>TAALSAMHIT PRIVATE TRIAL</small>${content}</main><script src="/trial.js"></script></html>`;
+  ? `<h1>Your trial has ended</h1><p>This version of Svara is no longer available. You can remove it and wait for the next version.</p><h2>Remove this version</h2><p>${removal}</p>`
+  : `<h1>Activate Svara Pilot</h1><p>Enter the access code you used to download Svara. Your seven days start when you activate. Stay online while you use Svara.</p>
+<form id="license-form"><label for="invite">Access code</label><input required id="invite" autocomplete="off" spellcheck="false" maxlength="36"><button>Activate</button><output role="status">${message}</output></form>`;
+ return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Svara Pilot</title>
+<style>body{background:#101012;color:#f5f3ee;display:grid;place-items:center;min-height:100vh;margin:0;font:16px/1.45 system-ui}main{box-sizing:border-box;width:min(100%,465px);padding:24px 32px}h1{font-size:28px;line-height:1.15;margin:10px 0}h2{font-size:18px;margin:20px 0 0}p{color:#cbc9c5;margin:10px 0}form{margin-top:16px}input,button{display:block;width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #555;background:#18181b;color:inherit;margin:6px 0 10px}input:focus-visible,button:focus-visible{outline:2px solid #f5f3ee;outline-offset:2px}button{background:#f5f3ee;color:#171719;cursor:pointer}output{color:#ffbfad}</style>
+<main data-license-screen><img src="/logo.svg" width="42" height="42" alt="">${content}</main><script src="/trial.js"></script></html>`;
 }
 const script=`(()=>{
 const form=document.querySelector('#license-form');
@@ -65,6 +65,7 @@ async function validate(root,input){
 export async function trialGate(req,res,path,root,body){
  function send(type,text,status=200){res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store'});res.end(text);return true}
  if(path==='/trial.js')return send('text/javascript',script);
+ if(path==='/logo.svg' && req.method==='GET')return false;
  const check=path==='/trial' && req.method==='POST' && req.headers['x-taal']==='1';
  if(check||path==='/'){
  const input=check?(await body(req)).code:null;

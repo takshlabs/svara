@@ -3,13 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ -f desktop/stage.mjs && -f dist/index.html ]] || { echo 'Need desktop/stage.mjs and built dist/' >&2; exit 1; }
-export TMPDIR="${TAAL_SCRATCH:-$HOME/.hermes/cache/scratch}"
+export TMPDIR="${TAAL_SCRATCH:-${TMPDIR:-/tmp}}"
 [[ $TMPDIR == /* ]] || { echo 'TAAL_SCRATCH must be absolute.' >&2; exit 1; }
 mkdir -p "$TMPDIR"
 work=$(mktemp -d "$TMPDIR/taal-windows.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cache=${TAAL_WINDOWS_CACHE:-$TMPDIR/taal-win}
-app="$work/Taalsamhit"
+app="$work/Svara"
 res="$app/resources"
 mkdir -p "$cache" "$res" "$app/notices"
 node desktop/stage.mjs "$res"
@@ -39,7 +39,7 @@ cp desktop/windows-readme.txt "$app/README.txt"
 version=$(node -p 'require("./package.json").version')
 mkdir "$work/icons"
 swift -module-cache-path "$TMPDIR/taal-swift" desktop/icon.swift "$work/icons"
-python3 - "$work/icons" "$work/Taalsamhit.ico" <<'PY'
+python3 - "$work/icons" "$work/Svara.ico" <<'PY'
 from pathlib import Path
 import struct
 import sys
@@ -58,15 +58,15 @@ PY
 
 cp -R desktop/windows "$work/src"
 export DOTNET_GENERATE_ASPNET_CERTIFICATE=false
-"${TAAL_DOTNET:-dotnet}" publish "$work/src/Taalsamhit.Windows.csproj" -c Release -o "$app" \
-  -p:Version="$version" -p:ApplicationIcon="$work/Taalsamhit.ico"
+"${TAAL_DOTNET:-dotnet}" publish "$work/src/Svara.Windows.csproj" -c Release -o "$app" \
+  -p:Version="$version" -p:ApplicationIcon="$work/Svara.ico"
 node --input-type=module - "$work/src/obj/project.assets.json" "$app" <<'JS'
 import { copyFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const assets = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const app = process.argv[3];
-const { runtimeOptions } = JSON.parse(readFileSync(join(app, 'Taalsamhit.runtimeconfig.json'), 'utf8'));
+const { runtimeOptions } = JSON.parse(readFileSync(join(app, 'Svara.runtimeconfig.json'), 'utf8'));
 for (const { name, version } of runtimeOptions.includedFrameworks) {
   const packageName = name.toLowerCase() + '.runtime.win-x64';
   const path = Object.keys(assets.packageFolders).map(root => join(root, packageName, version)).find(existsSync);
@@ -82,10 +82,10 @@ else
   curl -fLsS --retry 3 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o "$app/MicrosoftEdgeWebview2Setup.exe"
 fi
 
-setup="$work/Taalsamhit-Windows-Setup.exe"
+setup="$work/Svara-Windows-Setup.exe"
 "${TAAL_MAKENSIS:-makensis}" -V2 -DOUTPUT="$setup" -DPAYLOAD="$app" -DVERSION="$version" \
-  -DAPP_ICON="$work/Taalsamhit.ico" desktop/windows/setup.nsi
+  -DAPP_ICON="$work/Svara.ico" desktop/windows/setup.nsi
 python3 test/windows-package.py "$app" "$setup"
 mkdir -p release
-mv "$setup" release/Taalsamhit-Windows-Setup.exe
-du -h release/Taalsamhit-Windows-Setup.exe
+mv "$setup" release/Svara-Windows-Setup.exe
+du -h release/Svara-Windows-Setup.exe

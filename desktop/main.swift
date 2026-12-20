@@ -17,7 +17,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     func fail(_ reason: String) {
         if smoke { fputs(reason+"\n", stderr); exit(1) }
         let alert = NSAlert()
-        alert.messageText = "Taalsamhit could not start."
+        alert.messageText = "Svara could not start."
         alert.informativeText = reason
         alert.runModal()
         NSApp.terminate(nil)
@@ -25,7 +25,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit Taalsamhit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Svara", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let item = NSMenuItem()
         menu.addItem(item)
         item.submenu = appMenu
@@ -51,9 +51,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #endif
         window = NSWindow(contentRect:NSRect(origin: .zero, size: initialSize), styleMask:[.titled,.closable,.resizable,.miniaturizable], backing:.buffered, defer:false)
         #if TAAL_TRIAL
-        window.title = "Taalsamhit Trial"
+        window.title = "Svara Pilot"
         #else
-        window.title = "Taalsamhit"
+        window.title = "Svara"
         #endif
         window.appearance = NSAppearance(named:.darkAqua)
         #if TAAL_TRIAL
@@ -64,7 +64,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         window.contentView = web
         window.center()
         #if !TAAL_TRIAL
-        if !smoke { window.setFrameAutosaveName("TaalsamhitStudio") }
+        if !smoke { window.setFrameAutosaveName("SvaraStudio") }
         #endif
         if !smoke { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
         guard let resources = Bundle.main.resourceURL else { return fail("Missing resources.") }
@@ -75,8 +75,12 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
               }) else { return fail("Cannot locate the bundled trial tools. Reinstall the trial in Applications.") }
         let node = bin + "/node"
         let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let support = home + "/Library/Application Support/"
+        let previous = support + "Taalsamhit Trial"
+        let pilotHome = FileManager.default.fileExists(atPath: previous)
+            ? previous : support + "Svara Pilot"
         var env = ["PATH": bin, "HOME": home, "TMPDIR": FileManager.default.temporaryDirectory.path,
-                   "TAAL_HOME": home + "/Library/Application Support/Taalsamhit Trial"]
+                   "TAAL_HOME": pilotHome]
         server.currentDirectoryURL = resources
         #else
         let paths = [FileManager.default.homeDirectoryForCurrentUser.path+"/.local/bin","/opt/homebrew/bin","/usr/local/bin","/usr/bin","/bin"]
@@ -138,10 +142,16 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                     NSApp.terminate(nil)
                 }
                 #else
-                webView.evaluateJavaScript("document.querySelectorAll('.cover-tile').length === 24 && document.querySelector('.cover-art img')?.naturalWidth > 0") { value,error in
-                    guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Cover grid did not load.")}
-                    print("Native WebKit loaded 24 tracks in the cover grid")
-                    NSApp.terminate(nil)
+                webView.evaluateJavaScript("document.querySelector('#setup-title')?.textContent === 'Set up your library' && document.documentElement.dataset.style === 'ink'") { value,error in
+                    guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Library setup did not load.")}
+                    webView.evaluateJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Skip for now').click()")
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
+                        webView.evaluateJavaScript("document.querySelectorAll('.table.list .trackrow').length === 24") { value,error in
+                            guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Crate Table did not load.")}
+                            print("Native WebKit loaded library setup and 24 tracks in Crate Table")
+                            NSApp.terminate(nil)
+                        }
+                    }
                 }
                 #endif
             }

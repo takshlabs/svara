@@ -1,4 +1,4 @@
-namespace Taalsamhit;
+namespace Svara;
 
 internal static class Program
 {
@@ -9,7 +9,7 @@ internal static class Program
         using var instance = new Mutex(true, @"Local\TaalsamhitTrial", out var firstInstance);
         if (!firstInstance)
         {
-            MessageBox.Show("Taalsamhit Trial is already open.", "Taalsamhit Trial");
+            MessageBox.Show("Svara Pilot is already open.", "Svara Pilot");
             return;
         }
 

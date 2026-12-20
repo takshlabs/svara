@@ -2,11 +2,10 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join, relative, basename, dirname, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
-import { audioFile, parseLibrary } from "./formats.mjs";
+import { audioFile, parseLibrary, trackPathKey as pathKey } from "./formats.mjs";
 import { camelot } from "../src/music.mjs";
 import { calibrateCollection } from "./energy.mjs";
 import { classify, available } from "../ml/tagger.mjs";
-const pathKey = (p) => p.normalize("NFC");
 const digest = (v) =>
   createHash("sha256").update(JSON.stringify(v)).digest("hex");
 export async function inventory(root, xml) {
@@ -134,22 +133,23 @@ export function applyXml(t, meta) {
     out.cueConflict = true;
   return out;
 }
-export function saveSourceLists(lib, lists, known) {
+export function saveSourceLists(lib, lists, known, snapshot) {
   const prior = new Map(lib.lists().map((list) => [list.id, list]));
   const seen = new Map(),
     saved = [];
   for (const l of lists) {
+    const name = [...(l.folders || []), l.name],
+      number = l.occurrence ?? (seen.get(JSON.stringify(name)) || 0);
+    seen.set(JSON.stringify(name), number + 1);
     const ids = l.paths.map((p) => known.get(pathKey(p))).filter(Boolean);
     if (!ids.length && l.paths.length) continue;
-    const name = [...(l.folders || []), l.name],
-      number = seen.get(JSON.stringify(name)) || 0;
-    seen.set(JSON.stringify(name), number + 1);
     const record = {
-      id: "rb-" + digest([name, number]).slice(0, 24),
+      id: "rb-" + digest(snapshot ? [snapshot, name, number] : [name, number]).slice(0, 24),
       name: l.name,
       folders: l.folders,
       kind: "playlist",
       origin: "rekordbox",
+      snapshot,
       omitted: l.paths.length - ids.length,
       chapters: [{ name: "Tracks", ids, target: 0 }],
     };
@@ -277,6 +277,7 @@ export async function sync(
     for (const l of lib.lists())
       if (
         l.origin === "rekordbox" &&
+        !l.snapshot &&
         !l.localEdits &&
         !lists.includes(l.id) &&
         config.xml &&

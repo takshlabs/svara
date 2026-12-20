@@ -51,20 +51,20 @@ const mac = process.platform === "darwin",
   win = process.platform === "win32";
 const desktopPipe = process.env.TAAL_DESKTOP_PIPE;
 const desktopToken = process.env.TAAL_DESKTOP_TOKEN;
-const desktopHost = "taalsamhit.invalid";
+const desktopHost = "svara.invalid";
 if (Boolean(desktopPipe) !== Boolean(desktopToken)) {
   throw new Error("The desktop pipe and token must be set together");
 }
-const root =
-  process.env.TAAL_HOME ||
-  join(
-    mac
-      ? join(homedir(), "Library/Application Support")
-      : process.env.LOCALAPPDATA || join(homedir(), ".local/share"),
-    "Taalsamhit",
-  );
+const dataDir = mac
+  ? join(homedir(), "Library/Application Support")
+  : process.env.LOCALAPPDATA || join(homedir(), ".local/share");
+const previousLibrary = join(dataDir, "Taalsamhit");
+const root = process.env.TAAL_HOME || (existsSync(join(previousLibrary, "library.sqlite"))
+  ? previousLibrary
+  : join(dataDir, "Svara"));
 const library = new Library(root),
-  uploads = new Map();
+  uploads = new Map(),
+  sources = new Map();
 const mime = {
   ".mp3": "audio/mpeg",
   ".m4a": "audio/mp4",
@@ -83,13 +83,17 @@ const mime = {
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
 };
-async function pick(folder) {
+async function pick(mode) {
+  const folder = mode === "folder" || mode === "music-folder";
+  const xml = mode === "rekordbox-xml";
+  const prompt = xml ? "Select a Rekordbox XML file" : "Select music for Svara";
   const command = mac
     ? [
         "/usr/bin/osascript",
         [
           "-e",
-          `set myFiles to choose ${folder ? "folder" : "file"} with prompt "Select music for Taalsamhit" with multiple selections allowed
+          `set myFiles to choose ${folder ? "folder" : "file"}${xml ? ' of type {"public.xml"}' : ""} with prompt "${prompt}"${["folder", "files"].includes(mode) ? " with multiple selections allowed" : ""}
+if class of myFiles is not list then set myFiles to {myFiles}
 set output to ""
 repeat with f in myFiles
  set output to output & POSIX path of f & linefeed
@@ -102,7 +106,7 @@ return output`,
         [
           "-NoProfile",
           "-Command",
-          `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.${folder ? "FolderBrowserDialog" : "OpenFileDialog; $d.Multiselect=$true"}; if ($d.ShowDialog() -eq 'OK') { $d.${folder ? "SelectedPath" : "FileNames"} }`,
+          `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.${folder ? "FolderBrowserDialog" : "OpenFileDialog"}; ${xml ? "$d.Filter='Rekordbox XML (*.xml)|*.xml';" : folder ? "" : "$d.Multiselect=$true;"} if ($d.ShowDialog() -eq 'OK') { $d.${folder ? "SelectedPath" : "FileNames"} }`,
         ],
       ];
   try {
@@ -217,7 +221,9 @@ const server = http.createServer(async (req, res) => {
     const send = (value) => res.end(JSON.stringify(value ?? {}));
     if (p === "/upload") {
       const token = randomUUID();
-      uploads.set(token, await library.upload(req, basename(q.get("name"))));
+      const file = await library.upload(req, basename(q.get("name")));
+      const role = q.get("role");
+      uploads.set(token, { ...file, role });
       return send({ token });
     }
     const b = await body(req);
@@ -248,25 +254,35 @@ const server = http.createServer(async (req, res) => {
         library.mutate(b);
         return send();
       case "/pick": {
+        const role = b.mode === "music-folder" ? "music" : b.mode === "rekordbox-xml" ? "xml" : null;
+        const mode = role ? b.mode : b.folder || b.mode === "folder" ? "folder" : "files";
         if (desktopPipe && req.headers["x-taal-picker-result"] !== "1") {
-          res.setHeader("X-Taal-Picker", b.folder ? "folder" : "files");
+          res.setHeader("X-Taal-Picker", mode);
           return send([]);
         }
         const files = desktopPipe
           ? b.paths.filter((path) => typeof path === "string" && isAbsolute(path)).map((path) => ({ path }))
-          : await pick(b.folder);
+          : await pick(mode);
+        if (role && files.length) {
+          const { path } = files[0];
+          const token = randomUUID();
+          sources.set(token, { path, role });
+          if (sources.size > 16) sources.delete(sources.keys().next().value);
+          return send({ source: { token, name: basename(path) || path } });
+        }
         return send(files.length ? await library.prepare(files) : null);
       }
-      case "/review":
-        return send(
-          await library.prepare(
-            b.tokens.map((token) => {
-              const f = uploads.get(token);
-              uploads.delete(token);
-              return f;
-            }),
-          ),
-        );
+      case "/review": {
+        const selected = (b.sources || []).map((token) => sources.get(token));
+        if (selected.includes(undefined)) throw Error("Select the import sources again.");
+        for (const token of b.tokens || []) {
+          const file = uploads.get(token);
+          if (!file) throw Error("Select the import files again.");
+          uploads.delete(token);
+          selected.push(file);
+        }
+        return send(await library.prepare(selected));
+      }
       case "/import":
         library.start(b);
         return send();

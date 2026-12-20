@@ -145,7 +145,7 @@ def library_sample(db, count):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ebur-lib", type=Path, required=True)
-    p.add_argument("--library", type=Path, help="optional read-only Taalsamhit SQLite library")
+    p.add_argument("--library", type=Path, help="optional read-only Svara SQLite library")
     p.add_argument("--samples", type=int, default=12)
     p.add_argument("--baseline", type=Path, help="optional prior server/analyze.mjs, for wall time")
     args = p.parse_args()

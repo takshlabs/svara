@@ -1,4 +1,4 @@
-# Taalsamhit responsive grid
+# Svara responsive grid
 
 ## 1. Figma layout grid
 

@@ -4,20 +4,26 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Microsoft.Web.WebView2.Core;
 
-namespace Taalsamhit;
+namespace Svara;
 
 internal sealed class DesktopService : IDisposable
 {
-    internal static readonly Uri Origin = new("https://taalsamhit.invalid/");
-    internal static readonly string Home = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Taalsamhit Trial");
+    internal static readonly Uri Origin = new("https://svara.invalid/");
+    internal static readonly string Home = PilotHome();
+
+    private static string PilotHome()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var previous = Path.Combine(local, "Taalsamhit Trial");
+        return Directory.Exists(previous) ? previous : Path.Combine(local, "Svara Pilot");
+    }
 
     private static readonly HashSet<string> PrivateHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
         "Connection", "Content-Length", "Host", "Keep-Alive", "Proxy-Connection", "TE", "Trailer",
         "Transfer-Encoding", "Upgrade", "X-Taal-Desktop", "X-Taal-Picker", "X-Taal-Picker-Result",
     };
-    private readonly string pipe = "Taalsamhit-" + Guid.NewGuid().ToString("N");
+    private readonly string pipe = "Svara-" + Guid.NewGuid().ToString("N");
     private readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly HttpClient client;
     private Process? process;
@@ -101,12 +107,12 @@ internal sealed class DesktopService : IDisposable
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     }
 
-    internal async Task<HttpResponseMessage> PrepareAsync(string[] paths, CancellationToken cancellationToken)
+    internal async Task<HttpResponseMessage> PrepareAsync(string mode, string[] paths, CancellationToken cancellationToken)
     {
         using var request = Request("POST", new Uri(Origin, "pick"));
         request.Headers.Add("X-Taal", "1");
         request.Headers.Add("X-Taal-Picker-Result", "1");
-        request.Content = JsonContent.Create(new { paths });
+        request.Content = JsonContent.Create(new { mode, paths });
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     }
 

@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit } from "playwright";
+import { demo, render } from "../server/demo.mjs";
+
+const home = await mkdtemp(join(tmpdir(), "svara-setup-"));
+const server = spawn(process.execPath, ["server/main.mjs"], {
+  env: { ...process.env, TAAL_HOME: home, PORT: "0" },
+  stdio: ["ignore", "pipe", "inherit"],
+});
+const exited = once(server, "exit");
+let browser;
+try {
+  const url = String((await once(server.stdout, "data"))[0]).trim();
+  browser = await (process.env.WEBKIT ? webkit : chromium).launch();
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 720 },
+    reducedMotion: "reduce",
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // Test browser file inputs without opening OS dialogs.
+  await page.route("**/library", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), picker: false },
+    });
+  });
+  await page.goto(url);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("heading", { name: "Set up your library" }).waitFor();
+  assert.equal(await button("Review import").isDisabled(), true);
+  const setup = page.locator(".library-setup");
+  assert.ok(await setup.evaluate((el) => el.scrollWidth <= el.clientWidth));
+
+  const buffer = render({ ...demo().tracks[0], duration: 3 });
+  await page.getByLabel("Choose music files").setInputFiles({
+    name: "Sample.wav",
+    mimeType: "audio/wav",
+    buffer,
+  });
+  await page.getByLabel("Choose XML").setInputFiles({
+    name: "Rekordbox.xml",
+    mimeType: "application/xml",
+    buffer: Buffer.from(`<DJ_PLAYLISTS><COLLECTION>
+      <TRACK TrackID="1" Location="file://localhost/Z:/Old/Sample.wav" Name="Fixture"
+        Size="${buffer.length}" AverageBpm="120">
+        <TEMPO Inizio="0.05" Bpm="120" Metro="4/4" Battito="1"/>
+      </TRACK></COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
+        <NODE Type="1" Name="Opening" KeyType="0"><TRACK Key="1"/></NODE>
+      </NODE></PLAYLISTS></DJ_PLAYLISTS>`),
+  });
+  await button("Review import").click();
+  await page.getByRole("heading", { name: "Review import" }).waitFor();
+  await page.getByText("1 Rekordbox paths linked", { exact: false }).waitFor();
+  await button("Cancel").click();
+  await button("Review import").click();
+  await button("Import 1 track").click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("heading", { name: "All Tracks" }).waitFor();
+  await page.locator(".table.list .trackrow").getByText("Fixture").waitFor();
+  await page
+    .locator(".rekordbox-nav")
+    .getByRole("button", { name: /Opening/ })
+    .waitFor();
+  await page.reload();
+  await page.locator(".table.list .trackrow").getByText("Fixture").waitFor();
+  assert.equal(await setup.count(), 0);
+  assert.equal(await page.title(), "Svara");
+  assert.equal(await page.locator("html").getAttribute("data-style"), "ink");
+  assert.deepEqual(errors, []);
+  console.log("Svara setup, combined import, and restart passed");
+} finally {
+  await browser?.close();
+  server.kill();
+  await exited;
+  await rm(home, { recursive: true, force: true });
+}

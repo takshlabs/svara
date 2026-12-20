@@ -66,6 +66,9 @@ function Import() {
           {r.entries.filter((t) => t.old).length} in library ·{" "}
           {r.entries.filter((t) => t.missing).length} missing
         </p>
+        {r.relinked > 0 && (
+          <p>{r.relinked} Rekordbox paths linked by file name and size.</p>
+        )}
         <div className="review">
           {r.errors.map((msg, i) => (
             <p key={i}>{msg}</p>
@@ -97,8 +100,8 @@ function Import() {
           ))}
         </div>
         <p>
-          Check the paths before import. Existing tracks keep their edits and
-          gain new cue positions from playlists.
+          Check the paths before import. Svara keeps manual edits when it
+          imports Rekordbox cues and beat grids.
         </p>
         <Actions>
           <Button
@@ -107,6 +110,7 @@ function Import() {
             onClick={() =>
               startJob({
                 token: r.token,
+                setup: modal.setup,
                 selection,
                 playlists: r.lists.flatMap((_, i) => (omit.has(i) ? [] : [i])),
               })

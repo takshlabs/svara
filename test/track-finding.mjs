@@ -45,6 +45,7 @@ db.atomic(() => {
   }
 });
 db.setting("samples", false);
+db.setting("setupPending", false);
 db.db.close();
 const server = spawn(process.execPath, ["server/main.mjs"], {
   env: { ...process.env, TAAL_HOME: dir, PORT: "0" },
@@ -88,6 +89,7 @@ try {
     }
   }
   await page.goto(url);
+  await button("Vinyl Grid").click();
   await page
     .locator(".cover-tile")
     .first()
@@ -220,7 +222,7 @@ try {
   await scenario(
     "Library and picker agree on normalized track search",
     async () => {
-      await button("Taalsamhit home").click();
+      await button("Svara home").click();
       await topSearch.fill("after-hours remix bjork");
       await page
         .locator(".cover-tile")

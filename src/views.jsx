@@ -208,7 +208,8 @@ export function Rows({ rows }) {
     sortBy,
     checks,
     layout,
-    query,
+    terms,
+    filters,
     setChecks,
   } = useApp();
   const [ref, { width, height }] = useSize(),
@@ -233,7 +234,7 @@ export function Rows({ rows }) {
     ref.current?.scrollTo(0, 0);
     setTop(0);
     anchor.current = null;
-  }, [sorting, query]);
+  }, [sorting, terms, filters]);
   const offset = Math.max(0, Math.floor(top / size) - 5) * columns;
   const count = Math.max(24, (Math.ceil(height / size) + 11) * columns);
   const checked = new Set(checks);

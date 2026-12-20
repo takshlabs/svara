@@ -5,7 +5,7 @@ import { parseLibrary, serialize } from "../server/formats.mjs";
 import { inventory } from "../server/source.mjs";
 import assert from "node:assert/strict";
 const [dataDir, fixtureDir] = process.argv.slice(2);
-if (!dataDir) throw Error("Supply the Taalsamhit data folder.");
+if (!dataDir) throw Error("Supply the Svara data folder.");
 const db = new DatabaseSync(join(dataDir, "library.sqlite"), {
   readOnly: true,
 });
@@ -72,8 +72,8 @@ if (fixtureDir) {
     .filter((t) => t.cues.some((c) => c.type === 4))
     .slice(0, 4);
   writeFileSync(
-    join(fixtureDir, "Taalsamhit-Interop-Check.xml"),
-    serialize("Taalsamhit Interop Check", selected, "xml"),
+    join(fixtureDir, "Svara-Interop-Check.xml"),
+    serialize("Svara Interop Check", selected, "xml"),
   );
 }
 const withTempo = linked.filter((t) => t.bpm > 0);

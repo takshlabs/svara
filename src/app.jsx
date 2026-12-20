@@ -48,6 +48,7 @@ import { TrackGraph } from "./track-graph";
 import { Inspector, Player } from "./deck";
 import { Collection, PlaylistTree } from "./collection";
 import { Dialogs } from "./dialogs";
+import { LibrarySetup } from "./library-setup";
 import { harmony } from "./music.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
 import "./style.css";
@@ -61,6 +62,7 @@ import "./glass.css";
 import "./appearance.css";
 import "./layout.css";
 import "./track-picker.css";
+import "./library-setup.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -94,7 +96,7 @@ function App() {
       .then(() => api("change", { action: "appearance", value }))
       .catch(() => notify("Could not save appearance. Try again."));
   }
-  const [layout, setLayout] = useState("grid");
+  const [layout, setLayout] = useState("list");
   const [narrow, setNarrow] = useState(window.innerWidth < 980);
   useEffect(() => {
     const resize = () => setNarrow(window.innerWidth < 980);
@@ -316,9 +318,10 @@ function App() {
     a.load();
   }
   useEffect(() => {
+    if (library.setupPending) return;
     load(selected);
     setActive(selected?.id || null);
-  }, [selected?.id]);
+  }, [selected?.id, library.setupPending]);
   const play = () => {
     const a = audio.current;
     a.dataset.auto = "true";
@@ -356,7 +359,7 @@ function App() {
   }
   useEffect(() => {
     const key = (e) => {
-      if (modal || e.defaultPrevented) return;
+      if (!loaded || library.setupPending || modal || e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         if (usesPicker) {
@@ -413,7 +416,7 @@ function App() {
   async function startJob(params) {
     await api("import", params);
     setModal(null);
-    setJob({ busy: true, done: 0, total: params.selection.length });
+    setJob({ busy: true, done: 0, total: params.selection.length, setup: params.setup });
   }
   useEffect(() => {
     if (!job.busy) return;
@@ -423,14 +426,14 @@ function App() {
         setJob(j);
         if (!j.busy) {
           const l = await reload();
-          if (j.added) {
+          if (j.added && !j.setup) {
             go("recent");
             setActive(l.recent[0]);
           }
           const title =
             j.kind === "profiles"
               ? `${j.updated} ${j.updated === 1 ? "track measured" : "tracks measured"}`
-              : j.added + " tracks imported";
+              : `${j.added} ${j.added === 1 ? "track" : "tracks"} imported`;
           if (j.errors.length)
             setModal({ type: "report", title, msg: j.errors });
           else notify(title);
@@ -563,6 +566,13 @@ function App() {
       </button>
     );
   }
+  if (library.setupPending)
+    return (
+      <Context.Provider value={store}>
+        <LibrarySetup />
+        <Dialogs />
+      </Context.Provider>
+    );
   return (
     <Context.Provider value={store}>
       <div
@@ -591,10 +601,10 @@ function App() {
             <button
               className="brand"
               onClick={() => go("all")}
-              aria-label="Taalsamhit home"
+              aria-label="Svara home"
             >
               <img src="/logo.svg" alt="" />
-              <span>Taalsamhit</span>
+              <span>Svara</span>
             </button>
           </div>
           <div className="search">
@@ -644,7 +654,7 @@ function App() {
                 title="Open library sources"
               >
                 <i />{" "}
-                {library.collection?.root?.split("/").at(-1) || "Local library"}
+                {library.collection?.root?.split(/[\\/]/).filter(Boolean).at(-1) || "Local library"}
               </button>
             )}
             <Button

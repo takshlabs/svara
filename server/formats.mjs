@@ -7,26 +7,46 @@ import {
   extname,
   parse,
   relative,
+  win32,
 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { camelot, note } from "../src/music.mjs";
 export const audioFile =
   /\.(mp[23]|m4a|aac|flac|wav|wave|ogg|opus|aif[f]?|alac|wma|caf|ape|wv)$/i;
 export const manifest = /\.(xml|nml|m3u8?|crate)$/i;
+function escapeFileUrl(raw) {
+  // Preserve filename characters that some exports leave unescaped.
+  return raw.replace(/%(?![\da-f]{2})/gi, "%25")
+    .replaceAll("#", "%23")
+    .replaceAll("?", "%3F");
+}
 function location(raw, base) {
   if (!raw) return "";
   try {
-    if (/^file:/i.test(raw)) {
-      // Rekordbox sometimes leaves filename characters unescaped. Preserve the
-      // whole path rather than letting URL parsing drop fragments or queries.
-      const url = raw
-        .replace(/%(?![\da-f]{2})/gi, "%25")
-        .replaceAll("#", "%23")
-        .replaceAll("?", "%3F");
-      return fileURLToPath(url);
-    }
+    if (/^file:/i.test(raw)) return fileURLToPath(escapeFileUrl(raw));
     if (/^\w+:\/\//.test(raw)) return "";
     return resolve(base, raw);
+  } catch {
+    return "";
+  }
+}
+const windowsDrive = /^[a-z]:[\\/]/i;
+const uncPath = /^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+/;
+const windowsAbsolute = (path) => windowsDrive.test(path) || uncPath.test(path);
+export function trackPathKey(path) {
+  return (windowsAbsolute(path) ? win32.normalize(path).toLowerCase() : path)
+    .normalize("NFC");
+}
+function rekordboxLocation(raw, base) {
+  if (windowsAbsolute(raw)) return win32.normalize(raw);
+  if (!/^file:/i.test(raw)) return location(raw, base);
+  try {
+    const url = new URL(escapeFileUrl(raw));
+    // Older exports can encode the drive colon. A host name denotes a UNC share.
+    url.pathname = url.pathname.replace(/^\/([a-z])%3a\//i, "/$1:/");
+    const windows = !!url.hostname || /^\/[a-z]:\//i.test(url.pathname);
+    const path = fileURLToPath(url, { windows });
+    return windowsAbsolute(path) ? win32.normalize(path) : path;
   } catch {
     return "";
   }
@@ -168,6 +188,7 @@ function xmlTrack(node, warnings) {
 
 function parseRekordbox(root, base) {
   const tracks = new Map(),
+    locations = new Map(),
     ids = new Map(),
     lists = [],
     warnings = [];
@@ -175,7 +196,7 @@ function parseRekordbox(root, base) {
   if (!collection) throw Error("Rekordbox XML has no collection");
   for (const node of children(collection, "TRACK")) {
     const id = attr(node, "TrackID");
-    const path = location(attr(node, "Location"), base);
+    const path = rekordboxLocation(attr(node, "Location"), base);
     if (!path || !audioFile.test(path)) {
       warnings.push(
         "Unsupported or missing local location for track " +
@@ -183,10 +204,15 @@ function parseRekordbox(root, base) {
       );
       continue;
     }
-    if (id && ids.has(id) && ids.get(id) !== path)
+    const key = trackPathKey(path);
+    const previous = locations.get(key);
+    if (id && ids.has(id) && ids.get(id) !== (previous || path))
       throw Error("Ambiguous Rekordbox track ID " + id);
-    if (id) ids.set(id, path);
-    if (!tracks.has(path)) tracks.set(path, xmlTrack(node, warnings));
+    if (id) ids.set(id, previous || path);
+    if (!previous) {
+      locations.set(key, path);
+      tracks.set(path, xmlTrack(node, warnings));
+    }
     else warnings.push("Duplicate collection entry for " + basename(path));
   }
   function readFolder(parent, folders) {
@@ -204,7 +230,9 @@ function parseRekordbox(root, base) {
       let missing = 0;
       for (const entry of children(node, "TRACK")) {
         const key = attr(entry, "Key");
-        const path = byPath ? location(key, base) : ids.get(key);
+        const path = byPath
+          ? locations.get(trackPathKey(rekordboxLocation(key, base)))
+          : ids.get(key);
         if (tracks.has(path)) paths.push(path);
         else missing++;
       }
@@ -216,7 +244,7 @@ function parseRekordbox(root, base) {
     }
   }
   readFolder(children(root, "PLAYLISTS")[0], []);
-  return { tracks, lists, warnings };
+  return { tracks, lists, warnings, format: "rekordbox" };
 }
 function plist(el) {
   const children = Array.from(el?.childNodes || []).filter(
@@ -550,7 +578,7 @@ function writeRekordbox(name, tracks, playlists) {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<DJ_PLAYLISTS Version="1.0.0">',
-    '  <PRODUCT Name="Taalsamhit" Version="0.4" Company="TakshLabs"/>',
+    '  <PRODUCT Name="Svara" Version="0.5" Company="TakshLabs"/>',
     '  <COLLECTION Entries="' + collection.size + '">',
     ...Array.from(collection, ([path, t]) => writeTrack(t, ids.get(path))),
     "  </COLLECTION>",

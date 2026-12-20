@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, Button, Modal, useApp } from "./common";
 import { appearance, styles, fonts } from "./appearance.mjs";
+import { version } from "../package.json";
 
 function Appearance() {
   const { look, updateLook } = useApp();
@@ -18,7 +19,7 @@ function Appearance() {
         <h3>Interface style</h3>
         <button
           onClick={() => updateLook(appearance())}
-          disabled={look.style === "studio" && look.font === "auto"}
+          disabled={look.style === appearance().style && look.font === appearance().font}
         >
           <RotateCcw size={14} /> Reset
         </button>
@@ -148,7 +149,7 @@ export function SettingsDialog() {
             Shift + click · Select a range
           </p>
           <p>
-            Taalsamhit 0.4.1 · Local analysis
+            Svara {version} · Local analysis
             <br />
             Genre, mood and cue positions are estimates.
           </p>

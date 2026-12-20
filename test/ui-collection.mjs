@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { transitionPlan } from "../src/grid.mjs";
 
 const [dataDir] = process.argv.slice(2);
-if (!dataDir) throw Error("Supply the Taalsamhit data directory.");
+if (!dataDir) throw Error("Supply the Svara data directory.");
 const dest = mkdtempSync(join(tmpdir(), "taal-ui-collection-"));
 const source = new DatabaseSync(join(dataDir, "library.sqlite"), {
   readOnly: true,

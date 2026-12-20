@@ -25,6 +25,7 @@ try {
   await page.goto(url);
   const btn = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
+  await btn("Skip for now");
   await btn("Close details");
   await page.locator(".inspector").waitFor({ state: "detached" });
   await page.evaluate(() => document.fonts.ready);

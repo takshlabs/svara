@@ -3,7 +3,7 @@ import { classify, available } from "../ml/tagger.mjs";
 import { Library } from "./library.mjs";
 const [dir] = process.argv.slice(2);
 if (!dir || !fs.existsSync(dir + "/library.sqlite"))
-  throw Error("Supply the Taalsamhit library directory");
+  throw Error("Supply the Svara library directory");
 if (!available()) throw Error("Set up the local model. See ml/README.md.");
 const lib = new Library(dir);
 const tracks = lib

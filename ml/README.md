@@ -25,4 +25,4 @@ The model file uses 16.1 MB. The Mac package copies the host runtime only. The n
 
 ## Attribution
 
-Google LLC provides YAMNet under Apache 2.0. See LICENSE.yamnet. The [Google AudioSet ontology](https://research.google.com/audioset/ontology/) is available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The included CSV is the model's class map. Taalsamhit selects and abbreviates some display names. Microsoft provides [ONNX Runtime](https://github.com/microsoft/onnxruntime/tree/v1.31.1) under the MIT license. See LICENSE.onnxruntime and ThirdPartyNotices.txt.
+Google LLC provides YAMNet under Apache 2.0. See LICENSE.yamnet. The [Google AudioSet ontology](https://research.google.com/audioset/ontology/) is available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The included CSV is the model's class map. Svara selects and abbreviates some display names. Microsoft provides [ONNX Runtime](https://github.com/microsoft/onnxruntime/tree/v1.31.1) under the MIT license. See LICENSE.onnxruntime and ThirdPartyNotices.txt.

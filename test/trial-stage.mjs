@@ -17,16 +17,18 @@ try {
  browser=await (process.env.WEBKIT?webkit:chromium).launch();
  const page=await browser.newPage();page.setDefaultTimeout(10000);
  await page.goto(url);await page.locator('#invite').waitFor();
- assert.match(await page.locator('main').innerText(), /seven days from activation/);
- assert.match(await page.locator('main').innerText(), /₹99 per month/);
+ assert.match(await page.locator('main').innerText(), /seven days start when you activate/);
  assert.equal(await page.getByRole('button').count(), 1);
  if(process.env.TRIAL_TEST_CODE){
  await page.fill('#invite','00000000-0000-0000-0000-000000000000');
  await page.click('button');
- await page.getByRole('status').getByText('Check your license code and try again.').waitFor();
- await page.fill('#invite',process.env.TRIAL_TEST_CODE);await page.click('button');await page.waitForSelector('.cover-tile');
- assert.equal(await page.locator('.cover-tile').count(),24);
- await page.reload();await page.waitForSelector('.cover-tile');
+ await page.getByRole('status').getByText('Check your access code and try again.').waitFor();
+ await page.fill('#invite',process.env.TRIAL_TEST_CODE);await page.click('button');
+ await page.getByRole('heading',{name:'Set up your library'}).waitFor();
+ await page.getByRole('button',{name:'Skip for now'}).click();
+ await page.waitForSelector('.table.list .trackrow');
+ assert.equal(await page.locator('.table.list .trackrow').count(),24);
+ await page.reload();await page.waitForSelector('.table.list .trackrow');
  if(process.env.TRIAL_TEST_EXPIRY){
   await page.getByRole('heading',{name:'Your trial has ended'}).waitFor({timeout:35000});
   await page.getByRole('heading',{name:'Remove this version'}).waitFor();

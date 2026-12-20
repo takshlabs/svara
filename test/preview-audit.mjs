@@ -8,7 +8,7 @@ import { transition } from "../server/transition.mjs";
 import { rate } from "../server/mix.mjs";
 
 const [dir] = process.argv.slice(2);
-if (!dir) throw Error("Supply the Taalsamhit data folder.");
+if (!dir) throw Error("Supply the Svara data folder.");
 const db = new DatabaseSync(join(dir, "library.sqlite"), { readOnly: true });
 const tracks = db
   .prepare("SELECT data,path FROM tracks WHERE path IS NOT NULL")

@@ -1,17 +1,18 @@
 Unicode true
 !include "MUI2.nsh"
 
-Name "Taalsamhit Trial"
+Name "Svara Pilot"
 OutFile "${OUTPUT}"
-InstallDir "$LOCALAPPDATA\Programs\Taalsamhit Trial"
+InstallDir "$LOCALAPPDATA\Programs\Svara Pilot"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 Icon "${APP_ICON}"
 UninstallIcon "${APP_ICON}"
 
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TaalsamhitTrial"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SvaraPilot"
+!define PREVIOUS_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TaalsamhitTrial"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\Taalsamhit.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Svara.exe"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -22,31 +23,38 @@ UninstallIcon "${APP_ICON}"
   System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\TaalsamhitTrial") p .r0'
   StrCmp $0 0 +4
   System::Call 'kernel32::CloseHandle(p r0)'
-  MessageBox MB_OK|MB_ICONINFORMATION "Close Taalsamhit Trial and run this setup again."
+  MessageBox MB_OK|MB_ICONINFORMATION "Close Svara and run this setup again."
   Abort
 !macroend
 
 Function .onInit
   SetRegView 64
   !insertmacro CheckClosed
+  IfFileExists "$LOCALAPPDATA\Programs\Taalsamhit Trial\Taalsamhit.exe" 0 +2
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Taalsamhit Trial"
 FunctionEnd
 
 Function un.onInit
   SetRegView 64
+  StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Svara Pilot" +3
   StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Taalsamhit Trial" +2
   Abort
   !insertmacro CheckClosed
 FunctionEnd
 
-Section "Taalsamhit Trial"
+Section "Svara Pilot"
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}/*"
-  CreateShortcut "$SMPROGRAMS\Taalsamhit Trial.lnk" "$INSTDIR\Taalsamhit.exe"
+  Delete "$SMPROGRAMS\Taalsamhit Trial.lnk"
+  CreateShortcut "$SMPROGRAMS\Svara Pilot.lnk" "$INSTDIR\Svara.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Taalsamhit Trial"
+  StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Taalsamhit Trial" 0 +3
+  Delete "$INSTDIR\Taalsamhit.exe"
+  DeleteRegKey HKCU "${PREVIOUS_UNINSTALL_KEY}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Svara Pilot"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "TakshLabs"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\Taalsamhit.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\Svara.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
@@ -54,7 +62,7 @@ Section "Taalsamhit Trial"
 SectionEnd
 
 Section "Uninstall"
-  Delete "$SMPROGRAMS\Taalsamhit Trial.lnk"
+  Delete "$SMPROGRAMS\Svara Pilot.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   RMDir /r "$INSTDIR"
 SectionEnd

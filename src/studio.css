@@ -365,7 +365,7 @@ nav button small {
     display: flex;
   }
 }
-@container tracks (min-width:1350px) {
+@container tracks (min-width:1240px) {
   .row {
     grid-template-columns:
       42px minmax(0, 1fr)

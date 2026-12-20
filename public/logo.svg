@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
-  <linearGradient id="light" x2="1" y2="0.3"><stop stop-color="#ff7323"/><stop offset=".52" stop-color="#ff9969"/><stop offset="1" stop-color="#fff0ed"/></linearGradient>
-  <rect width="36" height="36" rx="6" fill="url(#light)"/>
-  <path d="M7 16v4m5.5-8v12M18 8v20m5.5-14v8m5.5-7v6" stroke="#251008" stroke-width="2.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#171719"/>
+  <path d="M44 18H27a8 8 0 0 0-5.66 13.66L26 36m-6 10h17a8 8 0 0 0 5.66-13.66L38 28"
+        fill="none" stroke="#f5f3ee" stroke-width="5" stroke-linecap="round"/>
 </svg>

@@ -22,7 +22,7 @@ setup = Path(sys.argv[2])
 assert pe(setup)[1] == 2, 'Setup must run as a GUI program'
 with setup.open('rb') as installer:
     assert b'NullsoftInst' in installer.read(2 * 1024 * 1024), 'Missing NSIS installer header'
-assert pe(app / 'Taalsamhit.exe') == (0x8664, 2), 'The app must be an x64 GUI executable'
+assert pe(app / 'Svara.exe') == (0x8664, 2), 'The app must be an x64 GUI executable'
 assert pe(app / 'MicrosoftEdgeWebview2Setup.exe')[1] == 2
 for tool in ('node', 'ffmpeg', 'ffprobe'):
     assert pe(app / 'resources' / 'bin' / f'{tool}.exe')[0] == 0x8664, tool

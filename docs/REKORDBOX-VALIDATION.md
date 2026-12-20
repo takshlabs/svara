@@ -1,8 +1,8 @@
-# Taalsamhit 0.2 validation
+# Svara 0.2 validation
 
 ## Linked collection
 
-The application references the music in `~/Documents/TKZ-Main/TKZ-downloads`. The original Rekordbox 7 export is in the Taalsamhit application data folder. Open **Sources** to see both paths.
+The test used a local music folder and an export from Rekordbox 7. Open **Sources** to see the linked folder and XML file in your library.
 
 | Check | Result |
 | --- | ---: |
@@ -12,14 +12,14 @@ The application references the music in `~/Documents/TKZ-Main/TKZ-downloads`. Th
 | Old paths linked by unique filename and byte size | 28 |
 | Old paths without a match inside the folder | 0 |
 | Rekordbox records outside the linked folder | 328 |
-| Rekordbox playlists in Taalsamhit | 44 |
+| Rekordbox playlists in Svara | 44 |
 | Ordered playlist entries checked | 1,657 |
 | Beat grid segments checked | 1,955 |
 | Cue and loop records checked | 171 |
 | Files processed by the local tag model | 1,419 |
 | Files with at least one model tag suggestion | 1,268 |
 
-The verification checks that export keeps playlist order, repeated positions, grid segment times and meter, and cue details. It reads the output with a fresh parser and compares the values with the source. It also checks the in-scope path choices against the original snapshot. The full snapshot contains 56 playlists and 1,724 records. Playlists with only out-of-scope tracks are absent from Taalsamhit.
+The verification checks that export keeps playlist order, repeated positions, grid segment times and meter, and cue details. It reads the output with a fresh parser and compares the values with the source. It also checks the in-scope path choices against the original snapshot. The full snapshot contains 56 playlists and 1,724 records. Playlists with only out-of-scope tracks are absent from Svara.
 
 Each of the 28 old paths maps to a current path with a Rekordbox record. The app uses the current record when two paths refer to the same file. Four pairs have different cue records. Both records remain available in the XML snapshot. The comparison uses filename and byte size because the original file locations are unavailable.
 
@@ -27,7 +27,7 @@ The **Rekordbox XML** export supports grids, hot cues, memory cues, loop endpoin
 
 ## Analysis results
 
-The tempo estimate matched the Rekordbox BPM within 1% on 1,338 of 1,368 tracks. The independent key estimate agreed on 841 of 1,368 tracks. These compare two analysis systems on this collection. They do not measure accuracy against hand-labeled audio. Taalsamhit uses Rekordbox metadata when available and shows the independent estimate on the **Analysis** tab.
+The tempo estimate matched the Rekordbox BPM within 1% on 1,338 of 1,368 tracks. The independent key estimate agreed on 841 of 1,368 tracks. These compare two analysis systems on this collection. They do not measure accuracy against hand-labeled audio. Svara uses Rekordbox metadata when available and shows the independent estimate on the **Analysis** tab.
 
 The earlier energy estimate gave 1,289 files the highest score. The new scale ranks an audio score within the collection. It uses RMS, pulse strength, bass level, and brightness. It spans 1 to 10, with equal signals sharing a rank. A rescan can change the rank when the collection changes. A manual energy edit keeps its value.
 
@@ -45,9 +45,9 @@ The update adds a source audit, a folder browser, a Rekordbox playlist tree, a c
 npm test
 npm run test:ui
 WEBKIT=1 npm run test:ui
-node test/collection-audit.mjs "$HOME/Library/Application Support/Taalsamhit"
-node test/ui-collection.mjs "$HOME/Library/Application Support/Taalsamhit"
-WEBKIT=1 node test/ui-collection.mjs "$HOME/Library/Application Support/Taalsamhit"
+node test/collection-audit.mjs "/path/to/svara-data"
+node test/ui-collection.mjs "/path/to/svara-data"
+WEBKIT=1 node test/ui-collection.mjs "/path/to/svara-data"
 ```
 
 The tests cover a linked track that moved, repeated playlist positions, manual edits across rescans, grid changes, cue and loop metadata, energy calibration, playback, and XML export. The collection UI checks use a temporary copy of the application database. The app uses the [Rekordbox XML specification](https://cdn.rekordbox.com/files/20200410160904/xml_format_list.pdf).

@@ -1,4 +1,4 @@
-namespace Taalsamhit;
+namespace Svara;
 
 internal sealed class WebResponseStream(HttpResponseMessage response, Stream content) : Stream
 {

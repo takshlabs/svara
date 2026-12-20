@@ -35,6 +35,11 @@ try {
   await page.goto(url);
   const btn = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
+  await page.getByRole("heading", { name: "Set up your library" }).waitFor();
+  assert.equal(await page.locator("html").getAttribute("data-style"), "ink");
+  await btn("Skip for now");
+  await page.locator(".table.list .trackrow").first().waitFor();
+  await btn("Vinyl Grid");
   const modal = page.locator("dialog");
   const firstCover = page.locator(".cover-art").first();
   await page.waitForFunction(() => {
@@ -439,7 +444,7 @@ try {
   await page.waitForSelector('html[data-style="jade"][data-font="mono"]');
   await btn("Settings");
   await chooseStyle("Reset");
-  await page.waitForSelector('html[data-style="studio"][data-font="auto"]');
+  await page.waitForSelector('html[data-style="ink"][data-font="auto"]');
   await modal.getByRole("button", { name: "Library", exact: true }).click();
   await btn("Back up database");
   await page.getByText("Database backup saved").waitFor();

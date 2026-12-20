@@ -1,1 +1,1 @@
-{"name":"taalsamhit-local-tagger","version":"0.1.0","private":true,"type":"module","dependencies":{"onnxruntime-node":"1.31.1"}}
+{"name":"svara-local-tagger","version":"0.1.0","private":true,"type":"module","dependencies":{"onnxruntime-node":"1.31.1"}}
