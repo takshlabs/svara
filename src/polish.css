@@ -1,0 +1,349 @@
+/* Motion confirms deliberate actions. Keep scrolling and transport controls immediate. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --nav: 225px;
+}
+button {
+  transition:
+    background-color 125ms ease-out,
+    color 125ms ease-out;
+}
+.btn,
+.icon,
+.transport .play {
+  transition:
+    background-color 125ms ease-out,
+    color 125ms ease-out,
+    transform 130ms var(--ease-out);
+}
+.btn:not(:disabled):active,
+.icon:not(:disabled):active {
+  transform: scale(0.96);
+}
+.transport .play:active {
+  transform: scale(0.92);
+}
+dialog[open] {
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 185ms var(--ease-out);
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(5px) scale(0.985);
+  }
+}
+dialog:has(.source-view) {
+  width: 620px;
+}
+dialog::backdrop {
+  backdrop-filter: blur(3px);
+}
+.heading h1 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.heading .controls {
+  flex-shrink: 0;
+}
+.row button:focus-visible,
+.cue input:focus-visible {
+  outline-offset: 1px;
+}
+.navgroup button small {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.rekordbox-nav > button,
+.sidebar-folder button {
+  font-size: 12px !important;
+}
+.sidebar-folder {
+  border: 0;
+}
+.sidebar-folder summary {
+  border: 0;
+  padding: 0 7px;
+  min-height: 34px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-weight: 520;
+  gap: 7px;
+  font-size: 12px;
+}
+.sidebar-folder summary:hover,
+.source-folder:hover {
+  background: var(--raised);
+}
+.sidebar-folder summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-folder > div {
+  margin-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.sidebar-folder > div button {
+  padding-left: 7px;
+}
+.collapsed .sidebar-folder summary span,
+.collapsed .sidebar-folder > div {
+  display: none;
+}
+.source-view {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 920px;
+}
+.source-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 19px;
+  background: var(--control);
+  margin: 0 0 14px;
+}
+.source-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.source-head > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.source-head h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+.source-head small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-icon {
+  flex: none;
+  height: 39px;
+  width: 39px;
+  display: grid;
+  place-items: center;
+  background: var(--active);
+  color: var(--accent);
+  border-radius: 8px;
+}
+.source-card p {
+  color: var(--muted);
+  line-height: 1.6;
+  margin-top: 12px;
+}
+.source-card p.path {
+  font-size: 11px;
+}
+.source-stats {
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.source-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.source-stats strong {
+  font-size: 23px;
+  font-weight: 580;
+  letter-spacing: -0.03em;
+}
+.source-stats span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.audit {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 9px 12px;
+  font-size: 12px;
+}
+.audit dt {
+  color: var(--muted);
+}
+.audit dd {
+  margin: 0;
+  font-weight: 550;
+}
+.guide summary {
+  gap: 6px;
+  margin-top: 14px;
+  color: var(--accent);
+  padding-bottom: 0;
+}
+.source-folder {
+  width: 100%;
+  min-height: 41px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  justify-content: flex-start;
+  color: var(--white);
+}
+.source-folder > span {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-folder svg {
+  color: var(--muted);
+}
+.more-folders {
+  align-self: flex-start;
+  margin-top: 14px;
+}
+.subhead > small {
+  margin-left: 6px;
+}
+.cue-slot {
+  display: inline-flex;
+  height: 21px;
+  min-width: 21px;
+  padding: 0 3px;
+  justify-content: center;
+  align-items: center;
+  background: color-mix(in srgb, var(--cue, var(--accent)) 17%, var(--side));
+  color: var(--cue, var(--accent));
+  border-radius: 5px;
+  font-size: 10.5px;
+}
+.cueControls .btn {
+  padding-inline: 8px;
+}
+.cue {
+  gap: 5px;
+}
+.cue > .icon {
+  width: 23px;
+}
+.cue input {
+  padding-inline: 5px;
+}
+.model-tags {
+  margin-top: 15px;
+}
+.model-tags summary {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+.model-tags summary small {
+  margin-right: 0;
+  font-size: 10px;
+}
+.model-tags .tags {
+  margin: 0;
+}
+.model-tags button {
+  color: var(--active-ink);
+  background: var(--raised);
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.model-tags button:hover {
+  background: var(--raised-high);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+  .btn:not(:disabled):active,
+  .icon:not(:disabled):active {
+    transform: none;
+  }
+}
+@media (max-width: 1200px) {
+  :root {
+    --nav: 196px;
+  }
+}
+@media (max-width: 970px) {
+  .rekordbox-nav,
+  .sidebar-folder {
+    display: none;
+  }
+}
+.playlist-info {
+  padding: 8px var(--pad);
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--side);
+  font-size: 11px;
+}
+.analysis-panel h3:not(:first-child) {
+  margin-top: 18px;
+}
+.analysis-panel h3 small {
+  margin-left: 6px;
+  font-weight: 450;
+}
+.analysis-panel .audit {
+  font-size: 11px;
+  align-items: baseline;
+}
+.audio-measurements h3 small {
+  color: var(--muted);
+}
+.catalog-check {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.catalog-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px;
+}
+.catalog-check .audit {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.catalog-check .audit dd {
+  overflow-wrap: anywhere;
+}
+.catalog-check .audit small {
+  display: block;
+  color: var(--muted);
+}
+.catalog-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.catalog-form label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.catalog-form input {
+  min-width: 0;
+  width: 100%;
+}
+.catalog-wide {
+  grid-column: 1 / -1;
+}
+.grid-segment {
+  display: contents;
+}
+.analysis-panel details {
+  margin-top: 15px;
+}

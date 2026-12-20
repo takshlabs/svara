@@ -1,0 +1,1029 @@
+import { AnimatePresence } from "motion/react";
+import {
+  useLayoutEffect,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+} from "react";
+import { createRoot } from "react-dom/client";
+import {
+  LibraryBig,
+  Rows3,
+  Rows4,
+  LayoutGrid,
+  Heart,
+  History,
+  ChartScatter,
+  Waypoints,
+  Layers3,
+  ListMusic,
+  Search,
+  Plus,
+  Settings2,
+  Settings,
+  Upload,
+  Download,
+  Sparkles,
+  SlidersHorizontal,
+  PanelRight,
+  X,
+  LoaderCircle,
+  Pencil,
+  Trash2,
+  Command,
+  ChevronRight,
+  Music2,
+  FolderOpen,
+  Disc3,
+  Menu,
+  ChevronDown,
+  PanelLeft,
+} from "lucide-react";
+import { Context, api, Button, total, Empty } from "./common";
+import { Rows, SetView, Groups } from "./views";
+import { ScatterMap } from "./scatter";
+import { TrackGraph } from "./track-graph";
+import { Inspector, Player } from "./deck";
+import { Collection, PlaylistTree } from "./collection";
+import { Dialogs } from "./dialogs";
+import { harmony } from "./music.mjs";
+import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
+import "./style.css";
+import "./more.css";
+import "./polish.css";
+import "./explore.css";
+import "./studio.css";
+import { SetCanvas } from "./set-canvas";
+import "./set-canvas.css";
+import "./glass.css";
+import "./appearance.css";
+import "./layout.css";
+import "./track-picker.css";
+import { appearance } from "./appearance.mjs";
+const nav = [
+  ["all", "All Tracks", LibraryBig],
+  ["favorites", "Favorites", Heart],
+  ["recent", "Recently Added", History],
+  ["collection", "Sources", Disc3],
+  ["map", "Scatter Map", ChartScatter],
+  ["graph", "Track Graph", Waypoints],
+  ["groups", "Auto Groups", Layers3],
+];
+const colors = [
+  "var(--accent)",
+  "var(--secondary)",
+  "var(--warning)",
+  "var(--success)",
+  "var(--error)",
+];
+function App() {
+  const detailsButton = useRef(null);
+  const [look, setLook] = useState(appearance);
+  const pendingLook = useRef(Promise.resolve());
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.style = look.style;
+    root.dataset.font = look.font;
+  }, [look]);
+  function updateLook(value) {
+    setLook(value);
+    // Serialize rapid changes so the last selection is saved last.
+    pendingLook.current = pendingLook.current
+      .then(() => api("change", { action: "appearance", value }))
+      .catch(() => notify("Could not save appearance. Try again."));
+  }
+  const [layout, setLayout] = useState("grid");
+  const [narrow, setNarrow] = useState(window.innerWidth < 980);
+  useEffect(() => {
+    const resize = () => setNarrow(window.innerWidth < 980);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const [undo, setUndo] = useState(null);
+  const [graphSeed, setGraphSeed] = useState(null);
+  const [explorePanel, setExplorePanel] = useState(false);
+  const [library, setLibrary] = useState({ tracks: [], lists: [], recent: [] }),
+    [loaded, setLoaded] = useState(false),
+    [job, setJob] = useState({}),
+    [notice, setNotice] = useState(""),
+    [page, setPage] = useState("all"),
+    [panel, setPanel] = useState(null),
+    [tab, setTab] = useState("Overview"),
+    [modal, setModal] = useState(null),
+    [search, setSearch] = useState(""),
+    [filters, setFilters] = useState({}),
+    [sorting, setSorting] = useState({}),
+    [order, setManual] = useState(null),
+    [checks, setChecks] = useState([]),
+    [active, setActive] = useState(null),
+    [playing, setPlaying] = useState(false),
+    [busy, setBusy] = useState(""),
+    [manualNav, setCollapsed] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const pickerField = useRef(null);
+  const collapsed = manualNav ?? narrow;
+  useEffect(() => {
+    setCollapsed(null);
+    setPanel(null);
+  }, [narrow]);
+  const audio = useRef(),
+    field = useRef(),
+    timer = useRef();
+  const notify = useCallback((msg) => {
+    setNotice(String(msg));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNotice(""), 4800);
+  }, []);
+  const reload = async () => {
+    const lib = await api("library");
+    setLibrary(lib);
+    setLoaded(true);
+    return lib;
+  };
+  useEffect(() => {
+    const error = (e) => {
+      const msg = e.reason?.message || "Operation failed";
+      if (document.querySelector("dialog[open]"))
+        setModal({ type: "report", title: "Operation failed", msg: [msg] });
+      else notify(msg);
+      e.preventDefault();
+    };
+    window.addEventListener("unhandledrejection", error);
+    reload().then((l) => {
+      setLook(l.appearance);
+      setLayout(l.layout);
+      setJob(l.job);
+    });
+    return () => window.removeEventListener("unhandledrejection", error);
+  }, []);
+  const { tracks, lists, recent } = library;
+  const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  const list = lists.find((l) => l.id === page);
+  const view = nav.find((n) => n[0] === page);
+  const title = list?.name || view?.[1] || "All Tracks";
+  const exploring = page === "map" || page === "graph";
+  const canvas = list?.kind === "set" && list.canvas;
+  const usesPicker = list && !list.origin;
+  const trackIndex = useMemo(
+    () => new Map(tracks.map((t) => [t.id, indexTrack(t)])),
+    [tracks],
+  );
+  const terms = useMemo(() => searchTerms(search), [search]);
+  const details = canvas
+    ? false
+    : exploring
+      ? explorePanel
+      : (panel ?? (!narrow && page !== "collection"));
+  const query = useCallback(
+    (t) => {
+      const f = filters;
+      return (
+        matchesText(trackIndex.get(t.id).text, terms) &&
+        (!f.minBpm || t.bpm >= +f.minBpm) &&
+        (!f.maxBpm || t.bpm <= +f.maxBpm) &&
+        (!f.minEnergy || t.energy >= +f.minEnergy) &&
+        (!f.maxEnergy || t.energy <= +f.maxEnergy) &&
+        (!f.minDance || t.dance >= +f.minDance) &&
+        (!f.rating || t.rating >= +f.rating) &&
+        (!f.genre || f.genre === t.genre) &&
+        (!f.key ||
+          f.key === t.key ||
+          (f.compatible && harmony(f.key, t.key)[0] >= 0.9)) &&
+        (!f.mood || t.mood === f.mood) &&
+        (!f.tag || t.tags.includes(f.tag) || t.ml?.tags?.includes(f.tag)) &&
+        (!f.folder || t.folder === f.folder) &&
+        (!f.bpmSource || t.bpmSource === f.bpmSource)
+      );
+    },
+    [filters, trackIndex, terms],
+  );
+  const rows = useMemo(() => {
+    let items;
+    if (list) {
+      items = list.chapters
+        .flatMap((c) => c.ids)
+        .map((id) => byId.get(id))
+        .filter(Boolean);
+      if (!list.origin) return items;
+    } else {
+      items =
+        page === "favorites"
+          ? tracks.filter((t) => t.fav)
+          : page === "recent" && recent.length
+            ? recent.map((id) => byId.get(id)).filter(Boolean)
+            : page === "recent"
+              ? tracks
+                  .slice()
+                  .sort((a, b) => b.added - a.added)
+                  .slice(0, 50)
+              : tracks;
+    }
+    items = items.filter(query);
+    if (order) {
+      const pos = new Map(order.map((id, i) => [id, i]));
+      items.sort(
+        (a, b) => (pos.get(a.id) ?? Infinity) - (pos.get(b.id) ?? Infinity),
+      );
+    }
+    if (sorting.k) {
+      const k = sorting.k;
+      items.sort(
+        (a, b) =>
+          (sorting.desc ? -1 : 1) *
+          (["bpm", "energy", "duration", "dance", "db"].includes(k)
+            ? (a[k] ?? 0) - (b[k] ?? 0)
+            : String(a[k] ?? "").localeCompare(String(b[k] ?? ""), undefined, {
+                numeric: true,
+              })),
+      );
+    }
+    return items;
+  }, [page, list, tracks, byId, recent, query, order, sorting]);
+  const selected = byId.get(active) || rows[0] || tracks[0];
+  const cursor = useRef(-1);
+  function position(q) {
+    return q[cursor.current] === selected
+      ? cursor.current
+      : q.indexOf(selected);
+  }
+  const go = (id) => {
+    const first = lists
+      .find((list) => list.id === id)
+      ?.chapters.flatMap((c) => c.ids)
+      .find((track) => byId.has(track));
+    if (first && !playing) setActive(first);
+    if (id === "collection" && !narrow) setPanel(null);
+    setUndo(null);
+    if (narrow) {
+      setCollapsed(true);
+      setPanel(false);
+    }
+    setExplorePanel(false);
+    if (id === "graph") setGraphSeed(null);
+    setPage(id);
+    setPickerOpen(true);
+    setSearch("");
+    setChecks([]);
+    setFilters({});
+    setManual(null);
+    setSorting({});
+    setTab("Overview");
+  };
+  function openGraph(track) {
+    go("graph");
+    setGraphSeed(track.id);
+  }
+  useEffect(() => {
+    if (loaded && !list && !view) go("all");
+  }, [list, view, loaded]);
+  useEffect(() => setChecks([]), [query]);
+  const sortBy = (k) => {
+    setManual(null);
+    setSorting({ k, desc: sorting.k === k && !sorting.desc });
+  };
+  const setOrder = (ids) => {
+    setManual(ids);
+    setSorting({});
+  };
+  const edit = async (ids, patch) => {
+    const updated = new Map(
+      (await api("edit", { ids, patch })).map((t) => [t.id, t]),
+    );
+    setLibrary((l) => ({
+      ...l,
+      tracks: l.tracks.map((t) => updated.get(t.id) || t),
+    }));
+  };
+  const change = async (payload) => {
+    await api("change", payload);
+    await reload();
+    setChecks([]);
+  };
+  const saveList = async (next) => {
+    await change({ action: "save", list: next });
+    setUndo(list && list.id === next.id ? list : null);
+  };
+  function load(t) {
+    const a = audio.current;
+    if (a.dataset.id === t?.id) return;
+    a.pause();
+    a.dataset.id = t?.id || "";
+    a.dataset.auto = "false";
+    if (t) a.src = "/audio?id=" + t.id;
+    else a.removeAttribute("src");
+    a.load();
+  }
+  useEffect(() => {
+    load(selected);
+    setActive(selected?.id || null);
+  }, [selected?.id]);
+  const play = () => {
+    const a = audio.current;
+    a.dataset.auto = "true";
+    a.play().catch((e) => {
+      if (e.name === "NotAllowedError") notify("Select Play to enable audio.");
+    });
+  };
+  function select(t, auto = false, index) {
+    if (!t) return;
+    cursor.current =
+      index ?? (t === selected ? position(rows) : rows.indexOf(t));
+    setActive(t.id);
+    load(t);
+    if (auto === true) play();
+  }
+  function toggle(track) {
+    const t = track?.id ? track : selected;
+    if (!t) return;
+    if (t.id === selected?.id && !audio.current.paused) audio.current.pause();
+    else select(t, true);
+  }
+  function step(dir, auto = true) {
+    const q = rows.length ? rows : tracks;
+    const i = position(q);
+    const j = i < 0 ? 0 : (i + dir + q.length) % q.length;
+    if (q[j] === selected && selected) audio.current.currentTime = 0;
+    select(q[j], auto, j);
+  }
+  function seek(n, auto = false, track = selected) {
+    if (!track) return;
+    if (track !== selected) select(track);
+    else load(selected);
+    audio.current.currentTime = n;
+    if (auto) play();
+  }
+  useEffect(() => {
+    const key = (e) => {
+      if (modal || e.defaultPrevented) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        if (usesPicker) {
+          if (canvas && !pickerOpen) setPickerOpen(true);
+          requestAnimationFrame(() =>
+            (pickerField.current || field.current)?.focus(),
+          );
+        } else field.current.focus();
+        return;
+      }
+      if (
+        e.target instanceof Element &&
+        e.target.closest(
+          "input,select,textarea,button,a,summary,[tabindex],[contenteditable=true]",
+        )
+      )
+        return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        toggle();
+      }
+      if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+        e.preventDefault();
+        step(e.key === "ArrowDown" ? 1 : -1, playing);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  async function review(folder) {
+    setBusy("Reading library…");
+    try {
+      const r = await api("pick", { folder });
+      if (r.token) setModal({ type: "import", review: r });
+    } finally {
+      setBusy("");
+    }
+  }
+  async function upload(files) {
+    if (!files.length) return;
+    const tokens = [];
+    try {
+      for (const f of files) {
+        setBusy("Copying " + (tokens.length + 1) + " of " + files.length);
+        tokens.push(
+          (await api("upload?name=" + encodeURIComponent(f.name), f)).token,
+        );
+      }
+      setModal({ type: "import", review: await api("review", { tokens }) });
+    } finally {
+      setBusy("");
+    }
+  }
+  async function startJob(params) {
+    await api("import", params);
+    setModal(null);
+    setJob({ busy: true, done: 0, total: params.selection.length });
+  }
+  useEffect(() => {
+    if (!job.busy) return;
+    const id = setTimeout(async () => {
+      try {
+        const j = await api("status");
+        setJob(j);
+        if (!j.busy) {
+          const l = await reload();
+          if (j.added) {
+            go("recent");
+            setActive(l.recent[0]);
+          }
+          const title =
+            j.kind === "profiles"
+              ? `${j.updated} ${j.updated === 1 ? "track measured" : "tracks measured"}`
+              : j.added + " tracks imported";
+          if (j.errors.length)
+            setModal({ type: "report", title, msg: j.errors });
+          else notify(title);
+        }
+      } catch {
+        setJob({});
+        notify("Could not read library job status.");
+      }
+    }, 500);
+    return () => clearTimeout(id);
+  }, [job]);
+  async function doExport(ids, name, type, listId) {
+    setBusy("Preparing export…");
+    try {
+      const { data } = await api("export", { ids, name, type, listId });
+      const filename = name.replace(/[^\p{L}\p{N} ._-]/gu, "_") + "." + type;
+      if (window.webkit?.messageHandlers?.save)
+        window.webkit.messageHandlers.save.postMessage({ data, filename });
+      else {
+        const a = document.createElement("a");
+        a.download = filename;
+        a.href = URL.createObjectURL(
+          new Blob(
+            [
+              type === "crate"
+                ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+                : data,
+            ],
+            { type: "application/octet-stream" },
+          ),
+        );
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      }
+      setModal(null);
+    } finally {
+      setBusy("");
+    }
+  }
+  const store = {
+    saveMix: async (data) => {
+      const mixes = await api("save-mix", data);
+      setLibrary((lib) => ({ ...lib, mixes }));
+    },
+    refresh: async () => setJob(await api("refresh-collection")),
+    measureAudio: async (id) => {
+      const next = await api("audio-profiles", { id });
+      if (next.busy) setJob(next);
+      else await reload();
+    },
+    focusFolder: (folder) => {
+      go("all");
+      setFilters({ folder });
+    },
+    library,
+    look,
+    updateLook,
+    layout,
+    page,
+    job,
+    tracks,
+    byId,
+    rows,
+    list,
+    selected,
+    select,
+    playing,
+    audio,
+    step,
+    toggle,
+    seek,
+    panel: details,
+    setPanel: exploring ? setExplorePanel : setPanel,
+    openGraph,
+    graphSeed,
+    tab,
+    setTab,
+    modal,
+    setModal,
+    edit,
+    go,
+    change,
+    saveList,
+    query,
+    trackIndex,
+    terms,
+    search,
+    setSearch,
+    pickerField,
+    filters,
+    setFilters,
+    sorting,
+    sortBy,
+    setOrder,
+    checks,
+    setChecks,
+    review,
+    upload,
+    startJob,
+    doExport,
+    notify,
+  };
+  const numFilters = Object.keys(filters).length;
+  const table = ["all", "recent", "favorites"].includes(page) || !!list?.origin;
+  const tempo = useMemo(() => {
+    if (!table) return "";
+    let low = Infinity;
+    let high = 0;
+
+    for (const track of rows) {
+      if (track.bpm > 0) {
+        low = Math.min(low, track.bpm);
+        high = Math.max(high, track.bpm);
+      }
+    }
+    return high ? (low === high ? low : `${low}–${high}`) + " BPM" : "";
+  }, [rows, table]);
+  function navButton([id, label, Icon]) {
+    return (
+      <button
+        key={id}
+        className={page === id ? "active" : ""}
+        title={label}
+        aria-current={page === id ? "page" : undefined}
+        onClick={() => go(id)}
+      >
+        <Icon size={18} />
+        <span>{label}</span>
+        {id === "all" && <small>{tracks.length}</small>}
+      </button>
+    );
+  }
+  return (
+    <Context.Provider value={store}>
+      <div
+        className={
+          "shell " + (collapsed ? "collapsed " : "") + (narrow ? "narrow " : "")
+        }
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.files.length) {
+            e.preventDefault();
+            upload([...e.dataTransfer.files]);
+          }
+        }}
+      >
+        <header className="top">
+          <div className="top-left">
+            <Button
+              icon={PanelLeft}
+              label="Toggle sidebar"
+              aria-expanded={!collapsed}
+              aria-controls="library-nav"
+              onClick={() => setCollapsed(!collapsed)}
+            />
+            <button
+              className="brand"
+              onClick={() => go("all")}
+              aria-label="Taalsamhit home"
+            >
+              <img src="/logo.svg" alt="" />
+              <span>Taalsamhit</span>
+            </button>
+          </div>
+          <div className="search">
+            <Search size={17} />
+            <input
+              ref={field}
+              aria-label="Search"
+              placeholder={
+                page === "collection"
+                  ? "Search folders…"
+                  : usesPicker
+                    ? "Find tracks to add…"
+                    : "Search tracks, artists, BPM, key…"
+              }
+              value={search}
+              onChange={(e) => {
+                if (canvas && !pickerOpen) setPickerOpen(true);
+                setSearch(e.target.value);
+              }}
+            />
+            {search ? (
+              <Button
+                icon={X}
+                label="Clear search"
+                onClick={() => setSearch("")}
+              />
+            ) : (
+              <kbd>⌘ K</kbd>
+            )}
+          </div>
+          <div className="top-right">
+            {job.busy ? (
+              <span className="status" title={job.name}>
+                <LoaderCircle size={15} />
+                {job.total
+                  ? (job.stage || "Analyzing") +
+                    " " +
+                    job.done +
+                    "/" +
+                    job.total
+                  : "Reading collection…"}
+              </span>
+            ) : (
+              <button
+                className="status"
+                onClick={() => go("collection")}
+                title="Open library sources"
+              >
+                <i />{" "}
+                {library.collection?.root?.split("/").at(-1) || "Local library"}
+              </button>
+            )}
+            <Button
+              icon={Upload}
+              label="Import Music"
+              className="primary"
+              disabled={job.busy}
+              onClick={() => setModal({ type: "import" })}
+            >
+              <span>Import Music</span>
+            </Button>
+          </div>
+        </header>
+        {narrow && !collapsed && (
+          <button
+            className="nav-shade"
+            aria-label="Close navigation"
+            onClick={() => setCollapsed(true)}
+          />
+        )}
+        <nav id="library-nav" aria-label="Library navigation">
+          <section>
+            <h4>Library</h4>
+            {nav.slice(0, 4).map(navButton)}
+            <h4>Explore</h4>
+            {nav.slice(4).map(navButton)}
+            {["set", "playlist"].map((kind) => (
+              <div className="navgroup" key={kind}>
+                <h4>
+                  {kind === "set" ? "DJ Sets" : "Playlists"}
+                  <Button
+                    label={kind === "set" ? "New DJ set" : "New playlist"}
+                    icon={Plus}
+                    onClick={() => setModal({ type: "create", kind })}
+                  />
+                </h4>
+                {lists
+                  .filter((l) => l.kind === kind && !l.origin)
+                  .map((l, i) => (
+                    <button
+                      key={l.id}
+                      title={l.name}
+                      className={page === l.id ? "active" : ""}
+                      onClick={() => go(l.id)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        const id = e.dataTransfer.getData("track");
+                        if (id && !l.chapters.some((c) => c.ids.includes(id))) {
+                          saveList({
+                            ...l,
+                            chapters: l.chapters.map((c, i) =>
+                              i ? c : { ...c, ids: c.ids.concat(id) },
+                            ),
+                          });
+                          notify("Added to " + l.name);
+                        }
+                      }}
+                    >
+                      {kind === "set" ? (
+                        <i style={{ background: colors[i % 5] }} />
+                      ) : (
+                        <ListMusic size={17} />
+                      )}
+                      <span>{l.name}</span>
+                    </button>
+                  ))}
+                {!lists.some((l) => l.kind === kind && !l.origin) && (
+                  <button onClick={() => setModal({ type: "create", kind })}>
+                    <Plus size={16} />
+                    <span>New {kind}</span>
+                  </button>
+                )}
+              </div>
+            ))}
+            <PlaylistTree
+              lists={lists.filter((l) => l.origin === "rekordbox")}
+              active={page}
+            />
+          </section>
+          <div className="navbottom">
+            <button
+              aria-label="Settings"
+              onClick={() => setModal({ type: "settings" })}
+            >
+              <Settings size={18} />
+              <span>Settings</span>
+            </button>
+          </div>
+        </nav>
+        <main className={exploring ? "exploring" : undefined}>
+          <div className="workspace">
+            <div className="heading">
+              <div className="heading-title">
+                <h1>
+                  <span title={title}>{title}</span>
+                  {list && (
+                    <Button
+                      icon={Pencil}
+                      label="Edit list"
+                      onClick={() => setModal({ type: "rename", list })}
+                    />
+                  )}
+                </h1>
+                {!exploring && page !== "collection" && (
+                  <p className="library-summary">
+                    <span>
+                      {rows.length.toLocaleString()}{" "}
+                      {rows.length === 1 ? "track" : "tracks"}
+                    </span>
+                    <span>{total(rows)}</span>
+                    {tempo && <span>{tempo}</span>}
+                  </p>
+                )}
+              </div>
+              {page !== "collection" && (
+                <div className="controls">
+                  {checks.length ? (
+                    <>
+                      <Button onClick={() => setChecks([])} icon={X}>
+                        {checks.length} selected
+                      </Button>
+                      <Button
+                        icon={Plus}
+                        onClick={() => setModal({ type: "add", ids: checks })}
+                      >
+                        Add to
+                      </Button>
+                      <Button
+                        icon={Trash2}
+                        label="Remove tracks"
+                        onClick={() =>
+                          setModal({ type: "remove", ids: checks })
+                        }
+                      />
+                    </>
+                  ) : (
+                    <>
+                      {table && (
+                        <div
+                          className="modes"
+                          role="group"
+                          aria-label="Library view"
+                        >
+                          {[
+                            [LayoutGrid, "grid", "Vinyl Grid"],
+                            [Rows3, "list", "Crate Table"],
+                            [Rows4, "dense", "Compact list"],
+                          ].map(([Icon, id, label]) => (
+                            <Button
+                              key={id}
+                              label={label}
+                              icon={Icon}
+                              size={16}
+                              aria-pressed={layout === id}
+                              className="mode"
+                              onClick={() => {
+                                setLayout(id);
+                                api("change", { action: "layout", value: id });
+                              }}
+                            >
+                              {id !== "dense" && <span>{label}</span>}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                      {undo && list && undo.id === list.id && (
+                        <Button
+                          onClick={async () => {
+                            await change({ action: "save", list: undo });
+                            setUndo(null);
+                          }}
+                        >
+                          Undo
+                        </Button>
+                      )}
+                      {list?.origin && (
+                        <Button
+                          icon={Plus}
+                          onClick={() =>
+                            setModal({
+                              type: "create",
+                              kind: "set",
+                              name: list.name,
+                              ids: rows.map((t) => t.id),
+                            })
+                          }
+                        >
+                          New set
+                        </Button>
+                      )}
+                      {order && (
+                        <Button
+                          icon={X}
+                          label="Reset order"
+                          onClick={() => setOrder(null)}
+                        />
+                      )}
+                      <Button
+                        label="Filters"
+                        icon={SlidersHorizontal}
+                        className={numFilters ? "on" : ""}
+                        onClick={() => setModal({ type: "filters" })}
+                      >
+                        <span>Filters</span>
+                        {numFilters ? " (" + numFilters + ")" : ""}
+                      </Button>
+                      {(table || list) && (
+                        <Button
+                          label="Smart Sort"
+                          icon={Sparkles}
+                          className="smart"
+                          disabled={rows.length < 2}
+                          onClick={() => setModal({ type: "sort", list })}
+                        >
+                          <span>Smart Sort</span>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {usesPicker && !canvas && (
+                    <Button
+                      icon={Plus}
+                      label="Find tracks to add"
+                      onClick={() => pickerField.current?.focus()}
+                    >
+                      <span>Add tracks</span>
+                    </Button>
+                  )}
+                  {!exploring && (
+                    <Button
+                      icon={Download}
+                      className="outline"
+                      label="Export"
+                      disabled={!rows.length}
+                      onClick={() =>
+                        setModal({
+                          type: "export",
+                          name: title,
+                          listId: checks.length ? undefined : list?.id,
+                          ids: checks.length ? checks : rows.map((t) => t.id),
+                        })
+                      }
+                    />
+                  )}
+                  {!details && !canvas && selected && (
+                    <Button
+                      icon={PanelRight}
+                      label="Show details"
+                      ref={detailsButton}
+                      onClick={(event) => {
+                        (exploring ? setExplorePanel : setPanel)(true);
+                        if (event.detail === 0)
+                          requestAnimationFrame(() =>
+                            document
+                              .getElementById("track-details")
+                              ?.focus({ preventScroll: true }),
+                          );
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+            {numFilters > 0 && page !== "collection" && (
+              <div className="pills">
+                {Object.entries(filters).map(([name, value]) => (
+                  <button
+                    key={name}
+                    title={"Remove " + name}
+                    onClick={() =>
+                      setFilters((old) => {
+                        const next = { ...old };
+                        delete next[name];
+                        if (name === "key") delete next.compatible;
+                        return next;
+                      })
+                    }
+                  >
+                    {{
+                      minBpm: "Min BPM",
+                      maxBpm: "Max BPM",
+                      minEnergy: "Min energy",
+                      maxEnergy: "Max energy",
+                      minDance: "Min dance",
+                      bpmSource: "BPM source",
+                      compatible: "Compatible keys",
+                    }[name] || name}{" "}
+                    {value === "on" ? "" : value} <X size={12} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {page === "collection" ? (
+              <Collection search={search} />
+            ) : canvas ? (
+              <SetCanvas
+                key={page}
+                list={list}
+                open={pickerOpen}
+                setOpen={setPickerOpen}
+              />
+            ) : list && !list.origin ? (
+              <SetView key={page} list={list} />
+            ) : page === "map" && tracks.length ? (
+              <ScatterMap rows={rows} />
+            ) : page === "graph" && tracks.length ? (
+              <TrackGraph key={graphSeed || "current"} rows={rows} />
+            ) : !loaded ? (
+              <div role="status" className="library-loading">
+                Loading library…
+                {Array.from({ length: 5 }, (_, i) => (
+                  <div key={i} />
+                ))}
+              </div>
+            ) : !rows.length ? (
+              <Empty>
+                {!tracks.length
+                  ? "Import music to start your library."
+                  : "No matching tracks."}
+                {tracks.length && (search || numFilters) ? (
+                  <Button
+                    onClick={() => {
+                      setSearch("");
+                      setFilters({});
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : tracks.length ? (
+                  <Button onClick={() => go("all")}>View all tracks</Button>
+                ) : (
+                  <Button onClick={() => setModal({ type: "import" })}>
+                    Import music
+                  </Button>
+                )}
+              </Empty>
+            ) : page === "groups" ? (
+              <Groups rows={rows} />
+            ) : (
+              <>
+                {!!list?.omitted && (
+                  <div className="playlist-info">
+                    {list.omitted} {list.omitted === 1 ? "entry" : "entries"}{" "}
+                    outside the linked folder
+                  </div>
+                )}
+                <Rows key={page + layout} rows={rows} />
+              </>
+            )}
+          </div>
+          <AnimatePresence initial={false}>
+            {details && <Inspector key="inspector" trigger={detailsButton} />}
+          </AnimatePresence>
+        </main>
+        <audio
+          ref={audio}
+          preload="none"
+          onPlaying={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => {
+            if (position(rows) >= 0 && position(rows) < rows.length - 1)
+              step(1);
+          }}
+        />
+        <Player />
+        <Dialogs />
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
+          </div>
+        )}
+        {busy && (
+          <div className="busy">
+            <LoaderCircle />
+            {busy}
+          </div>
+        )}
+      </div>
+    </Context.Provider>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);

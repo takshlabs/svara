@@ -1,0 +1,429 @@
+/* The shell owns the navigation. The workspace excludes both docked panels. */
+.shell {
+  --nav: 224px;
+}
+.shell.collapsed,
+.shell.narrow {
+  --nav: 64px;
+}
+.shell nav section,
+.shell .navbottom {
+  padding-inline: 16px;
+}
+.shell.collapsed nav section,
+.shell.collapsed .navbottom {
+  padding-inline: 8px;
+}
+.shell nav button:not(.icon) {
+  height: 40px;
+  margin: 0;
+  gap: 8px;
+  padding-inline: 8px;
+}
+.shell nav h4,
+.shell nav .navgroup h4:first-child {
+  margin-block: 16px 8px;
+}
+.shell nav button.active {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.shell nav button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1220px) {
+  .shell:not(.collapsed, .narrow) {
+    --nav: 192px;
+  }
+}
+@media (max-width: 610px) {
+  .shell.narrow {
+    --nav: 0px;
+  }
+  .shell.narrow.collapsed nav {
+    display: none;
+  }
+  .shell.narrow main {
+    grid-area: 2 / 2;
+  }
+}
+.workspace > * {
+  --columns: 4;
+  --margin: 16px;
+  --gutter: 16px;
+  --section: 24px;
+  --card: 16px;
+}
+@container workspace (min-width: 768px) {
+  .workspace > * {
+    --columns: 8;
+    --margin: 32px;
+    --gutter: 24px;
+    --section: 32px;
+    --card: 24px;
+  }
+}
+@container workspace (min-width: 1280px) {
+  .workspace > * {
+    --columns: 12;
+    --margin: 64px;
+    --section: 48px;
+  }
+}
+@container workspace (min-width: 1440px) {
+  .workspace > * {
+    --margin: 80px;
+  }
+}
+.workspace
+  > :is(
+    .heading,
+    .pills,
+    .playlist-info,
+    .table,
+    .content,
+    .explorer,
+    .empty,
+    .library-loading,
+    .set-board:not(.expanded)
+  ) {
+  width: min(1280px, 100% - 2 * var(--margin));
+  max-width: none;
+  margin-inline: auto;
+  padding-inline: 0;
+  min-width: 0;
+}
+.workspace .heading {
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-block: var(--card);
+  flex-shrink: 0;
+}
+.workspace .heading .controls,
+.workspace .pills,
+.workspace .library-summary {
+  gap: 8px;
+}
+.workspace .library-summary {
+  margin-top: 8px;
+  row-gap: 0;
+}
+.workspace .library-summary > span + span::before {
+  margin-right: 8px;
+}
+.workspace .pills {
+  padding-bottom: 16px;
+  max-height: 25%;
+  overflow: auto;
+}
+@container workspace (max-width: 900px) {
+  .heading .modes .mode span {
+    display: none;
+  }
+  .workspace .heading {
+    gap: 8px;
+  }
+}
+.workspace .table {
+  overflow-x: auto;
+}
+.table:not(.grid) > * {
+  min-width: 272px;
+}
+.table .row {
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.table.grid {
+  padding-bottom: 0;
+}
+.table.grid .cover-tile {
+  padding: var(--card);
+  gap: 16px;
+  grid-template-rows: 48px minmax(0, 1fr) 32px;
+  container: vinyl / inline-size;
+}
+.cover-tile .cover-title strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 16px;
+}
+.cover-tile .cover-title small {
+  line-height: 14px;
+}
+.cover-tile .cover-body {
+  gap: 16px;
+  grid-template-columns: min(36%, 104px) minmax(0, 1fr);
+}
+.cover-tile .cover-meta {
+  padding-top: 8px;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.cover-tile .cover-meta > span {
+  white-space: nowrap;
+}
+.cover-meta :is(.cover-cues, .cover-matches) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container vinyl (max-width: 248px) {
+  .cover-tile .cover-meta {
+    font-size: 10px;
+  }
+  .cover-tile .cover-body {
+    gap: 8px;
+  }
+}
+.workspace .source-view {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 16px var(--gutter);
+  align-content: start;
+  align-items: stretch;
+  padding-bottom: var(--section);
+}
+.source-view > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.workspace .source-view > .source-card {
+  height: auto;
+  margin: 0;
+  padding: var(--card);
+  container: source / inline-size;
+}
+.source-view .source-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.source-view .source-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+  gap: 8px;
+}
+.source-view .source-stats > div {
+  padding: 8px;
+}
+.source-view .path {
+  overflow-wrap: anywhere;
+}
+@container workspace (min-width: 768px) {
+  .source-view > :is(.source-card, .source-folder) {
+    grid-column: span 4;
+  }
+}
+@container workspace (min-width: 1280px) {
+  .source-view > :is(.source-card, .source-folder) {
+    grid-column: span 6;
+  }
+}
+.style-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 144px), 1fr));
+  gap: 16px;
+}
+.style-grid button.style-card {
+  padding: 16px;
+}
+
+/* Keep the rail in the viewport while its track list scrolls. */
+.workspace .explorer {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--gutter);
+  overflow: auto;
+  padding-bottom: 16px;
+  align-content: start;
+}
+.explorer > :is(.explore-main, .explore-rail) {
+  grid-column: 1 / -1;
+  min-height: 0;
+}
+.explorer .explore-toolbar,
+.explorer .explore-status {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  flex-shrink: 0;
+}
+.explorer .explore-rail-header {
+  padding: 16px;
+}
+.explorer .explore-track {
+  padding: 16px;
+  margin: 16px;
+}
+.explorer :is(.brush-actions, .graph-actions, .explore-track-buttons) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.explorer .brush-actions {
+  padding: 8px 16px;
+}
+.explorer .explore-rail {
+  overflow: auto;
+}
+@container workspace (width < 1280px) {
+  .workspace .explorer {
+    grid-template-rows: auto minmax(max(400px, calc(100% - 80px)), 1fr) auto;
+  }
+  .scatter-explorer > .explore-rail {
+    display: contents;
+  }
+  .scatter-explorer .explore-rail > * {
+    grid-column: 1 / -1;
+    background: var(--side);
+    border-radius: 8px;
+  }
+  .scatter-explorer .explore-rail-header {
+    grid-row: 1;
+    padding: 8px 16px;
+    min-height: 48px;
+  }
+  .scatter-explorer .explore-rail-header h2 {
+    font-size: 14px;
+  }
+  .scatter-explorer .browse-map {
+    color: var(--accent);
+    gap: 8px;
+    height: 32px;
+  }
+  .scatter-explorer .brush-actions {
+    grid-row: 2;
+  }
+  .workspace .scatter-explorer:has(.brush-actions) {
+    grid-template-rows: auto auto minmax(400px, 1fr) auto;
+  }
+  .scatter-explorer .explore-main {
+    grid-row: 2;
+  }
+  .scatter-explorer:has(.brush-actions) .explore-main {
+    grid-row: 3;
+  }
+  .scatter-explorer .explore-track-list {
+    max-height: 360px;
+  }
+  .scatter-explorer .explore-track {
+    margin: 0;
+  }
+  .workspace .graph-explorer {
+    grid-template-rows: minmax(480px, 1fr) auto;
+  }
+  .graph-explorer .explore-rail {
+    max-height: 560px;
+  }
+}
+@container workspace (min-width: 1280px) {
+  .workspace .explorer {
+    grid-template-rows: minmax(440px, 1fr);
+  }
+  .scatter-explorer .browse-map {
+    display: none;
+  }
+  .explorer > .explore-main {
+    grid-column: span 8;
+  }
+  .explorer > .explore-rail {
+    grid-column: span 4;
+  }
+}
+
+@container workspace (min-width: 1000px) {
+  .workspace .builder {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gutter);
+    padding-bottom: 16px;
+  }
+  .builder .suggestions {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+.workspace .source-card:only-child {
+  grid-column: 1 / -1;
+}
+.workspace .source-view .subhead {
+  margin: 16px 0 0;
+}
+@container workspace (width < 500px) {
+  .workspace .heading .controls:has(.modes) {
+    gap: 8px;
+  }
+  .explorer .explore-toolbar {
+    padding: 8px;
+  }
+  .explorer .explore-select {
+    flex: 1 1 40%;
+  }
+  .explorer .explore-grow {
+    display: none;
+  }
+  .explorer .explore-status {
+    padding: 8px;
+  }
+  .explorer .tempo-zones {
+    overflow-x: auto;
+  }
+}
+@container workspace (min-width: 768px) {
+  .scatter-explorer .scatter-canvas {
+    min-height: 408px;
+  }
+  .scatter-explorer .explore-main {
+    min-height: 536px;
+    overflow-y: auto;
+  }
+  .explorer .scatter-canvas,
+  .explorer .graph-canvas {
+    margin-inline: 16px;
+  }
+  .explorer .tempo-zones {
+    padding-inline: 16px;
+    gap: 8px;
+  }
+}
+@media (max-height: 820px) {
+  .exploring .workspace .heading {
+    padding-block: 8px;
+  }
+  .workspace .scatter-explorer {
+    row-gap: 8px;
+  }
+  .scatter-explorer .explore-toolbar {
+    min-height: 40px;
+  }
+  .scatter-explorer .explore-status {
+    min-height: 32px;
+  }
+}
+.library-loading {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  overflow: hidden;
+}
+.library-loading > div {
+  height: 56px;
+  background: var(--control);
+  border-radius: 8px;
+}
+.source-card .source-head h2 {
+  overflow-wrap: anywhere;
+}
+@container source (width < 352px) {
+  .source-head > div:nth-child(2) {
+    flex-basis: calc(100% - 48px);
+  }
+  .source-card .source-stats {
+    grid-template-columns: 1fr;
+  }
+  .source-stats > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+}

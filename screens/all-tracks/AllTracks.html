@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>All Tracks — Taalsamhit</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .vinyl-grooves {
+      background-image: repeating-radial-gradient(
+        circle at center,
+        transparent 0px,
+        transparent 5px,
+        rgba(228, 226, 222, 0.04) 5.5px,
+        transparent 6px
+      );
+    }
+  </style>
+</head>
+<body class="bg-surface-dim text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-screen flex flex-col bg-surface">
+
+    <!-- TOP GLOBAL STUDIO BAR -->
+    <header class="h-14 shrink-0 border-b border-outline-variant bg-surface-container-lowest px-gutter-lg flex items-center justify-between gap-gutter-lg z-30">
+      <div class="flex items-center gap-gutter-md">
+        <button
+          id="toggle-sidebar-btn"
+          data-component-id="button-icon"
+          data-component-type="button"
+          data-component-variant="icon"
+          type="button"
+          aria-label="Toggle crate sidebar"
+          class="inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface hover:border-outline transition-colors duration-state-change"
+        >
+          <span class="material-symbols-outlined text-title-md">dock_to_left</span>
+        </button>
+
+        <a href="AllTracks.html" class="flex items-center gap-gutter-sm group">
+          <div class="w-7 h-7 rounded-sm bg-primary text-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+          </div>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tracking-tight">Taalsamhit</span>
+        </a>
+      </div>
+
+      <!-- Global Search -->
+      <div class="flex-1 max-w-md hidden sm:flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant focus-within:border-primary transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-title-sm text-on-surface-variant" aria-hidden="true">search</span>
+        <input
+          id="global-search"
+          type="text"
+          placeholder="Search tracks, artists, BPM, or Camelot key..."
+          class="w-full bg-transparent border-0 p-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0"
+        />
+        <kbd class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high border border-outline-variant font-mono text-mono-sm text-on-surface-variant">⌘K</kbd>
+      </div>
+
+      <!-- Right Status & Import -->
+      <div class="flex items-center gap-gutter-md">
+        <div class="hidden md:flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container border border-outline-variant">
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">TKZ-downloads</span>
+        </div>
+
+        <button
+          data-component-id="button-with-icon"
+          data-component-type="button"
+          data-component-variant="with-icon"
+          type="button"
+          class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-primary text-on-primary hover:bg-on-primary-container transition-colors duration-state-change"
+        >
+          <span class="material-symbols-outlined text-title-sm" aria-hidden="true">upload_file</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Import music</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-PANE STUDIO WORKSPACE -->
+    <div class="flex-1 flex min-w-0">
+
+      <!-- LEFT CRATE RAIL -->
+      <aside id="left-sidebar" class="w-56 shrink-0 hidden md:flex flex-col justify-between border-r border-outline-variant bg-surface-container-low p-gutter-md gap-gutter-lg">
+        <nav class="flex flex-col gap-gutter-lg" aria-label="Library navigation">
+          <!-- LIBRARY -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm uppercase text-on-surface-variant">Library</span>
+            <a href="AllTracks.html" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded bg-primary-container/40 border border-primary/40 text-primary">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-sm" aria-hidden="true">library_music</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">All Tracks</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">1419</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">favorite</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Favorites</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">schedule</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Recently Added</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">album</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Sources</span>
+            </a>
+          </div>
+
+          <!-- EXPLORE -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm uppercase text-on-surface-variant">Explore</span>
+            <a href="../scatter-map/ScatterMap.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">scatter_plot</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Scatter Map</span>
+            </a>
+            <a href="../track-graph/TrackGraph.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">hub</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Track Graph</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">layers</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Auto Groups</span>
+            </a>
+          </div>
+
+          <!-- DJ SETS -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between px-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant">DJ Sets</span>
+              <button type="button" aria-label="New DJ set" class="text-on-surface-variant hover:text-primary">
+                <span class="material-symbols-outlined text-body-md">add</span>
+              </button>
+            </div>
+            <button type="button" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container text-left transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">add</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">New set</span>
+            </button>
+          </div>
+
+          <!-- REKORDBOX -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm uppercase text-on-surface-variant">Rekordbox</span>
+            <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-title-sm shrink-0" aria-hidden="true">folder</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Curated Crates</span>
+              </span>
+            </a>
+            <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-title-sm shrink-0" aria-hidden="true">queue_music</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Minimal-Dark-Rollers</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">330</span>
+            </a>
+            <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-title-sm shrink-0" aria-hidden="true">queue_music</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Liquid-Old-PC</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">289</span>
+            </a>
+          </div>
+        </nav>
+
+        <div class="border-t border-outline-variant pt-gutter-md">
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Settings</span>
+          </a>
+        </div>
+      </aside>
+
+      <!-- CENTER STAGE: ALL TRACKS -->
+      <main class="flex-1 min-w-0 flex flex-col bg-surface p-gutter-xl gap-gutter-lg">
+
+        <!-- Clean Studio Header & Controls -->
+        <div class="flex flex-wrap items-end justify-between gap-gutter-lg border-b border-outline-variant pb-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-md">
+              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">All Tracks</h1>
+              <span class="px-gutter-sm py-0.5 rounded-sm bg-surface-container border border-outline-variant font-mono text-mono-sm text-secondary tabular-nums">Adaptive Grid · Telemetry Cards</span>
+            </div>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+              1,419 tracks · 113h 20m · 124–176 BPM · FLAC / AIFF
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <!-- View Mode Switcher (Vinyl Grid vs Crate Table) -->
+            <div
+              data-component-id="tabs-with-icon"
+              data-component-type="tabs"
+              data-component-variant="with-icon"
+            >
+              <div role="tablist" aria-label="Library view mode" class="inline-flex items-center p-gutter-xs rounded bg-surface-container-lowest border border-outline-variant gap-gutter-xs">
+                <button
+                  role="tab"
+                  id="tab-vinyl"
+                  aria-selected="true"
+                  aria-controls="panel-vinyl"
+                  tabindex="0"
+                  class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">grid_view</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Vinyl Grid</span>
+                </button>
+                <button
+                  role="tab"
+                  id="tab-table"
+                  aria-selected="false"
+                  aria-controls="panel-table"
+                  tabindex="-1"
+                  class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">view_list</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Crate Table</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Filter & Sort Chips -->
+            <button
+              data-component-id="chip-with-icon"
+              data-component-type="chip"
+              data-component-variant="with-icon"
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant text-on-surface hover:border-outline hover:bg-surface-container-high transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-body-md text-secondary" aria-hidden="true">tune</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Filters</span>
+            </button>
+
+            <button
+              id="smart-sort-btn"
+              data-component-id="chip-with-icon"
+              data-component-type="chip"
+              data-component-variant="with-icon"
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant text-on-surface hover:border-outline hover:bg-surface-container-high transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-body-md text-primary" aria-hidden="true">auto_awesome</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Smart Sort</span>
+            </button>
+
+            <button
+              id="toggle-inspector-btn"
+              data-component-id="button-icon"
+              data-component-type="button"
+              data-component-variant="icon"
+              type="button"
+              aria-label="Toggle track inspector"
+              class="inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container text-primary border border-primary/40 hover:border-primary transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-title-md">dock_to_right</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- PANEL 1: ADAPTIVE TELEMETRY VINYL GRID -->
+        <section id="panel-vinyl" role="tabpanel" aria-labelledby="tab-vinyl" class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-gutter-lg items-stretch">
+
+          <!-- Track 01: Gossip (Active Playing) -->
+          <article
+            data-track-id="gossip"
+            class="track-card rounded-md bg-surface-container border border-primary p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Gossip</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Ivy Lab</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">01</span>
+                <span class="material-symbols-outlined text-title-sm text-primary" style="font-variation-settings: 'FILL' 1;">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <!-- Horizontal Split: Vinyl Spindle + Telemetry Console -->
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border-2 border-primary flex items-center justify-center">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_gossip.jpg" alt="Gossip album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Pause Gossip"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-primary text-primary flex items-center justify-center hover:scale-105 transition-transform duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">pause</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <!-- Mini Mirrored Waveform + Cue Ticks -->
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <div class="absolute inset-y-0 left-[35%] w-[24%] bg-primary/15 border-x border-primary/40 pointer-events-none" aria-hidden="true"></div>
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L4,12 L8,10 L12,13 L16,7 L20,11 L24,5 L28,9 L32,12 L36,6 L40,10 L44,4 L48,9 L52,13 L56,12 L60,13 L64,11 L68,13 L72,8 L76,4 L80,9 L84,3 L88,8 L92,5 L96,10 L100,6 L104,11 L108,8 L112,12 L116,7 L120,11 L124,9 L128,13 L132,10 L136,6 L140,11 L144,8 L148,12 L152,9 L156,13 L160,11 L164,13 L168,12 L172,13 L176,10 L180,12 L184,13 L188,13 L192,14 L200,14 L192,14 L188,15 L184,15 L180,16 L176,18 L172,15 L168,16 L164,15 L160,17 L156,15 L152,19 L148,16 L144,20 L140,17 L136,22 L132,18 L128,15 L124,19 L120,17 L116,21 L112,16 L108,20 L104,17 L100,22 L96,18 L92,23 L88,20 L84,25 L80,19 L76,24 L72,20 L68,15 L64,17 L60,15 L56,16 L52,15 L48,19 L44,24 L40,18 L36,22 L32,16 L28,19 L24,23 L20,17 L16,21 L12,15 L8,18 L4,16 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-primary absolute left-[25%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">2:56</span>
+                </div>
+
+                <!-- Genre & Mastering Telemetry -->
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Halftime / Techno</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-7.4 LUFS · FLAC</span>
+                </div>
+
+                <!-- Energy LED Bar -->
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-primary"></span>
+                    <span class="h-1.5 rounded-xs bg-primary"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums shrink-0">3/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">133.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-primary-container text-on-primary-container font-mono text-mono-sm tabular-nums">4A</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">3 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">2 matches</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Track 02: Red Ground -->
+          <article
+            data-track-id="red-ground"
+            class="track-card group rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Red Ground</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Subp Yao</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">02</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_red_ground.jpg" alt="Red Ground album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Play Red Ground"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L6,12 L12,9 L18,11 L24,6 L30,8 L36,4 L42,9 L48,5 L54,10 L60,12 L66,8 L72,4 L78,7 L84,3 L90,8 L96,4 L102,9 L108,6 L114,11 L120,7 L126,12 L132,9 L138,5 L144,10 L150,7 L156,11 L162,8 L168,12 L174,10 L180,13 L186,12 L192,13 L200,14 L192,15 L186,16 L180,15 L174,18 L168,16 L162,20 L156,17 L150,21 L144,18 L138,23 L132,19 L126,16 L120,21 L114,17 L108,22 L102,19 L96,24 L90,20 L84,25 L78,21 L72,24 L66,20 L60,16 L54,18 L48,23 L42,19 L36,24 L30,20 L24,22 L18,17 L12,19 L6,16 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-warning/70 absolute left-[18%]" aria-hidden="true"></span>
+                    <span class="w-0.5 h-full bg-warning/70 absolute left-[62%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">3:42</span>
+                </div>
+
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Halftime / Bass</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-6.8 LUFS · FLAC</span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums shrink-0">6/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">132.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-warning font-mono text-mono-sm tabular-nums">3A</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">4 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">3 matches</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Track 03: Feel The Funk -->
+          <article
+            data-track-id="feel-funk"
+            class="track-card group rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Feel The Funk</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Riordan</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">03</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_feel_funk.jpg" alt="Feel The Funk album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Play Feel The Funk"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L8,11 L16,7 L24,10 L32,5 L40,8 L48,4 L56,9 L64,6 L72,11 L80,5 L88,8 L96,4 L104,7 L112,3 L120,8 L128,5 L136,10 L144,6 L152,11 L160,8 L168,12 L176,9 L184,12 L192,13 L200,14 L192,15 L184,16 L176,19 L168,16 L160,20 L152,17 L144,22 L136,18 L128,23 L120,20 L112,25 L104,21 L96,24 L88,20 L80,23 L72,17 L64,22 L56,19 L48,24 L40,20 L32,23 L24,18 L16,21 L8,17 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-primary/70 absolute left-[30%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">3:18</span>
+                </div>
+
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Tech House</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-6.2 LUFS · AIFF</span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-primary"></span>
+                    <span class="h-1.5 rounded-xs bg-primary"></span>
+                    <span class="h-1.5 rounded-xs bg-primary"></span>
+                    <span class="h-1.5 rounded-xs bg-primary"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums shrink-0">7/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">133.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-secondary-container text-on-secondary-container font-mono text-mono-sm tabular-nums">4A</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">5 matches</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Track 04: Kadhalan -->
+          <article
+            data-track-id="kadhalan"
+            class="track-card group rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Kadhalan</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Dusky, Nadeem Karim</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">04</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_kadhalan.jpg" alt="Kadhalan album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Play Kadhalan"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L10,12 L20,10 L30,12 L40,8 L50,10 L60,6 L70,9 L80,5 L90,10 L100,12 L110,9 L120,6 L130,8 L140,4 L150,9 L160,7 L170,11 L180,9 L190,12 L200,14 L190,16 L180,19 L170,17 L160,21 L150,19 L140,24 L130,20 L120,22 L110,19 L100,16 L90,18 L80,23 L70,19 L60,22 L50,18 L40,20 L30,16 L20,18 L10,16 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-warning/70 absolute left-[45%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">5:12</span>
+                </div>
+
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Melodic House</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-8.1 LUFS · FLAC</span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums shrink-0">5/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">125.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-secondary font-mono text-mono-sm tabular-nums">11A</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">3 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">4 matches</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Track 05: Boundless -->
+          <article
+            data-track-id="boundless"
+            class="track-card group rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Boundless</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Belay</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">05</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_boundless.jpg" alt="Boundless album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Play Boundless"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L8,13 L16,11 L24,9 L32,12 L40,8 L48,10 L56,6 L64,11 L72,8 L80,5 L88,9 L96,7 L104,11 L112,8 L120,5 L128,9 L136,7 L144,10 L152,12 L160,9 L168,11 L176,12 L184,13 L192,13 L200,14 L192,15 L184,15 L176,16 L168,17 L160,19 L152,16 L144,18 L136,21 L128,19 L120,23 L112,20 L104,17 L96,21 L88,19 L80,23 L72,20 L64,17 L56,22 L48,18 L40,20 L32,16 L24,19 L16,17 L8,15 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-primary/70 absolute left-[22%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">4:05</span>
+                </div>
+
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Deep Techno</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-7.9 LUFS · FLAC</span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-success"></span>
+                    <span class="h-1.5 rounded-xs bg-success"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-success tabular-nums shrink-0">4/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">133.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-success font-mono text-mono-sm tabular-nums">2A</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">3 matches</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Track 06: Evil Twin -->
+          <article
+            data-track-id="evil-twin"
+            class="track-card group rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Evil Twin ft. Hijinx</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Alix Perez</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">06</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_evil_twin.jpg" alt="Evil Twin album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Play Evil Twin"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L4,10 L8,6 L12,9 L16,4 L20,7 L24,3 L28,8 L32,4 L36,7 L40,3 L44,8 L48,12 L52,10 L56,5 L60,3 L64,7 L68,4 L72,8 L76,3 L80,6 L84,4 L88,9 L92,5 L96,8 L100,4 L104,7 L108,3 L112,8 L116,5 L120,9 L124,4 L128,7 L132,3 L136,8 L140,5 L144,10 L148,6 L152,9 L156,4 L160,8 L164,5 L168,10 L172,7 L176,11 L180,8 L184,12 L188,10 L192,13 L200,14 L192,15 L188,18 L184,16 L180,20 L176,17 L172,21 L168,18 L164,23 L160,20 L156,24 L152,19 L148,22 L144,18 L140,23 L136,20 L132,25 L128,21 L124,24 L120,19 L116,23 L112,20 L108,25 L104,21 L100,24 L96,20 L92,23 L88,19 L84,24 L80,22 L76,25 L72,20 L68,24 L64,21 L60,25 L56,23 L52,18 L48,16 L44,20 L40,25 L36,21 L32,24 L28,20 L24,25 L20,21 L16,24 L12,19 L8,22 L4,18 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-error/70 absolute left-[24%]" aria-hidden="true"></span>
+                    <span class="w-0.5 h-full bg-error/70 absolute left-[68%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">4:38</span>
+                </div>
+
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Drum &amp; Bass</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-5.4 LUFS · AIFF</span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-error"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-error tabular-nums shrink-0">9/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">172.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-error font-mono text-mono-sm tabular-nums">10B</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">5 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">2 matches</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Track 07: Rajah -->
+          <article
+            data-track-id="rajah"
+            class="track-card group rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Rajah</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Ivy Lab</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">07</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_gossip.jpg" alt="Rajah album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Play Rajah"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L8,11 L16,8 L24,12 L32,6 L40,9 L48,5 L56,10 L64,12 L72,8 L80,4 L88,9 L96,6 L104,11 L112,7 L120,10 L128,5 L136,9 L144,12 L152,8 L160,11 L168,9 L176,12 L184,11 L192,13 L200,14 L192,15 L184,17 L176,16 L168,19 L160,17 L152,20 L144,16 L136,19 L128,23 L120,18 L112,21 L104,17 L96,22 L88,19 L80,24 L72,20 L64,16 L56,18 L48,23 L40,19 L32,22 L24,16 L16,20 L8,17 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-secondary/70 absolute left-[36%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">3:54</span>
+                </div>
+
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Leftfield Bass</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-7.1 LUFS · FLAC</span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-secondary"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums shrink-0">6/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">125.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-secondary font-mono text-mono-sm tabular-nums">8B</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">3 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">4 matches</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Track 08: Cape Reinga -->
+          <article
+            data-track-id="cape-reinga"
+            class="track-card group rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col justify-between gap-gutter-md cursor-pointer transition-colors duration-state-change"
+          >
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Cape Reinga</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Alix Perez</p>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">08</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">favorite</span>
+                <span class="material-symbols-outlined text-title-sm text-on-surface-variant">more_horiz</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <div class="relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change">
+                <div class="relative w-full h-full rounded-full overflow-hidden border border-outline-variant">
+                  <img src="../../images/cover_evil_twin.jpg" alt="Cape Reinga album artwork" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 vinyl-grooves pointer-events-none"></div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Play Cape Reinga"
+                  class="vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change"
+                >
+                  <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                </button>
+              </div>
+
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <div class="flex-1 h-7 rounded-xs bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center">
+                    <svg viewBox="0 0 200 28" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+                      <line x1="0" y1="14" x2="200" y2="14" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.35" />
+                      <path fill="currentColor" d="M0,14 L6,11 L12,7 L18,10 L24,5 L30,9 L36,4 L42,8 L48,6 L54,11 L60,7 L66,4 L72,8 L78,5 L84,9 L90,4 L96,7 L102,11 L108,6 L114,9 L120,4 L126,8 L132,5 L138,10 L144,7 L150,11 L156,8 L162,12 L168,10 L174,12 L180,11 L186,13 L192,13 L200,14 L192,15 L186,15 L180,17 L174,16 L168,18 L162,16 L156,20 L150,17 L144,21 L138,18 L132,23 L126,20 L120,24 L114,19 L108,22 L102,17 L96,21 L90,24 L84,19 L78,23 L72,20 L66,24 L60,21 L54,17 L48,22 L42,20 L36,24 L30,19 L24,23 L18,18 L12,21 L6,17 L0,14 Z" />
+                    </svg>
+                    <span class="w-0.5 h-full bg-warning/70 absolute left-[34%]" aria-hidden="true"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">4:21</span>
+                </div>
+
+                <div class="flex flex-col">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">140 / Dubstep</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">-5.9 LUFS · FLAC</span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Energy</span>
+                  <div class="flex-1 grid grid-cols-5 gap-1">
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-warning"></span>
+                    <span class="h-1.5 rounded-xs bg-surface-container-highest"></span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-warning tabular-nums shrink-0">8/10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">140.0 BPM</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-warning font-mono text-mono-sm tabular-nums">3A</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">4 cues</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">3 matches</span>
+              </div>
+            </div>
+          </article>
+
+        </section>
+
+        <!-- PANEL 2: HIGH-DENSITY CRATE TABLE (for scanning 1,400+ tracks cleanly) -->
+        <section id="panel-table" role="tabpanel" aria-labelledby="tab-table" hidden class="flex flex-col gap-gutter-md">
+          <div
+            data-component-id="table-standard"
+            data-component-type="table"
+            data-component-variant="standard"
+            class="w-full rounded-md border border-outline-variant bg-surface-container-low overflow-x-auto"
+          >
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-surface-container border-b border-outline-variant">
+                <tr>
+                  <th scope="col" class="py-gutter-sm px-gutter-md text-on-surface-variant"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">#</span></th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md text-on-surface-variant"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Track</span></th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md text-on-surface-variant"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">BPM</span></th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md text-on-surface-variant"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Key</span></th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md text-on-surface-variant"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Energy</span></th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md text-on-surface-variant"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Cues</span></th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md text-on-surface-variant text-right"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Time</span></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant">
+                <tr class="bg-primary-container/30 hover:bg-surface-container-high cursor-pointer">
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">01</span></td>
+                  <td class="py-gutter-sm px-gutter-md">
+                    <div class="flex items-center gap-gutter-md">
+                      <img src="../../images/cover_gossip.jpg" alt="Gossip" class="w-8 h-8 rounded-xs object-cover border border-primary" />
+                      <div>
+                        <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Gossip</p>
+                        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Ivy Lab</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">133.0</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-primary-container text-on-primary-container font-mono text-mono-sm tabular-nums">4A</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">3/10</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">3 cues</span></td>
+                  <td class="py-gutter-sm px-gutter-md text-right"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2:56</span></td>
+                </tr>
+                <tr class="hover:bg-surface-container-high cursor-pointer">
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">02</span></td>
+                  <td class="py-gutter-sm px-gutter-md">
+                    <div class="flex items-center gap-gutter-md">
+                      <img src="../../images/cover_red_ground.jpg" alt="Red Ground" class="w-8 h-8 rounded-xs object-cover border border-outline-variant" />
+                      <div>
+                        <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Red Ground</p>
+                        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Subp Yao</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">132.0</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-warning font-mono text-mono-sm tabular-nums">3A</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">5/10</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">4 cues</span></td>
+                  <td class="py-gutter-sm px-gutter-md text-right"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">3:18</span></td>
+                </tr>
+                <tr class="hover:bg-surface-container-high cursor-pointer">
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">03</span></td>
+                  <td class="py-gutter-sm px-gutter-md">
+                    <div class="flex items-center gap-gutter-md">
+                      <img src="../../images/cover_feel_funk.jpg" alt="Feel The Funk" class="w-8 h-8 rounded-xs object-cover border border-outline-variant" />
+                      <div>
+                        <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Feel The Funk</p>
+                        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Riordan</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">133.0</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-secondary-container text-on-secondary-container font-mono text-mono-sm tabular-nums">4A</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">5/10</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2 cues</span></td>
+                  <td class="py-gutter-sm px-gutter-md text-right"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">3:26</span></td>
+                </tr>
+                <tr class="hover:bg-surface-container-high cursor-pointer">
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">04</span></td>
+                  <td class="py-gutter-sm px-gutter-md">
+                    <div class="flex items-center gap-gutter-md">
+                      <img src="../../images/cover_kadhalan.jpg" alt="Kadhalan" class="w-8 h-8 rounded-xs object-cover border border-outline-variant" />
+                      <div>
+                        <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Kadhalan</p>
+                        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Dusky, Nadeem Karim</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">125.0</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-secondary font-mono text-mono-sm tabular-nums">11A</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">7/10</span></td>
+                  <td class="py-gutter-sm px-gutter-md"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">5 cues</span></td>
+                  <td class="py-gutter-sm px-gutter-md text-right"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">5:12</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- RIGHT INSPECTOR: TRACK DETAILS -->
+      <aside id="right-inspector" class="w-80 shrink-0 hidden lg:flex flex-col border-l border-outline-variant bg-surface-container-low p-gutter-lg gap-gutter-lg">
+        <div class="flex items-center justify-between">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant">Track details</span>
+          <button
+            id="close-inspector-btn"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            type="button"
+            aria-label="Close inspector"
+            class="inline-flex items-center justify-center w-7 h-7 rounded bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-body-md">close</span>
+          </button>
+        </div>
+
+        <!-- Clean Square Sleeve + Title -->
+        <div class="flex items-center gap-gutter-md">
+          <img id="inspector-cover" src="../../images/cover_gossip.jpg" alt="Selected track cover" class="w-20 h-20 rounded-xs object-cover border border-outline-variant shrink-0" />
+          <div class="min-w-0 flex-1 flex flex-col gap-gutter-xs">
+            <h2 id="inspector-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface truncate">Gossip</h2>
+            <p id="inspector-artist" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant truncate">Ivy Lab</p>
+            <div class="flex items-center gap-gutter-sm pt-gutter-xs">
+              <button type="button" aria-label="Edit metadata" class="text-on-surface-variant hover:text-primary"><span class="material-symbols-outlined text-title-sm">edit</span></button>
+              <button id="inspector-fav-btn" type="button" aria-label="Favorite track" class="text-primary"><span class="material-symbols-outlined text-title-sm" style="font-variation-settings: 'FILL' 1;">favorite</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inspector Tabs -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+          <div role="tablist" aria-label="Track details sections" class="flex items-center gap-gutter-md border-b border-outline-variant">
+            <button role="tab" aria-selected="true" class="pb-gutter-sm border-b-2 border-primary text-primary"><span data-design-text-token="label-sm" class="font-label text-label-sm">Overview</span></button>
+            <button role="tab" aria-selected="false" class="pb-gutter-sm border-b-2 border-transparent text-on-surface-variant hover:text-on-surface"><span data-design-text-token="label-sm" class="font-label text-label-sm">Cues</span></button>
+            <button role="tab" aria-selected="false" class="pb-gutter-sm border-b-2 border-transparent text-on-surface-variant hover:text-on-surface"><span data-design-text-token="label-sm" class="font-label text-label-sm">Matches</span></button>
+            <button role="tab" aria-selected="false" class="pb-gutter-sm border-b-2 border-transparent text-on-surface-variant hover:text-on-surface"><span data-design-text-token="label-sm" class="font-label text-label-sm">Analysis</span></button>
+          </div>
+        </div>
+
+        <!-- Telemetry Well -->
+        <div class="rounded bg-surface-container border border-outline-variant p-gutter-md grid grid-cols-3 gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant">BPM</span>
+            <span id="inspector-bpm" data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">133.0</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant">Key</span>
+            <span id="inspector-key" data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">4A · Fm</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant">Time</span>
+            <span id="inspector-time" data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-surface tabular-nums">2:56</span>
+          </div>
+        </div>
+
+        <!-- Hardware LED Meters -->
+        <div class="flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Energy</span>
+              <span id="inspector-energy-val" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">3 / 10</span>
+            </div>
+            <div id="inspector-energy-bars" class="grid grid-cols-10 gap-1 h-2">
+              <span class="rounded-xs bg-primary"></span><span class="rounded-xs bg-primary"></span><span class="rounded-xs bg-primary"></span>
+              <span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span>
+              <span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Groove / Danceability</span>
+              <span id="inspector-groove-val" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">6 / 10</span>
+            </div>
+            <div id="inspector-groove-bars" class="grid grid-cols-10 gap-1 h-2">
+              <span class="rounded-xs bg-secondary"></span><span class="rounded-xs bg-secondary"></span><span class="rounded-xs bg-secondary"></span>
+              <span class="rounded-xs bg-secondary"></span><span class="rounded-xs bg-secondary"></span><span class="rounded-xs bg-secondary"></span>
+              <span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span><span class="rounded-xs bg-surface-container-high"></span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-gutter-xs border-t border-outline-variant">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Genre</span>
+            <span id="inspector-genre" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Halftime / Techno</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Loudness</span>
+            <span id="inspector-loudness" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">-7.4 LUFS · FLAC</span>
+          </div>
+        </div>
+
+        <!-- Mix Next Harmonic Matches -->
+        <div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Mix next</span>
+            <a href="../track-graph/TrackGraph.html" class="inline-flex items-center gap-gutter-xs text-primary hover:underline">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Open graph</span>
+              <span class="material-symbols-outlined text-body-sm">chevron_right</span>
+            </a>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <div role="button" tabindex="0" class="rounded bg-surface-container border border-outline-variant hover:border-primary p-gutter-sm flex items-center justify-between gap-gutter-sm cursor-pointer transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <img src="../../images/cover_feel_funk.jpg" alt="Feel The Funk" class="w-9 h-9 rounded-xs object-cover shrink-0" />
+                <div class="min-w-0">
+                  <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Feel The Funk</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant truncate">4A · +0.0%</p>
+                </div>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-success tabular-nums">90%</span>
+            </div>
+
+            <div role="button" tabindex="0" class="rounded bg-surface-container border border-outline-variant hover:border-primary p-gutter-sm flex items-center justify-between gap-gutter-sm cursor-pointer transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <img src="../../images/cover_red_ground.jpg" alt="Red Ground" class="w-9 h-9 rounded-xs object-cover shrink-0" />
+                <div class="min-w-0">
+                  <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Red Ground</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant truncate">3A · -0.8%</p>
+                </div>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-success tabular-nums">89%</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- BOTTOM TRANSPORT & PRECISION WAVEFORM DOCK -->
+    <footer class="h-18 shrink-0 border-t border-outline-variant bg-surface-container-lowest px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-xl z-30">
+      <!-- Active Deck Track -->
+      <div class="flex items-center gap-gutter-md min-w-0 w-52">
+        <img id="dock-cover" src="../../images/cover_gossip.jpg" alt="Now playing" class="w-10 h-10 rounded-xs object-cover border border-primary shrink-0" />
+        <div class="min-w-0">
+          <p id="dock-title" data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Gossip</p>
+          <p id="dock-artist" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Ivy Lab</p>
+        </div>
+      </div>
+
+      <!-- Transport + Cue-Marked Waveform -->
+      <div class="flex-1 flex items-center gap-gutter-md max-w-3xl">
+        <div class="flex items-center gap-gutter-xs">
+          <button id="dock-prev-btn" type="button" aria-label="Previous track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-title-md">skip_previous</span>
+          </button>
+          <button id="dock-play-btn" type="button" aria-label="Pause playback" class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center hover:bg-on-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">pause</span>
+          </button>
+          <button id="dock-next-btn" type="button" aria-label="Next track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-title-md">skip_next</span>
+          </button>
+        </div>
+
+        <span id="dock-elapsed" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">0:42</span>
+
+        <!-- Precision Mirrored Studio Waveform -->
+        <div id="dock-waveform" class="flex-1 h-11 rounded-sm bg-surface-container-lowest border border-outline-variant relative overflow-hidden flex items-center cursor-pointer">
+          <!-- Highlighted Loop / Cue Region -->
+          <div class="absolute inset-y-0 left-[35%] w-[28%] bg-primary/15 border-x border-primary/30 pointer-events-none" aria-hidden="true"></div>
+
+          <!-- Symmetric Mirrored SVG Waveform (Unplayed / Base Layer) -->
+          <svg viewBox="0 0 600 40" preserveAspectRatio="none" class="w-full h-full text-secondary/75" aria-hidden="true">
+            <line x1="0" y1="20" x2="600" y2="20" stroke="currentColor" stroke-width="0.75" stroke-opacity="0.35" />
+            <path fill="currentColor" d="
+              M 0,20 L 4,19 L 7,17 L 10,18 L 13,14 L 16,16 L 19,11 L 22,15 L 25,8 L 28,14 L 31,6 L 34,13 L 37,10 L 40,16 L 43,12 L 46,17 L 49,9 L 52,15 L 55,4 L 58,12 L 61,7 L 64,14 L 67,11 L 70,16 L 73,9 L 76,14 L 79,5 L 82,13 L 85,8 L 88,15 L 91,11 L 94,17 L 97,13 L 100,18 L 103,14 L 106,10 L 109,15 L 112,7 L 115,13 L 118,5 L 121,12 L 124,9 L 127,16 L 130,11 L 133,15 L 136,6 L 139,13 L 142,8 L 145,14 L 148,10 L 151,16
+              L 154,18 L 157,19 L 160,18 L 163,19 L 166,17 L 169,19 L 172,18 L 175,16 L 178,19 L 181,18 L 184,19 L 187,17 L 190,19 L 193,18 L 196,19 L 199,15 L 202,18 L 205,13 L 208,17
+              L 211,7 L 214,13 L 217,4 L 220,11 L 223,6 L 226,14 L 229,8 L 232,12 L 235,3 L 238,10 L 241,6 L 244,13 L 247,9 L 250,15 L 253,5 L 256,12 L 259,7 L 262,14 L 265,10 L 268,16 L 271,8 L 274,13 L 277,4 L 280,11 L 283,7 L 286,15 L 289,11 L 292,16 L 295,9 L 298,14 L 301,6 L 304,13 L 307,8 L 310,15 L 313,12 L 316,17 L 319,14 L 322,10 L 325,15 L 328,7 L 331,13 L 334,5 L 337,12 L 340,9 L 343,16 L 346,11 L 349,15 L 352,6 L 355,13 L 358,8 L 361,14 L 364,11 L 367,16 L 370,13 L 373,17 L 376,15
+              L 379,18 L 382,16 L 385,18 L 388,14 L 391,17 L 394,11 L 397,15 L 400,8 L 403,14 L 406,6 L 409,13 L 412,9 L 415,15 L 418,11 L 421,16 L 424,7 L 427,13 L 430,5 L 433,12 L 436,8 L 439,14 L 442,10 L 445,16 L 448,12 L 451,17 L 454,9 L 457,14 L 460,6 L 463,13 L 466,8 L 469,15 L 472,11 L 475,16 L 478,12 L 481,17 L 484,14 L 487,18 L 490,15 L 493,18 L 496,16 L 499,19 L 502,17 L 505,19 L 508,16 L 511,18 L 514,13 L 517,17 L 520,10 L 523,15 L 526,8 L 529,14 L 532,11 L 535,16 L 538,13 L 541,17 L 544,14 L 547,18 L 550,16 L 553,19 L 556,17 L 559,19 L 562,18 L 565,19 L 568,18 L 571,19 L 574,19 L 577,19 L 580,20 L 590,20 L 600,20
+              L 590,20 L 580,20 L 577,21 L 574,21 L 571,21 L 568,22 L 565,21 L 562,22 L 559,21 L 556,23 L 553,21 L 550,24 L 547,22 L 544,26 L 541,23 L 538,27 L 535,24 L 532,29 L 529,26 L 526,32 L 523,25 L 520,30 L 517,23 L 514,27 L 511,22 L 508,24 L 505,21 L 502,23 L 499,21 L 496,24 L 493,22 L 490,25 L 487,22 L 484,26 L 481,23 L 478,28 L 475,24 L 472,29 L 469,25 L 466,32 L 463,27 L 460,34 L 457,26 L 454,31 L 451,23 L 448,28 L 445,24 L 442,30 L 439,26 L 436,32 L 433,28 L 430,35 L 427,27 L 424,33 L 421,24 L 418,29 L 415,25 L 412,31 L 409,27 L 406,34 L 403,26 L 400,32 L 397,25 L 394,29 L 391,23 L 388,26 L 385,22 L 382,24 L 379,22
+              L 376,25 L 373,23 L 370,27 L 367,24 L 364,29 L 361,26 L 358,32 L 355,27 L 352,34 L 349,25 L 346,29 L 343,24 L 340,31 L 337,28 L 334,35 L 331,27 L 328,33 L 325,25 L 322,30 L 319,26 L 316,23 L 313,28 L 310,25 L 307,32 L 304,27 L 301,34 L 298,26 L 295,31 L 292,24 L 289,29 L 286,25 L 283,33 L 280,29 L 277,36 L 274,27 L 271,32 L 268,24 L 265,30 L 262,26 L 259,33 L 256,28 L 253,35 L 250,25 L 247,31 L 244,27 L 241,34 L 238,30 L 235,37 L 232,28 L 229,32 L 226,26 L 223,34 L 220,29 L 217,36 L 214,27 L 211,33
+              L 208,23 L 205,27 L 202,22 L 199,25 L 196,21 L 193,22 L 190,21 L 187,23 L 184,21 L 181,22 L 178,21 L 175,24 L 172,22 L 169,21 L 166,23 L 163,21 L 160,22 L 157,21 L 154,22
+              L 151,24 L 148,30 L 145,26 L 142,32 L 139,27 L 136,34 L 133,25 L 130,29 L 127,24 L 124,31 L 121,28 L 118,35 L 115,27 L 112,33 L 109,25 L 106,30 L 103,26 L 100,22 L 97,27 L 94,23 L 91,29 L 88,25 L 85,32 L 82,27 L 79,35 L 76,26 L 73,31 L 70,24 L 67,29 L 64,26 L 61,33 L 58,28 L 55,36 L 52,25 L 49,31 L 46,23 L 43,28 L 40,24 L 37,30 L 34,27 L 31,34 L 28,26 L 25,32 L 22,25 L 19,29 L 16,24 L 13,26 L 10,22 L 7,23 L 4,21 L 0,20 Z
+            " />
+          </svg>
+
+          <!-- Played Portion Overlay (Acid Chartreuse up to playhead) -->
+          <div id="dock-played" class="absolute inset-y-0 left-0 w-[25%] overflow-hidden pointer-events-none" aria-hidden="true">
+            <svg id="dock-played-svg" viewBox="0 0 600 40" preserveAspectRatio="none" class="w-[400%] h-full text-primary">
+              <line x1="0" y1="20" x2="600" y2="20" stroke="currentColor" stroke-width="0.75" stroke-opacity="0.5" />
+              <path fill="currentColor" d="
+                M 0,20 L 4,19 L 7,17 L 10,18 L 13,14 L 16,16 L 19,11 L 22,15 L 25,8 L 28,14 L 31,6 L 34,13 L 37,10 L 40,16 L 43,12 L 46,17 L 49,9 L 52,15 L 55,4 L 58,12 L 61,7 L 64,14 L 67,11 L 70,16 L 73,9 L 76,14 L 79,5 L 82,13 L 85,8 L 88,15 L 91,11 L 94,17 L 97,13 L 100,18 L 103,14 L 106,10 L 109,15 L 112,7 L 115,13 L 118,5 L 121,12 L 124,9 L 127,16 L 130,11 L 133,15 L 136,6 L 139,13 L 142,8 L 145,14 L 148,10 L 151,16
+                L 154,18 L 157,19 L 160,18 L 163,19 L 166,17 L 169,19 L 172,18 L 175,16 L 178,19 L 181,18 L 184,19 L 187,17 L 190,19 L 193,18 L 196,19 L 199,15 L 202,18 L 205,13 L 208,17
+                L 211,7 L 214,13 L 217,4 L 220,11 L 223,6 L 226,14 L 229,8 L 232,12 L 235,3 L 238,10 L 241,6 L 244,13 L 247,9 L 250,15 L 253,5 L 256,12 L 259,7 L 262,14 L 265,10 L 268,16 L 271,8 L 274,13 L 277,4 L 280,11 L 283,7 L 286,15 L 289,11 L 292,16 L 295,9 L 298,14 L 301,6 L 304,13 L 307,8 L 310,15 L 313,12 L 316,17 L 319,14 L 322,10 L 325,15 L 328,7 L 331,13 L 334,5 L 337,12 L 340,9 L 343,16 L 346,11 L 349,15 L 352,6 L 355,13 L 358,8 L 361,14 L 364,11 L 367,16 L 370,13 L 373,17 L 376,15
+                L 379,18 L 382,16 L 385,18 L 388,14 L 391,17 L 394,11 L 397,15 L 400,8 L 403,14 L 406,6 L 409,13 L 412,9 L 415,15 L 418,11 L 421,16 L 424,7 L 427,13 L 430,5 L 433,12 L 436,8 L 439,14 L 442,10 L 445,16 L 448,12 L 451,17 L 454,9 L 457,14 L 460,6 L 463,13 L 466,8 L 469,15 L 472,11 L 475,16 L 478,12 L 481,17 L 484,14 L 487,18 L 490,15 L 493,18 L 496,16 L 499,19 L 502,17 L 505,19 L 508,16 L 511,18 L 514,13 L 517,17 L 520,10 L 523,15 L 526,8 L 529,14 L 532,11 L 535,16 L 538,13 L 541,17 L 544,14 L 547,18 L 550,16 L 553,19 L 556,17 L 559,19 L 562,18 L 565,19 L 568,18 L 571,19 L 574,19 L 577,19 L 580,20 L 590,20 L 600,20
+                L 590,20 L 580,20 L 577,21 L 574,21 L 571,21 L 568,22 L 565,21 L 562,22 L 559,21 L 556,23 L 553,21 L 550,24 L 547,22 L 544,26 L 541,23 L 538,27 L 535,24 L 532,29 L 529,26 L 526,32 L 523,25 L 520,30 L 517,23 L 514,27 L 511,22 L 508,24 L 505,21 L 502,23 L 499,21 L 496,24 L 493,22 L 490,25 L 487,22 L 484,26 L 481,23 L 478,28 L 475,24 L 472,29 L 469,25 L 466,32 L 463,27 L 460,34 L 457,26 L 454,31 L 451,23 L 448,28 L 445,24 L 442,30 L 439,26 L 436,32 L 433,28 L 430,35 L 427,27 L 424,33 L 421,24 L 418,29 L 415,25 L 412,31 L 409,27 L 406,34 L 403,26 L 400,32 L 397,25 L 394,29 L 391,23 L 388,26 L 385,22 L 382,24 L 379,22
+                L 376,25 L 373,23 L 370,27 L 367,24 L 364,29 L 361,26 L 358,32 L 355,27 L 352,34 L 349,25 L 346,29 L 343,24 L 340,31 L 337,28 L 334,35 L 331,27 L 328,33 L 325,25 L 322,30 L 319,26 L 316,23 L 313,28 L 310,25 L 307,32 L 304,27 L 301,34 L 298,26 L 295,31 L 292,24 L 289,29 L 286,25 L 283,33 L 280,29 L 277,36 L 274,27 L 271,32 L 268,24 L 265,30 L 262,26 L 259,33 L 256,28 L 253,35 L 250,25 L 247,31 L 244,27 L 241,34 L 238,30 L 235,37 L 232,28 L 229,32 L 226,26 L 223,34 L 220,29 L 217,36 L 214,27 L 211,33
+                L 208,23 L 205,27 L 202,22 L 199,25 L 196,21 L 193,22 L 190,21 L 187,23 L 184,21 L 181,22 L 178,21 L 175,24 L 172,22 L 169,21 L 166,23 L 163,21 L 160,22 L 157,21 L 154,22
+                L 151,24 L 148,30 L 145,26 L 142,32 L 139,27 L 136,34 L 133,25 L 130,29 L 127,24 L 124,31 L 121,28 L 118,35 L 115,27 L 112,33 L 109,25 L 106,30 L 103,26 L 100,22 L 97,27 L 94,23 L 91,29 L 88,25 L 85,32 L 82,27 L 79,35 L 76,26 L 73,31 L 70,24 L 67,29 L 64,26 L 61,33 L 58,28 L 55,36 L 52,25 L 49,31 L 46,23 L 43,28 L 40,24 L 37,30 L 34,27 L 31,34 L 28,26 L 25,32 L 22,25 L 19,29 L 16,24 L 13,26 L 10,22 L 7,23 L 4,21 L 0,20 Z
+              " />
+            </svg>
+          </div>
+
+          <!-- Vertical Playhead Needle -->
+          <span id="dock-playhead" class="w-0.5 h-full bg-primary absolute left-[25%] z-10" aria-hidden="true"></span>
+        </div>
+
+        <span id="dock-duration" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2:56</span>
+
+        <div class="hidden sm:flex items-center gap-gutter-xs">
+          <span id="dock-bpm" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">133.0</span>
+          <span id="dock-key" data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-primary-container text-on-primary-container font-mono text-mono-sm tabular-nums">4A</span>
+        </div>
+      </div>
+
+      <!-- Volume & Deck Tools -->
+      <div class="hidden lg:flex items-center gap-gutter-md">
+        <button type="button" aria-label="Loop" class="text-on-surface-variant hover:text-primary"><span class="material-symbols-outlined text-title-sm">repeat</span></button>
+        <button type="button" aria-label="Volume" class="text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined text-title-sm">volume_up</span></button>
+        <div class="w-20 h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+          <div class="w-3/4 h-full bg-primary rounded-full"></div>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    // Track Catalog Telemetry
+    const TRACKS = {
+      'gossip': { index: 1, title: 'Gossip', artist: 'Ivy Lab', cover: '../../images/cover_gossip.jpg', bpm: '133.0', key: '4A', musicalKey: 'Fm', time: '2:56', sec: 176, energy: 3, groove: 6, genre: 'Halftime / Techno', loudness: '-7.4 LUFS · FLAC', fav: true },
+      'red-ground': { index: 2, title: 'Red Ground', artist: 'Subp Yao', cover: '../../images/cover_red_ground.jpg', bpm: '132.0', key: '3A', musicalKey: 'Bbm', time: '3:42', sec: 222, energy: 6, groove: 7, genre: 'Halftime / Bass', loudness: '-6.8 LUFS · FLAC', fav: false },
+      'feel-funk': { index: 3, title: 'Feel The Funk', artist: 'Riordan', cover: '../../images/cover_feel_funk.jpg', bpm: '133.0', key: '4A', musicalKey: 'Fm', time: '3:18', sec: 198, energy: 7, groove: 8, genre: 'Tech House', loudness: '-6.2 LUFS · AIFF', fav: false },
+      'kadhalan': { index: 4, title: 'Kadhalan', artist: 'Dusky, Nadeem Karim', cover: '../../images/cover_kadhalan.jpg', bpm: '125.0', key: '11A', musicalKey: 'F#m', time: '5:12', sec: 312, energy: 5, groove: 7, genre: 'Melodic House', loudness: '-8.1 LUFS · FLAC', fav: false },
+      'boundless': { index: 5, title: 'Boundless', artist: 'Belay', cover: '../../images/cover_boundless.jpg', bpm: '133.0', key: '2A', musicalKey: 'Ebm', time: '4:05', sec: 245, energy: 4, groove: 6, genre: 'Deep Techno', loudness: '-7.9 LUFS · FLAC', fav: false },
+      'evil-twin': { index: 6, title: 'Evil Twin ft. Hijinx', artist: 'Alix Perez', cover: '../../images/cover_evil_twin.jpg', bpm: '172.0', key: '10B', musicalKey: 'D', time: '4:38', sec: 278, energy: 9, groove: 8, genre: 'Drum & Bass', loudness: '-5.4 LUFS · AIFF', fav: false },
+      'rajah': { index: 7, title: 'Rajah', artist: 'Ivy Lab', cover: '../../images/cover_gossip.jpg', bpm: '125.0', key: '8B', musicalKey: 'C', time: '3:54', sec: 234, energy: 6, groove: 7, genre: 'Leftfield Bass', loudness: '-7.1 LUFS · FLAC', fav: false },
+      'cape-reinga': { index: 8, title: 'Cape Reinga', artist: 'Alix Perez', cover: '../../images/cover_evil_twin.jpg', bpm: '140.0', key: '3A', musicalKey: 'Bbm', time: '4:21', sec: 261, energy: 8, groove: 7, genre: '140 / Dubstep', loudness: '-5.9 LUFS · FLAC', fav: false }
+    };
+    const TRACK_ORDER = Object.keys(TRACKS);
+    let activeTrackId = 'gossip';
+    let isPlaying = true;
+    let progressPct = 25;
+
+    // Interactive View Mode Switcher (Vinyl Grid <-> Crate Table)
+    const tabVinyl = document.getElementById('tab-vinyl');
+    const tabTable = document.getElementById('tab-table');
+    const panelVinyl = document.getElementById('panel-vinyl');
+    const panelTable = document.getElementById('panel-table');
+
+    function setViewMode(mode) {
+      const isVinyl = mode === 'vinyl';
+      tabVinyl.setAttribute('aria-selected', isVinyl ? 'true' : 'false');
+      tabTable.setAttribute('aria-selected', !isVinyl ? 'true' : 'false');
+      tabVinyl.className = isVinyl
+        ? 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary transition-colors duration-state-change'
+        : 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change';
+      tabTable.className = !isVinyl
+        ? 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary transition-colors duration-state-change'
+        : 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change';
+      panelVinyl.hidden = !isVinyl;
+      panelTable.hidden = isVinyl;
+    }
+
+    tabVinyl.addEventListener('click', () => setViewMode('vinyl'));
+    tabTable.addEventListener('click', () => setViewMode('table'));
+
+    // Toggle Sidebars for Window Size Responsiveness
+    const leftSidebar = document.getElementById('left-sidebar');
+    const rightInspector = document.getElementById('right-inspector');
+    document.getElementById('toggle-sidebar-btn').addEventListener('click', () => {
+      leftSidebar.classList.toggle('md:flex');
+    });
+    const toggleInspector = () => rightInspector.classList.toggle('lg:flex');
+    document.getElementById('toggle-inspector-btn').addEventListener('click', toggleInspector);
+    document.getElementById('close-inspector-btn').addEventListener('click', toggleInspector);
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function renderLedBars(containerId, count, activeClass) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      Array.from(el.children).forEach((bar, i) => {
+        bar.className = i < count ? `rounded-xs ${activeClass}` : 'rounded-xs bg-surface-container-high';
+      });
+    }
+
+    function updateProgress(pct) {
+      progressPct = Math.max(0, Math.min(100, pct));
+      const t = TRACKS[activeTrackId];
+      document.getElementById('dock-played').style.width = `${progressPct}%`;
+      document.getElementById('dock-played-svg').style.width = progressPct > 0 ? `${(100 / progressPct) * 100}%` : '100%';
+      document.getElementById('dock-playhead').style.left = `${progressPct}%`;
+      document.getElementById('dock-elapsed').textContent = formatTime((progressPct / 100) * t.sec);
+    }
+
+    function syncFavoriteUI(id) {
+      const t = TRACKS[id];
+      const card = document.querySelector(`.track-card[data-track-id="${id}"]`);
+      if (card) {
+        const favIcon = card.querySelector('.material-symbols-outlined[data-fav-toggle], .flex.items-center.gap-gutter-sm.shrink-0 > .material-symbols-outlined:first-of-type');
+        if (favIcon) {
+          favIcon.className = t.fav
+            ? 'material-symbols-outlined text-title-sm text-primary'
+            : 'material-symbols-outlined text-title-sm text-on-surface-variant';
+          favIcon.style.fontVariationSettings = t.fav ? "'FILL' 1" : "'FILL' 0";
+        }
+      }
+      if (id === activeTrackId) {
+        const inspBtn = document.getElementById('inspector-fav-btn');
+        const inspIcon = inspBtn.querySelector('.material-symbols-outlined');
+        inspBtn.className = t.fav ? 'text-primary' : 'text-on-surface-variant hover:text-primary';
+        inspIcon.style.fontVariationSettings = t.fav ? "'FILL' 1" : "'FILL' 0";
+      }
+    }
+
+    function selectTrack(id, togglePlayIfSame = false) {
+      if (!TRACKS[id]) return;
+      if (id === activeTrackId && togglePlayIfSame) {
+        isPlaying = !isPlaying;
+      } else if (id !== activeTrackId) {
+        activeTrackId = id;
+        isPlaying = true;
+        progressPct = 18;
+      }
+      const t = TRACKS[activeTrackId];
+
+      // Update Track Cards
+      document.querySelectorAll('.track-card').forEach((card) => {
+        const isCurrent = card.dataset.trackId === activeTrackId;
+        card.classList.toggle('border-primary', isCurrent);
+        card.classList.toggle('border-outline-variant', !isCurrent);
+        const btn = card.querySelector('.vinyl-play-btn');
+        const icon = btn.querySelector('.material-symbols-outlined');
+        const ring = btn.parentElement;
+        if (isCurrent) {
+          icon.textContent = isPlaying ? 'pause' : 'play_arrow';
+          ring.className = 'relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border-2 border-primary flex items-center justify-center';
+          btn.className = 'vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-primary text-primary flex items-center justify-center hover:scale-105 transition-transform duration-state-change';
+        } else {
+          icon.textContent = 'play_arrow';
+          ring.className = 'relative shrink-0 w-28 h-28 rounded-full p-1 bg-surface-container-lowest border border-outline-variant group-hover:border-outline flex items-center justify-center transition-colors duration-state-change';
+          btn.className = 'vinyl-play-btn absolute w-10 h-10 rounded-full bg-surface-container-lowest/90 border border-outline text-on-surface flex items-center justify-center opacity-90 group-hover:opacity-100 group-hover:border-primary group-hover:text-primary transition-colors duration-state-change';
+        }
+      });
+
+      // Update Right Inspector
+      document.getElementById('inspector-cover').src = t.cover;
+      document.getElementById('inspector-title').textContent = t.title;
+      document.getElementById('inspector-artist').textContent = t.artist;
+      document.getElementById('inspector-bpm').textContent = t.bpm;
+      document.getElementById('inspector-key').textContent = `${t.key} · ${t.musicalKey}`;
+      document.getElementById('inspector-time').textContent = t.time;
+      document.getElementById('inspector-energy-val').textContent = `${t.energy} / 10`;
+      renderLedBars('inspector-energy-bars', t.energy, 'bg-primary');
+      document.getElementById('inspector-groove-val').textContent = `${t.groove} / 10`;
+      renderLedBars('inspector-groove-bars', t.groove, 'bg-secondary');
+      document.getElementById('inspector-genre').textContent = t.genre;
+      document.getElementById('inspector-loudness').textContent = t.loudness;
+      syncFavoriteUI(activeTrackId);
+
+      // Update Bottom Transport Dock
+      document.getElementById('dock-cover').src = t.cover;
+      document.getElementById('dock-title').textContent = t.title;
+      document.getElementById('dock-artist').textContent = t.artist;
+      document.getElementById('dock-duration').textContent = t.time;
+      document.getElementById('dock-bpm').textContent = t.bpm;
+      document.getElementById('dock-key').textContent = t.key;
+      document.querySelector('#dock-play-btn .material-symbols-outlined').textContent = isPlaying ? 'pause' : 'play_arrow';
+      updateProgress(progressPct);
+    }
+
+    // Card Clicks, Play Buttons, Mini-Waveform Scrubbing, & Favorites
+    document.querySelectorAll('.track-card').forEach((card) => {
+      const id = card.dataset.trackId;
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.vinyl-play-btn')) {
+          selectTrack(id, true);
+          return;
+        }
+        const miniWave = e.target.closest('.h-7.rounded-xs');
+        if (miniWave) {
+          const rect = miniWave.getBoundingClientRect();
+          const pct = ((e.clientX - rect.left) / rect.width) * 100;
+          if (id !== activeTrackId) selectTrack(id, false);
+          updateProgress(pct);
+          return;
+        }
+        const favIcon = e.target.closest('.material-symbols-outlined');
+        if (favIcon && favIcon.textContent.trim() === 'favorite') {
+          TRACKS[id].fav = !TRACKS[id].fav;
+          syncFavoriteUI(id);
+          return;
+        }
+        selectTrack(id, false);
+      });
+    });
+
+    // Inspector Favorite Toggle
+    document.getElementById('inspector-fav-btn').addEventListener('click', () => {
+      TRACKS[activeTrackId].fav = !TRACKS[activeTrackId].fav;
+      syncFavoriteUI(activeTrackId);
+    });
+
+    // Bottom Dock Transport & Waveform Scrubbing
+    document.getElementById('dock-play-btn').addEventListener('click', () => selectTrack(activeTrackId, true));
+    document.getElementById('dock-prev-btn').addEventListener('click', () => {
+      const idx = (TRACK_ORDER.indexOf(activeTrackId) - 1 + TRACK_ORDER.length) % TRACK_ORDER.length;
+      selectTrack(TRACK_ORDER[idx], false);
+    });
+    document.getElementById('dock-next-btn').addEventListener('click', () => {
+      const idx = (TRACK_ORDER.indexOf(activeTrackId) + 1) % TRACK_ORDER.length;
+      selectTrack(TRACK_ORDER[idx], false);
+    });
+    document.getElementById('dock-waveform').addEventListener('click', (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      updateProgress(((e.clientX - rect.left) / rect.width) * 100);
+    });
+
+    // Live Search Filter
+    document.getElementById('global-search').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('.track-card').forEach((card) => {
+        const t = TRACKS[card.dataset.trackId];
+        const match = !q || `${t.title} ${t.artist} ${t.bpm} ${t.key} ${t.genre}`.toLowerCase().includes(q);
+        card.classList.toggle('hidden', !match);
+      });
+    });
+
+    // Smart Sort Cycle (Default -> BPM -> Energy)
+    let sortMode = 0;
+    document.getElementById('smart-sort-btn').addEventListener('click', () => {
+      sortMode = (sortMode + 1) % 3;
+      const cards = Array.from(panelVinyl.querySelectorAll('.track-card'));
+      cards.sort((a, b) => {
+        const ta = TRACKS[a.dataset.trackId];
+        const tb = TRACKS[b.dataset.trackId];
+        if (sortMode === 1) return parseFloat(ta.bpm) - parseFloat(tb.bpm);
+        if (sortMode === 2) return tb.energy - ta.energy;
+        return ta.index - tb.index;
+      });
+      cards.forEach((c) => panelVinyl.appendChild(c));
+    });
+  </script>
+</body>
+</html>

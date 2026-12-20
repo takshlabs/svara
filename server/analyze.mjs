@@ -1,0 +1,232 @@
+import { spawn, execFileSync } from "node:child_process";
+import { basename, extname } from "node:path";
+import { analyzer } from "./dsp.mjs";
+import { audioProfileVersion, spectrumMeter } from "./spectrum.mjs";
+import { camelot, cuesFor } from "../src/music.mjs";
+import { parentPort, workerData } from "node:worker_threads";
+const formats = "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf";
+function loudness(log, duration) {
+  const start = log.lastIndexOf("Summary:");
+  const summary = start < 0 ? "" : log.slice(start);
+  const read = (pattern) => {
+    const value = Number(pattern.exec(summary)?.[1]);
+    return Number.isFinite(value) ? value : null;
+  };
+  const integrated = read(/\bI:\s*(-?\d+\.\d+)\s+LUFS/);
+  const integratedThreshold = read(
+    /\bI:\s*\S+\s+LUFS\s+Threshold:\s*(-?\d+\.\d+)\s+LUFS/,
+  );
+  const rangeThreshold = read(
+    /LRA:\s*\S+\s+LU\s+Threshold:\s*(-?\d+\.\d+)\s+LUFS/,
+  );
+  return {
+    // FFmpeg uses -70 for an empty integrated gate and 0 for an empty LRA gate.
+    integratedLufs:
+      duration < 0.4 || (integrated === -70 && integratedThreshold === 0)
+        ? null
+        : integrated,
+    loudnessRangeLu:
+      duration < 3 || rangeThreshold === 0
+        ? null
+        : read(/\bLRA:\s*(\d+\.\d+)\s+LU/),
+    truePeakDbtp: read(/\bPeak:\s*(-?\d+\.\d+)\s+dB(?:FS|TP)/),
+  };
+}
+async function readPCM(stream, samplesPerFrame, consume) {
+  const stride = 4 * samplesPerFrame;
+  let rest = Buffer.alloc(0);
+  for await (const chunk of stream) {
+    const bytes = rest.length ? Buffer.concat([rest, chunk]) : chunk;
+    const size = bytes.length - (bytes.length % stride);
+    if (size) consume(new Float32Array(bytes.buffer, bytes.byteOffset, size / 4));
+    rest = bytes.subarray(size);
+  }
+  if (rest.length) throw Error("Incomplete PCM frame");
+}
+export async function analyze({ path, filename, meta = {}, cover }) {
+  const input = [
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    formats,
+    "-i",
+    path,
+  ];
+  const info = JSON.parse(
+    execFileSync(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        ...input,
+        "-show_entries",
+        "format_tags=title,artist,album,genre,bpm,tbpm,tempo,initialkey,initial key,key,key_scale,tkey,date:stream=codec_type,codec_name,sample_rate,channels:stream_tags=title,artist,album,genre,bpm,tbpm,tempo,initialkey,initial key,key,key_scale,tkey,date",
+        "-of",
+        "json",
+      ],
+      { timeout: 30000, windowsHide: true },
+    ),
+  );
+  const tags = Object.fromEntries(
+    Object.entries({
+      ...info.streams.find((s) => s.codec_type === "audio")?.tags,
+      ...info.format?.tags,
+    }).map(([k, v]) => [k.toLowerCase(), v]),
+  );
+  const audio = info.streams.find((s) => s.codec_type === "audio");
+  if (!audio) throw Error("No audio stream");
+  let art = false;
+  if (cover && info.streams.some((s) => s.codec_type === "video"))
+    try {
+      execFileSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-nostdin",
+          ...input,
+          "-an",
+          "-frames:v",
+          "1",
+          "-vf",
+          "scale=480:480:force_original_aspect_ratio=decrease",
+          "-y",
+          cover,
+        ],
+        { timeout: 15000, windowsHide: true },
+      );
+      art = true;
+    } catch {}
+  const dsp = analyzer();
+  const spectralRate = Math.min(Number(audio.sample_rate), 48000);
+  const channels = audio.channels;
+  if (!Number.isInteger(channels) || channels < 1 || !(spectralRate > 0))
+    throw Error("Unknown audio channel count or sample rate");
+  const spectral = spectrumMeter(spectralRate, channels);
+  const child = spawn(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-hide_banner",
+      "-nostats",
+      "-v",
+      "info",
+      ...input,
+      "-filter_complex",
+      "[0:a:0]asplit=3[dsp][bands][meter];[meter]ebur128=peak=true:framelog=verbose[measured]",
+      "-map",
+      "[dsp]",
+      "-ac",
+      "1",
+      "-ar",
+      "12000",
+      "-f",
+      "f32le",
+      "pipe:1",
+      "-map",
+      "[bands]",
+      "-ar",
+      String(spectralRate),
+      "-f",
+      "f32le",
+      "pipe:3",
+      "-map",
+      "[measured]",
+      "-f",
+      "null",
+      "-",
+    ],
+    { stdio: ["ignore", "pipe", "pipe", "pipe"], windowsHide: true },
+  );
+  let log = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    log = (log + chunk).slice(-8192);
+  });
+  const done = new Promise((resolve) => {
+    child.on("error", () => resolve(-1));
+    child.on("close", resolve);
+  });
+  let code;
+  try {
+    [code] = await Promise.all([
+      done,
+      readPCM(child.stdout, 1, (samples) => dsp.push(samples)),
+      readPCM(child.stdio[3], channels, (samples) => spectral.push(samples)),
+    ]);
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
+  if (code !== 0) throw Error("Decode failed");
+  const analysis = dsp.finish();
+  const chunks = basename(filename || path, extname(filename || path)).split(
+    " - ",
+  );
+  const tempo = parseFloat(meta.bpm || tags.bpm || tags.tbpm || tags.tempo);
+  const bpm = tempo >= 30 && tempo <= 320 ? tempo : analysis.bpm;
+  const rawKey =
+    tags.initialkey || tags["initial key"] || tags.key || tags.tkey || "";
+  const keyTag = camelot(
+    rawKey +
+      (/^minor$/i.test(tags.key_scale) && /^[A-G][#b]?$/i.test(rawKey)
+        ? "m"
+        : ""),
+  );
+  const key = camelot(meta.key) || keyTag || analysis.key;
+  const supplied = meta.rekordbox?.marks ?? meta.cues;
+  const cues =
+    supplied?.filter((c) => c.time >= 0 && c.time < analysis.duration + 0.1) ||
+    [];
+  const suggested = analysis.tempoVariable
+    ? []
+    : bpm === analysis.bpm
+      ? analysis.cues
+      : cuesFor(analysis.duration, bpm, analysis.phase, analysis.drop);
+  return {
+    ...analysis,
+    audioProfile: {
+      version: audioProfileVersion,
+      ...loudness(log, analysis.duration),
+      spectrum: spectral.finish(),
+    },
+    version: 2,
+    rekordbox: meta.rekordbox,
+    bpmSource:
+      tempo >= 30 && tempo <= 320
+        ? meta.bpm
+          ? "Rekordbox"
+          : "File tag"
+        : "Analysis",
+    keySource: camelot(meta.key)
+      ? "Rekordbox"
+      : keyTag
+        ? "File tag"
+        : "Analysis",
+    suggested,
+    notes: meta.notes || "",
+    art,
+    codec: audio.codec_name,
+    sampleRate: audio.sample_rate,
+    detectedKey: analysis.key,
+    detectedBpm: analysis.bpm,
+    bpm,
+    key,
+    title: meta.title || tags.title || chunks.at(-1),
+    artist:
+      meta.artist ||
+      tags.artist ||
+      (chunks.length > 1 ? chunks[0] : "Unknown artist"),
+    genre: meta.genre || tags.genre || analysis.style,
+    estimatedGenre: !meta.genre && !tags.genre,
+    album: meta.album || tags.album || "",
+    year: meta.year && meta.year !== "0" ? meta.year : tags.date?.slice(0, 4),
+    cues:
+      cues.length || meta.rekordbox
+        ? cues
+        : suggested.map((c) => ({ ...c, suggested: true })),
+    tags: [],
+    rating: meta.rating ?? 0,
+    fav: false,
+  };
+}
+if (parentPort) analyze(workerData).then((t) => parentPort.postMessage(t));

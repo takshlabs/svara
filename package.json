@@ -1,0 +1,36 @@
+{
+  "name": "taalsamhit",
+  "private": true,
+  "version": "0.4.1",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "npm run build && node server/main.mjs",
+    "start": "node server/main.mjs",
+    "test": "node --test test/*.test.mjs",
+    "mac": "npm run build && bash desktop/build.sh",
+    "test:responsive": "npm run build && node test/responsive.mjs",
+    "test:ui": "npm run build && node test/ui.mjs",
+    "test:finding": "npm run build && node test/track-finding.mjs",
+    "test:analysis-ui": "npm run build && node test/audio-profile-ui.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@xmldom/xmldom": "^0.9.12",
+    "fft.js": "4.0.4",
+    "lucide-react": "0.577.0",
+    "motion": "^15.0.3",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.61.1",
+    "prettier": "3.9.6"
+  }
+}

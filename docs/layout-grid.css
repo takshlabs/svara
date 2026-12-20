@@ -1,0 +1,79 @@
+/* Place .ts-frame inside the workspace, after navigation. */
+.ts-frame {
+  container: workspace / inline-size;
+  min-width: 0;
+}
+.ts-grid {
+  --columns: 4;
+  --margin: 16px;
+  --gutter: 16px;
+  --section: 24px;
+  --pad: 16px;
+  display: grid;
+  width: min(1280px, 100% - 2 * var(--margin));
+  margin-inline: auto;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--section) var(--gutter);
+  align-items: start;
+}
+.ts-grid > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.ts-card {
+  container: card / inline-size;
+  padding: var(--pad);
+}
+.ts-fields, .ts-gallery {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ts-gallery {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 144px), 1fr));
+}
+.ts-gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.ts-fields > *, .ts-gallery > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ts-table {
+  overflow-x: auto;
+  max-width: 100%;
+}
+@container card (min-width: 400px) {
+  .ts-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container workspace (min-width: 768px) {
+  .ts-grid {
+    --columns: 8;
+    --margin: 32px;
+    --gutter: 24px;
+    --section: 32px;
+    --pad: 24px;
+  }
+  .ts-grid > .ts-secondary { grid-column: span 4; }
+}
+@container workspace (min-width: 1280px) {
+  .ts-grid {
+    --columns: 12;
+    --margin: 64px;
+    --section: 48px;
+  }
+  .ts-grid > .ts-primary { grid-column: 1 / span 8; grid-row: 1; }
+  .ts-grid > .ts-rail {
+    grid-column: 9 / span 4;
+    grid-row: 1;
+    position: sticky;
+    top: var(--rail-offset, 16px);
+  }
+  .ts-grid > .ts-secondary { grid-column: span 6; }
+}
+@container workspace (min-width: 1440px) {
+  .ts-grid { --margin: 80px; }
+}

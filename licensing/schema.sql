@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS invites (
+ id TEXT PRIMARY KEY NOT NULL,
+ device TEXT,
+ started INTEGER,
+ revoked INTEGER NOT NULL DEFAULT 0
+);

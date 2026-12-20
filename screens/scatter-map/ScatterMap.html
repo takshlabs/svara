@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scatter Map — Taalsamhit</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface-dim text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-screen flex flex-col bg-surface">
+
+    <!-- TOP GLOBAL STUDIO BAR -->
+    <header class="h-14 shrink-0 border-b border-outline-variant bg-surface-container-lowest px-gutter-lg flex items-center justify-between gap-gutter-lg z-30">
+      <div class="flex items-center gap-gutter-md">
+        <button
+          id="toggle-sidebar-btn"
+          data-component-id="button-icon"
+          data-component-type="button"
+          data-component-variant="icon"
+          type="button"
+          aria-label="Toggle crate sidebar"
+          class="inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface hover:border-outline transition-colors duration-state-change"
+        >
+          <span class="material-symbols-outlined text-title-md">dock_to_left</span>
+        </button>
+
+        <a href="../all-tracks/AllTracks.html" class="flex items-center gap-gutter-sm group">
+          <div class="w-7 h-7 rounded-sm bg-primary text-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+          </div>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tracking-tight">Taalsamhit</span>
+        </a>
+      </div>
+
+      <!-- Global Search -->
+      <div class="flex-1 max-w-md hidden sm:flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant focus-within:border-primary transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-title-sm text-on-surface-variant" aria-hidden="true">search</span>
+        <input
+          type="text"
+          placeholder="Search tracks, artists, BPM, or Camelot key..."
+          class="w-full bg-transparent border-0 p-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0"
+        />
+        <kbd class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high border border-outline-variant font-mono text-mono-sm text-on-surface-variant">⌘K</kbd>
+      </div>
+
+      <!-- Right Status & Import -->
+      <div class="flex items-center gap-gutter-md">
+        <div class="hidden md:flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container border border-outline-variant">
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">TKZ-downloads</span>
+        </div>
+
+        <button
+          data-component-id="button-with-icon"
+          data-component-type="button"
+          data-component-variant="with-icon"
+          type="button"
+          class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-primary text-on-primary hover:bg-on-primary-container transition-colors duration-state-change"
+        >
+          <span class="material-symbols-outlined text-title-sm" aria-hidden="true">upload_file</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Import music</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-PANE STUDIO WORKSPACE -->
+    <div class="flex-1 flex min-w-0">
+
+      <!-- LEFT CRATE RAIL -->
+      <aside id="left-sidebar" class="w-56 shrink-0 hidden md:flex flex-col justify-between border-r border-outline-variant bg-surface-container-low p-gutter-md gap-gutter-lg">
+        <nav class="flex flex-col gap-gutter-lg" aria-label="Library navigation">
+          <!-- LIBRARY -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm uppercase text-on-surface-variant">Library</span>
+            <a href="../all-tracks/AllTracks.html" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-sm" aria-hidden="true">library_music</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">All Tracks</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">1419</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">favorite</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Favorites</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">schedule</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Recently Added</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">album</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Sources</span>
+            </a>
+          </div>
+
+          <!-- EXPLORE -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm uppercase text-on-surface-variant">Explore</span>
+            <a href="ScatterMap.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded bg-primary-container/40 border border-primary/40 text-primary">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">scatter_plot</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Scatter Map</span>
+            </a>
+            <a href="../track-graph/TrackGraph.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">hub</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Track Graph</span>
+            </a>
+            <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">layers</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Auto Groups</span>
+            </a>
+          </div>
+
+          <!-- DJ SETS -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between px-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-variant">DJ Sets</span>
+              <button type="button" aria-label="New DJ set" class="text-on-surface-variant hover:text-primary">
+                <span class="material-symbols-outlined text-body-md">add</span>
+              </button>
+            </div>
+            <button type="button" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container text-left transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">add</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">New set</span>
+            </button>
+          </div>
+
+          <!-- REKORDBOX -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm uppercase text-on-surface-variant">Rekordbox</span>
+            <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-title-sm shrink-0" aria-hidden="true">folder</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Curated Crates</span>
+              </span>
+            </a>
+            <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-title-sm shrink-0" aria-hidden="true">queue_music</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Minimal-Dark-Rollers</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">330</span>
+            </a>
+            <a href="#" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-title-sm shrink-0" aria-hidden="true">queue_music</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm truncate">Liquid-Old-PC</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">289</span>
+            </a>
+          </div>
+        </nav>
+
+        <div class="border-t border-outline-variant pt-gutter-md">
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Settings</span>
+          </a>
+        </div>
+      </aside>
+
+      <!-- CENTER STAGE: SCATTER MAP -->
+      <main class="flex-1 min-w-0 flex flex-col bg-surface p-gutter-xl gap-gutter-lg">
+
+        <!-- Header -->
+        <div class="flex flex-wrap items-end justify-between gap-gutter-lg border-b border-outline-variant pb-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Scatter Map</h1>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+              1,419 tracks plotted · Brush region to build a Smart Crate
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <div class="flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">X</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">Tempo (BPM)</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Y</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">Energy (1–10)</span>
+            </div>
+            <button
+              data-component-id="chip-with-icon"
+              data-component-type="chip"
+              data-component-variant="with-icon"
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant text-on-surface hover:border-outline transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-body-md text-secondary" aria-hidden="true">tune</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Filters</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Acoustic Scatter Canvas -->
+        <section class="flex-1 min-h-96 rounded-md bg-surface-container-low border border-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md">
+
+          <!-- Tempo Zone Bands -->
+          <div class="grid grid-cols-3 gap-gutter-sm border-b border-outline-variant pb-gutter-sm">
+            <div class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-xs bg-surface-container">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">House / Deep</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">120–130</span>
+            </div>
+            <div class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-xs bg-primary-container/30 border border-primary/30">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Halftime / Techno</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">131–145</span>
+            </div>
+            <div class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-xs bg-surface-container">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Drum &amp; Bass</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-warning tabular-nums">170–178</span>
+            </div>
+          </div>
+
+          <!-- Plot Area -->
+          <div class="relative flex-1 min-h-80 rounded bg-surface-container-lowest border border-outline-variant overflow-hidden p-gutter-md">
+            <!-- Grid Lines -->
+            <div class="absolute inset-0 grid grid-cols-6 grid-rows-5 pointer-events-none">
+              <div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-b border-outline-variant/40"></div>
+              <div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-b border-outline-variant/40"></div>
+              <div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-b border-outline-variant/40"></div>
+              <div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-r border-b border-outline-variant/40"></div><div class="border-b border-outline-variant/40"></div>
+              <div class="border-r border-outline-variant/40"></div><div class="border-r border-outline-variant/40"></div><div class="border-r border-outline-variant/40"></div><div class="border-r border-outline-variant/40"></div><div class="border-r border-outline-variant/40"></div><div></div>
+            </div>
+
+            <!-- Active Brush Selection Zone -->
+            <div class="absolute left-1/3 top-1/3 w-44 h-36 rounded-sm border border-primary bg-primary/10 pointer-events-none">
+              <span data-design-text-token="mono-sm" class="absolute -top-6 left-0 px-gutter-xs py-0.5 rounded-xs bg-primary-container border border-primary text-on-primary-container font-mono text-mono-sm tabular-nums">48 tracks selected</span>
+            </div>
+
+            <!-- Selected Crosshair: Gossip (133 BPM, Energy 3) -->
+            <div class="absolute left-[42%] top-[64%] -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
+              <span class="w-7 h-7 rounded-full border-2 border-primary bg-primary/20 flex items-center justify-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-primary"></span>
+              </span>
+            </div>
+
+            <!-- Individual Points (Cyan & Success) -->
+            <span class="absolute left-[22%] top-[48%] w-2.5 h-2.5 rounded-full bg-secondary"></span>
+            <span class="absolute left-[26%] top-[56%] w-2.5 h-2.5 rounded-full bg-secondary"></span>
+            <span class="absolute left-[38%] top-[52%] w-3 h-3 rounded-full bg-success"></span>
+            <span class="absolute left-[44%] top-[42%] w-3 h-3 rounded-full bg-primary"></span>
+            <span class="absolute left-[48%] top-[36%] w-2.5 h-2.5 rounded-full bg-secondary"></span>
+            <span class="absolute left-[54%] top-[28%] w-2.5 h-2.5 rounded-full bg-secondary"></span>
+
+            <!-- Clustered Density Rings (Replacing overlapping DnB white blobs!) -->
+            <div class="absolute left-[82%] top-[22%] -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-warning/20 border border-warning flex items-center justify-center">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-warning tabular-nums">184</span>
+            </div>
+            <div class="absolute left-[84%] top-[46%] -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-warning/20 border border-warning flex items-center justify-center">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-warning tabular-nums">142</span>
+            </div>
+            <div class="absolute left-[80%] top-[70%] -translate-x-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-secondary-container/60 border border-secondary flex items-center justify-center">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">96</span>
+            </div>
+          </div>
+
+          <!-- Axis & Legend Footer -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-lg">
+              <span class="inline-flex items-center gap-gutter-xs">
+                <span class="w-2.5 h-2.5 rounded-full bg-primary"></span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Selected / Brush</span>
+              </span>
+              <span class="inline-flex items-center gap-gutter-xs">
+                <span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Single track</span>
+              </span>
+              <span class="inline-flex items-center gap-gutter-xs">
+                <span class="w-3 h-3 rounded-full border border-warning bg-warning/20"></span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Dense cluster (count)</span>
+              </span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">80 — 190 BPM</span>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- RIGHT INSPECTOR: TRACKS ON MAP -->
+      <aside class="w-80 shrink-0 hidden lg:flex flex-col border-l border-outline-variant bg-surface-container-low p-gutter-lg gap-gutter-lg">
+        <div class="flex items-center justify-between">
+          <div class="flex flex-col">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Tracks on map</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">48 in brushed region</span>
+          </div>
+          <button
+            data-component-id="button-primary"
+            data-component-type="button"
+            data-component-variant="primary"
+            type="button"
+            class="px-gutter-md py-gutter-xs rounded bg-primary text-on-primary hover:bg-on-primary-container transition-colors duration-state-change"
+          >
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Save crate</span>
+          </button>
+        </div>
+
+        <!-- Selected Point Card -->
+        <div class="rounded bg-surface-container border border-primary/50 p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <img src="../../images/cover_gossip.jpg" alt="Gossip" class="w-12 h-12 rounded-xs object-cover border border-outline-variant" />
+            <div class="min-w-0">
+              <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Gossip</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Ivy Lab</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+            <div><span class="block font-label text-label-sm text-on-surface-variant">BPM</span><span class="font-mono text-mono-sm text-on-surface tabular-nums">133</span></div>
+            <div><span class="block font-label text-label-sm text-on-surface-variant">Key</span><span class="font-mono text-mono-sm text-primary tabular-nums">4A</span></div>
+            <div><span class="block font-label text-label-sm text-on-surface-variant">Nrg</span><span class="font-mono text-mono-sm text-secondary tabular-nums">3</span></div>
+            <div><span class="block font-label text-label-sm text-on-surface-variant">Time</span><span class="font-mono text-mono-sm text-on-surface tabular-nums">2:56</span></div>
+          </div>
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" class="flex-1 inline-flex items-center justify-center gap-gutter-xs py-gutter-xs rounded bg-primary text-on-primary font-label text-label-sm">
+              <span class="material-symbols-outlined text-body-md" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+              <span>Audition</span>
+            </button>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-sm">+ Add</button>
+          </div>
+        </div>
+
+        <!-- Region Track List -->
+        <div class="flex flex-col gap-gutter-xs overflow-y-auto">
+          <div class="rounded bg-surface-container border border-outline-variant p-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <img src="../../images/cover_feel_funk.jpg" alt="Feel The Funk" class="w-9 h-9 rounded-xs object-cover shrink-0" />
+              <div class="min-w-0"><p class="font-title text-title-sm text-on-surface truncate">Feel The Funk</p><p class="font-body text-body-sm text-on-surface-variant truncate">Riordan · 133 BPM</p></div>
+            </div>
+            <span class="px-gutter-xs py-0.5 rounded-xs bg-secondary-container text-on-secondary-container font-mono text-mono-sm">4A</span>
+          </div>
+          <div class="rounded bg-surface-container border border-outline-variant p-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <img src="../../images/cover_red_ground.jpg" alt="Red Ground" class="w-9 h-9 rounded-xs object-cover shrink-0" />
+              <div class="min-w-0"><p class="font-title text-title-sm text-on-surface truncate">Red Ground</p><p class="font-body text-body-sm text-on-surface-variant truncate">Subp Yao · 132 BPM</p></div>
+            </div>
+            <span class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-warning font-mono text-mono-sm">3A</span>
+          </div>
+          <div class="rounded bg-surface-container border border-outline-variant p-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <img src="../../images/cover_boundless.jpg" alt="Boundless" class="w-9 h-9 rounded-xs object-cover shrink-0" />
+              <div class="min-w-0"><p class="font-title text-title-sm text-on-surface truncate">Boundless</p><p class="font-body text-body-sm text-on-surface-variant truncate">Belay · 133 BPM</p></div>
+            </div>
+            <span class="px-gutter-xs py-0.5 rounded-xs bg-surface-container-high text-success font-mono text-mono-sm">2A</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- BOTTOM TRANSPORT & PRECISION WAVEFORM DOCK -->
+    <footer class="h-18 shrink-0 border-t border-outline-variant bg-surface-container-lowest px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-xl z-30">
+      <div class="flex items-center gap-gutter-md min-w-0 w-52">
+        <img src="../../images/cover_gossip.jpg" alt="Now playing" class="w-10 h-10 rounded-xs object-cover border border-primary shrink-0" />
+        <div class="min-w-0">
+          <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface truncate">Gossip</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant truncate">Ivy Lab</p>
+        </div>
+      </div>
+
+      <div class="flex-1 flex items-center gap-gutter-md max-w-3xl">
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" aria-label="Previous track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined text-title-md">skip_previous</span></button>
+          <button type="button" aria-label="Pause playback" class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;">pause</span></button>
+          <button type="button" aria-label="Next track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined text-title-md">skip_next</span></button>
+        </div>
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">0:42</span>
+        <div class="flex-1 h-10 rounded-sm bg-surface-container border border-outline-variant px-gutter-sm flex items-center gap-0.5 relative overflow-hidden">
+          <span class="w-0.5 h-full bg-primary absolute left-1/4 z-10" aria-hidden="true"></span>
+          <span class="w-1 h-3 bg-primary rounded-xs"></span><span class="w-1 h-5 bg-primary rounded-xs"></span><span class="w-1 h-7 bg-primary rounded-xs"></span><span class="w-1 h-4 bg-primary rounded-xs"></span>
+          <span class="w-1 h-8 bg-primary rounded-xs"></span><span class="w-1 h-6 bg-primary rounded-xs"></span><span class="w-1 h-7 bg-primary rounded-xs"></span><span class="w-1 h-3 bg-primary rounded-xs"></span>
+          <span class="w-1 h-6 bg-secondary/70 rounded-xs"></span><span class="w-1 h-8 bg-secondary/70 rounded-xs"></span><span class="w-1 h-5 bg-secondary/70 rounded-xs"></span><span class="w-1 h-7 bg-secondary/70 rounded-xs"></span>
+          <span class="w-1 h-4 bg-secondary/70 rounded-xs"></span><span class="w-1 h-6 bg-secondary/70 rounded-xs"></span><span class="w-1 h-8 bg-secondary/70 rounded-xs"></span><span class="w-1 h-5 bg-secondary/70 rounded-xs"></span>
+          <span class="w-1 h-7 bg-on-surface-variant/40 rounded-xs"></span><span class="w-1 h-4 bg-on-surface-variant/40 rounded-xs"></span><span class="w-1 h-6 bg-on-surface-variant/40 rounded-xs"></span><span class="w-1 h-3 bg-on-surface-variant/40 rounded-xs"></span>
+        </div>
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2:56</span>
+        <div class="hidden sm:flex items-center gap-gutter-xs">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums">133.0</span>
+          <span data-design-text-token="mono-sm" class="px-gutter-xs py-0.5 rounded-xs bg-primary-container text-on-primary-container font-mono text-mono-sm tabular-nums">4A</span>
+        </div>
+      </div>
+
+      <div class="hidden lg:flex items-center gap-gutter-md">
+        <button type="button" aria-label="Loop" class="text-on-surface-variant hover:text-primary"><span class="material-symbols-outlined text-title-sm">repeat</span></button>
+        <button type="button" aria-label="Volume" class="text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined text-title-sm">volume_up</span></button>
+        <div class="w-20 h-1.5 rounded-full bg-surface-container-high overflow-hidden"><div class="w-3/4 h-full bg-primary rounded-full"></div></div>
+      </div>
+    </footer>
+
+  </div>
+</body>
+</html>

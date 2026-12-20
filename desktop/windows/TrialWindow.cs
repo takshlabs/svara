@@ -1,0 +1,206 @@
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace Taalsamhit;
+
+internal sealed class TrialWindow : Form
+{
+    private static readonly Size LicenseSize = new(500, 405);
+    private readonly DesktopService service = new();
+    private readonly CancellationTokenSource closing = new();
+    private readonly WebView2 view = new() { Dock = DockStyle.Fill, Visible = false };
+    private readonly Label startup = new()
+    {
+        Dock = DockStyle.Fill,
+        TextAlign = ContentAlignment.MiddleCenter,
+        ForeColor = Color.White,
+        Text = "Opening Taalsamhit…",
+    };
+    private bool showingLicense = true;
+
+    internal TrialWindow()
+    {
+        Text = "Taalsamhit Trial";
+        AutoScaleMode = AutoScaleMode.Dpi;
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.FromArgb(16, 16, 24);
+        ClientSize = LicenseSize;
+        MinimumSize = new Size(355, 340);
+        var icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        if (icon != null) Icon = icon;
+        Controls.Add(startup);
+        Controls.Add(view);
+    }
+
+    protected override async void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        try
+        {
+            await EnsureRuntimeAsync();
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(DesktopService.Home, "WebView2"));
+            if (closing.IsCancellationRequested) return;
+            await view.EnsureCoreWebView2Async(environment);
+            var core = view.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.NavigationStarting += (_, args) =>
+            {
+                if (IsAppPage(args.Uri)) return;
+                args.Cancel = true;
+                if (args.IsUserInitiated) OpenCatalog(args.Uri);
+            };
+            core.NewWindowRequested += (_, args) =>
+            {
+                args.Handled = true;
+                if (args.IsUserInitiated) OpenCatalog(args.Uri);
+            };
+            core.NavigationCompleted += PageLoaded;
+            core.DownloadStarting += SaveDownload;
+            core.AddWebResourceRequestedFilter("https://taalsamhit.invalid/*", CoreWebView2WebResourceContext.All,
+                CoreWebView2WebResourceRequestSourceKinds.Document);
+            core.WebResourceRequested += ServeRequest;
+            await service.StartAsync(closing.Token);
+            core.Navigate(DesktopService.Origin.AbsoluteUri);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (closing.IsCancellationRequested) return;
+            MessageBox.Show(this, error.Message, "Taalsamhit could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+        }
+        catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
+    }
+
+    private async Task EnsureRuntimeAsync()
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString())) return;
+        }
+        catch (WebView2RuntimeNotFoundException) { }
+
+        startup.Text = "Installing the Windows display runtime…";
+        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "MicrosoftEdgeWebview2Setup.exe"))
+        {
+            Arguments = "/silent /install",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var installer = Process.Start(info) ?? throw new InvalidOperationException("The Windows display runtime could not start.");
+        await installer.WaitForExitAsync(closing.Token);
+        if (installer.ExitCode != 0)
+            throw new InvalidOperationException("The Windows display runtime could not be installed. Check your internet connection and open Taalsamhit again.");
+    }
+
+    private static bool IsAppPage(string target) => Uri.TryCreate(target, UriKind.Absolute, out var uri) &&
+        uri.Scheme == DesktopService.Origin.Scheme && uri.Authority == DesktopService.Origin.Authority;
+
+    private static void OpenCatalog(string target)
+    {
+        if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort)
+            return;
+        if (uri.Host == "www.beatport.com" || (uri.Host == "www.chosic.com" && uri.AbsolutePath == "/music-genre-finder"))
+        {
+            try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception) { }
+        }
+    }
+
+    private async void PageLoaded(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+    {
+        if (closing.IsCancellationRequested) return;
+        if (!args.IsSuccess)
+        {
+            if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                startup.Text = "Taalsamhit could not load. Close the window and try again.";
+            return;
+        }
+        view.Visible = true;
+        view.BringToFront();
+        bool locked;
+        try
+        {
+            locked = await view.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('[data-license-screen]'))") == "true";
+        }
+        catch (Exception) when (closing.IsCancellationRequested) { return; }
+        if (closing.IsCancellationRequested || locked == showingLicense) return;
+        showingLicense = locked;
+        var workArea = Screen.FromControl(this).WorkingArea;
+        MinimumSize = locked ? new Size(355, 340) : new Size(Math.Min(940, workArea.Width), Math.Min(620, workArea.Height));
+        ClientSize = locked ? LicenseSize : new Size(workArea.Width - 40, workArea.Height - 65);
+        CenterToScreen();
+    }
+
+    private string[] Pick(string mode)
+    {
+        if (mode == "folder")
+        {
+            using var dialog = new FolderBrowserDialog { Description = "Select a music folder" };
+            return dialog.ShowDialog(this) == DialogResult.OK ? [dialog.SelectedPath] : [];
+        }
+        using var files = new OpenFileDialog { Title = "Select files for Taalsamhit", Multiselect = true };
+        return files.ShowDialog(this) == DialogResult.OK ? files.FileNames : [];
+    }
+
+    private async void ServeRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs args)
+    {
+        var deferral = args.GetDeferral();
+        HttpResponseMessage? response = null;
+        try
+        {
+            if (!IsAppPage(args.Request.Uri)) return;
+            response = await service.ForwardAsync(args.Request, closing.Token);
+            if (response.Headers.TryGetValues("X-Taal-Picker", out var picker))
+            {
+                var mode = picker.Single();
+                response.Dispose();
+                response = await service.PrepareAsync(Pick(mode), closing.Token);
+            }
+            var body = await response.Content.ReadAsStreamAsync(closing.Token);
+            var stream = new WebResponseStream(response, body);
+            args.Response = view.CoreWebView2.Environment.CreateWebResourceResponse(stream, (int)response.StatusCode,
+                response.ReasonPhrase ?? "Response", DesktopService.ResponseHeaders(response));
+            response = null; // WebView2 now owns the response stream.
+        }
+        catch (Exception) when (!closing.IsCancellationRequested)
+        {
+            args.Response = view.CoreWebView2.Environment.CreateWebResourceResponse(
+                new MemoryStream(Encoding.UTF8.GetBytes("{\"error\":\"Could not read the local library.\"}")),
+                (int)HttpStatusCode.BadGateway, "Bad Gateway", "Content-Type: application/json\r\nCache-Control: no-store");
+        }
+        catch (Exception) when (closing.IsCancellationRequested) { }
+        finally
+        {
+            response?.Dispose();
+            if (!closing.IsCancellationRequested) deferral.Complete();
+        }
+    }
+
+    private async void SaveDownload(object? sender, CoreWebView2DownloadStartingEventArgs args)
+    {
+        args.Handled = true;
+        var deferral = args.GetDeferral();
+        try
+        {
+            await Task.Yield();
+            using var dialog = new SaveFileDialog { FileName = Path.GetFileName(args.ResultFilePath), AddExtension = false };
+            if (!closing.IsCancellationRequested && dialog.ShowDialog(this) == DialogResult.OK) args.ResultFilePath = dialog.FileName;
+            else args.Cancel = true;
+        }
+        finally { if (!closing.IsCancellationRequested) deferral.Complete(); }
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        closing.Cancel();
+        view.Dispose();
+        service.Dispose();
+        closing.Dispose();
+        base.OnFormClosed(e);
+    }
+}

@@ -1,0 +1,13 @@
+name = "taalsamhit-trials"
+main = "worker.mjs"
+compatibility_date = "2025-10-01"
+workers_dev = true
+preview_urls = false
+[[d1_databases]]
+binding = "DB"
+database_name = "taalsamhit-trials"
+database_id = "415d1a93-c62d-4b1b-afcc-2a289ce784eb"
+
+[[r2_buckets]]
+binding = "PACKAGES"
+bucket_name = "taalsamhit-private-trials"

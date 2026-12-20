@@ -1,0 +1,127 @@
+import { createContext, useContext, useEffect, useRef } from "react";
+import { Heart, X, Music2 } from "lucide-react";
+import { Art } from "./art";
+import { note } from "./music.mjs";
+export const Context = createContext(null);
+export const useApp = () => useContext(Context);
+export async function api(path, data = {}) {
+  const res = await fetch("/" + path, {
+    method: "POST",
+    headers: { "X-Taal": "1" },
+    body: data instanceof File ? data : JSON.stringify(data),
+  });
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error);
+  return result;
+}
+// Canvas drawing uses six-digit palette values with optional alpha suffixes.
+export function canvasPalette() {
+  const css = getComputedStyle(document.documentElement);
+  const token = (name) => css.getPropertyValue("--" + name).trim();
+  return {
+    accent: token("accent"),
+    secondary: token("secondary"),
+    success: token("success"),
+    warning: token("warning"),
+    ink: token("white"),
+    font: css.fontFamily,
+  };
+}
+export const time = (n) =>
+  Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
+export const total = (tracks) => {
+  const s = tracks.reduce((a, t) => a + t.duration, 0);
+  return s > 0 && s < 60
+    ? Math.floor(s) + " sec"
+    : (s >= 3600 ? Math.floor(s / 3600) + " hr " : "") +
+        Math.floor((s % 3600) / 60) +
+        " min";
+};
+export function Button({
+  icon: Icon,
+  label,
+  children,
+  className = "",
+  size = 17,
+  ...props
+}) {
+  return (
+    <button
+      title={label}
+      aria-label={label}
+      type="button"
+      {...props}
+      className={(children ? "btn " : "icon ") + className}
+    >
+      {Icon && <Icon size={size} />}
+      {children}
+    </button>
+  );
+}
+export function Fav({ t }) {
+  const { edit } = useApp();
+  return (
+    <Button
+      icon={Heart}
+      label={t.fav ? "Remove from favorites" : "Add to favorites"}
+      className={t.fav ? "fav" : ""}
+      onClick={(e) => {
+        e.stopPropagation();
+        edit([t.id], { fav: !t.fav });
+      }}
+    />
+  );
+}
+export function KeyTag({ t }) {
+  return (
+    <span className="key" title={note(t.key)}>
+      {t.key || "—"}
+    </span>
+  );
+}
+export function Track({ t, children }) {
+  return (
+    <>
+      <Art t={t} />
+      <div className="names">
+        <strong title={t.title}>{t.title}</strong>
+        <small title={t.artist}>{t.artist}</small>
+      </div>
+      {children}
+    </>
+  );
+}
+export function Modal({ title, children, wide = false }) {
+  const { setModal } = useApp();
+  const ref = useRef();
+  useEffect(() => {
+    ref.current.showModal();
+    return () => ref.current?.close();
+  }, []);
+  return (
+    <dialog
+      className={wide ? "wide" : ""}
+      ref={ref}
+      onCancel={() => setModal(null)}
+      onClick={(e) => {
+        if (e.target === ref.current) setModal(null);
+      }}
+    >
+      <section>
+        <header>
+          <h2>{title}</h2>
+          <Button label="Close" icon={X} onClick={() => setModal(null)} />
+        </header>
+        {children}
+      </section>
+    </dialog>
+  );
+}
+export function Empty({ children }) {
+  return (
+    <div className="empty">
+      <Music2 size={26} />
+      {children}
+    </div>
+  );
+}

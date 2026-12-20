@@ -1,0 +1,180 @@
+import AppKit
+import WebKit
+
+let smoke = CommandLine.arguments.contains("--smoke-test")
+final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+    var window: NSWindow!
+    var web: WKWebView!
+    let server = Process()
+    let input = Pipe()
+    let output = Pipe()
+    var origin: URL?
+    var closing = false
+    #if TAAL_TRIAL
+    let licenseSize = NSSize(width: 500, height: 405)
+    var showingLicense = true
+    #endif
+    func fail(_ reason: String) {
+        if smoke { fputs(reason+"\n", stderr); exit(1) }
+        let alert = NSAlert()
+        alert.messageText = "Taalsamhit could not start."
+        alert.informativeText = reason
+        alert.runModal()
+        NSApp.terminate(nil)
+    }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let menu = NSMenu()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Quit Taalsamhit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let item = NSMenuItem()
+        menu.addItem(item)
+        item.submenu = appMenu
+        let edit = NSMenu(title: "Edit")
+        let editItem = NSMenuItem()
+        menu.addItem(editItem)
+        editItem.submenu = edit
+        for (name,action,key) in [("Undo","undo:","z"),("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
+            edit.addItem(withTitle:name,action:NSSelectorFromString(action),keyEquivalent:key)
+        }
+        NSApp.mainMenu = menu
+        let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(self, name:"save")
+        web = WKWebView(frame:.zero,configuration:config)
+        web.uiDelegate = self
+        web.navigationDelegate = self
+        #if TAAL_TRIAL
+        let initialSize = licenseSize
+        #else
+        let frame = NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1440,height:900)
+        let initialSize = NSSize(width: frame.width - 36, height: frame.height - 64)
+        #endif
+        window = NSWindow(contentRect:NSRect(origin: .zero, size: initialSize), styleMask:[.titled,.closable,.resizable,.miniaturizable], backing:.buffered, defer:false)
+        #if TAAL_TRIAL
+        window.title = "Taalsamhit Trial"
+        #else
+        window.title = "Taalsamhit"
+        #endif
+        window.appearance = NSAppearance(named:.darkAqua)
+        #if TAAL_TRIAL
+        window.contentMinSize = NSSize(width: 355, height: 340)
+        #else
+        window.minSize = NSSize(width:940,height:620)
+        #endif
+        window.contentView = web
+        window.center()
+        #if !TAAL_TRIAL
+        if !smoke { window.setFrameAutosaveName("TaalsamhitStudio") }
+        #endif
+        if !smoke { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
+        guard let resources = Bundle.main.resourceURL else { return fail("Missing resources.") }
+        #if TAAL_TRIAL
+        guard let bin = Bundle.main.executableURL?.deletingLastPathComponent().path,
+              !bin.contains(":"), ["node", "ffmpeg", "ffprobe"].allSatisfy({
+                  FileManager.default.isExecutableFile(atPath: bin + "/" + $0)
+              }) else { return fail("Cannot locate the bundled trial tools. Reinstall the trial in Applications.") }
+        let node = bin + "/node"
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var env = ["PATH": bin, "HOME": home, "TMPDIR": FileManager.default.temporaryDirectory.path,
+                   "TAAL_HOME": home + "/Library/Application Support/Taalsamhit Trial"]
+        server.currentDirectoryURL = resources
+        #else
+        let paths = [FileManager.default.homeDirectoryForCurrentUser.path+"/.local/bin","/opt/homebrew/bin","/usr/local/bin","/usr/bin","/bin"]
+        guard let node = paths.map({$0+"/node"}).first(where:FileManager.default.isExecutableFile(atPath:)) else {return fail("Install Node.js 22.13 or later.")}
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = paths.joined(separator:":")
+        #endif
+        env["PORT"] = "0"
+        env["TAAL_PARENT"] = "1"
+        if smoke {env["TAAL_HOME"] = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path}
+        server.executableURL = URL(fileURLWithPath:node)
+        server.arguments = [resources.appendingPathComponent("server/main.mjs").path]
+        server.environment = env
+        server.standardOutput = output
+        server.standardInput = input
+        server.terminationHandler = { _ in
+            DispatchQueue.main.async {if !self.closing { self.fail("Local library service stopped. Check Node.js and the library folder.") }}
+        }
+        output.fileHandleForReading.readabilityHandler = { h in
+            let data = h.availableData
+            guard !data.isEmpty else {h.readabilityHandler = nil;return}
+            guard let line = String(data:data,encoding:.utf8)?.trimmingCharacters(in:.whitespacesAndNewlines),let url = URL(string:line),url.host=="127.0.0.1" else {return}
+            h.readabilityHandler = nil
+            DispatchQueue.main.async {
+                self.origin = url
+                self.web.load(URLRequest(url:url))
+            }
+        }
+        do {try server.run()} catch {fail(error.localizedDescription)}
+        if smoke { DispatchQueue.main.asyncAfter(deadline:.now()+15){ self.fail("Native smoke test timed out.") } }
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let url = action.request.url, url.scheme=="http",url.host=="127.0.0.1",url.port==origin?.port { decisionHandler(.allow);return }
+        if let url = action.request.url, url.scheme == "https", action.navigationType == .linkActivated,
+           url.host == "www.beatport.com" || (url.host == "www.chosic.com" && url.path == "/music-genre-finder") {
+            NSWorkspace.shared.open(url)
+        }
+        decisionHandler(.cancel)
+    }
+    func webView(_ webView: WKWebView,didFinish navigation: WKNavigation!) {
+        #if TAAL_TRIAL
+        if !smoke {
+            webView.evaluateJavaScript("!!document.querySelector('[data-license-screen]')") { result, _ in
+                guard let locked = result as? Bool, self.showingLicense != locked else { return }
+                self.showingLicense = locked
+                let frame = self.window.screen?.visibleFrame ?? NSRect(x:0,y:0,width:1440,height:900)
+                self.window.contentMinSize = locked ? NSSize(width: 355, height: 340) : NSSize(width: 940, height: 590)
+                self.window.setContentSize(locked ? self.licenseSize : NSSize(width: frame.width - 36, height: frame.height - 64))
+                self.window.center()
+            }
+        }
+        #endif
+        if smoke {
+            DispatchQueue.main.asyncAfter(deadline:.now()+1.5) {
+                #if TAAL_TRIAL
+                webView.evaluateJavaScript("!!document.querySelector('input#invite')?.getClientRects().length") { value,error in
+                    guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Trial invite did not load.")}
+                    print("Native WebKit loaded trial invite")
+                    NSApp.terminate(nil)
+                }
+                #else
+                webView.evaluateJavaScript("document.querySelectorAll('.cover-tile').length === 24 && document.querySelector('.cover-art img')?.naturalWidth > 0") { value,error in
+                    guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Cover grid did not load.")}
+                    print("Native WebKit loaded 24 tracks in the cover grid")
+                    NSApp.terminate(nil)
+                }
+                #endif
+            }
+        }
+    }
+    func webView(_ webView: WKWebView,runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for:window) { response in completionHandler(response == .OK ? panel.urls : nil) }
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let body=message.body as? [String:String],let data=body["data"],let name=body["filename"] else {return}
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.beginSheetModal(for:window) { response in
+            guard response == .OK, let url=panel.url else {return}
+            do {
+                if name.hasSuffix(".crate"), let binary = Data(base64Encoded:data) {
+                    try binary.write(to:url, options:.atomic)
+                } else {try data.write(to:url,atomically:true,encoding:.utf8)}
+            }
+            catch { NSAlert(error:error).runModal() }
+        }
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
+    func applicationWillTerminate(_ notification: Notification) {
+        closing = true
+        input.fileHandleForWriting.closeFile()
+        if server.isRunning {server.terminate()}
+    }
+}
+let app = NSApplication.shared
+let delegate = App()
+app.delegate = delegate
+app.setActivationPolicy(smoke ? .accessory : .regular)
+app.run()
