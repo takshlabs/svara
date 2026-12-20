@@ -124,13 +124,13 @@ try {
     $null = Find-SvaraElement 'Review import' $types::Text
     Write-Output 'The Rekordbox review opened from the native picker.'
     Click-SvaraButton 'Import 1 track'
-    $null = Find-SvaraElement 'All Tracks'
+    $null = Find-SvaraElement 'ALL TRACKS' $types::Text
     $null = Find-SvaraElement 'Pilot fixture'
     Write-Output 'The native picker and Rekordbox import passed on Windows.'
 
     Close-Svara $app
     $app = Start-Process -FilePath $exe -PassThru
-    $null = Find-SvaraElement 'All Tracks'
+    $null = Find-SvaraElement 'ALL TRACKS' $types::Text
     $null = Find-SvaraElement 'Pilot fixture'
     @'
 import assert from "node:assert/strict";
