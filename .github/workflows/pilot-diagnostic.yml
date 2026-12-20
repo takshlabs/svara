@@ -19,26 +19,18 @@ jobs:
           if ($LASTEXITCODE) { throw "Download failed" }
           $setup = Start-Process -Wait -PassThru -FilePath '.\Svara-Windows-Setup.exe' -ArgumentList '/S'
           if ($setup.ExitCode) { throw "Installer exit code $($setup.ExitCode)" }
-      - name: Inspect startup and WebView2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Verify the exact installed app through Windows accessibility
         shell: powershell
+        run: .\test\windows-pilot.ps1
+        env:
+          SVARA_PILOT_QA_CODE: ${{ secrets.SVARA_PILOT_QA_CODE }}
+      - name: Uninstall and verify the executable was removed
+        shell: pwsh
         run: |
-          $ErrorActionPreference = 'Continue'
-          Write-Output "Interactive desktop: $([Environment]::UserInteractive)"
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=0'
-          $p = Start-Process -PassThru "$env:LOCALAPPDATA\Programs\Svara Pilot\Svara.exe"
-          Start-Sleep 12
-          Get-Process Svara,msedgewebview2,node,MicrosoftEdgeWebview2Setup -ErrorAction SilentlyContinue | Format-Table ProcessName,Id,SessionId,MainWindowTitle
-          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-          $root = [System.Windows.Automation.AutomationElement]::RootElement
-          $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
-          $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
-          foreach ($window in $windows) {
-            "Window: $($window.Current.Name)"
-            $nodes = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
-            $nodes | Select-Object -First 30 | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName): $($_.Current.Name)" }
-          }
-          foreach ($key in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients','HKCU:\Software\Microsoft\EdgeUpdate\Clients') {
-            Get-ChildItem $key -ErrorAction SilentlyContinue | Get-ItemProperty | Select-Object name,pv
-          }
-          Get-ChildItem -Path "$env:LOCALAPPDATA\Svara Pilot\WebView2" -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName }
-          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          $dir = "$env:LOCALAPPDATA\Programs\Svara Pilot"
+          $setup = Start-Process -Wait -PassThru -FilePath "$dir\Uninstall.exe" -ArgumentList '/S'
+          if ($setup.ExitCode -or (Test-Path "$dir\Svara.exe")) { throw 'Uninstall failed' }
