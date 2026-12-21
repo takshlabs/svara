@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, Button, Modal, useApp, modKey } from "./common";
 import { appearance, styles, fonts } from "./appearance.mjs";
+import { MatchRulesSwitch } from "./match-rules";
 import { version } from "../package.json";
 
 function Appearance() {
@@ -62,6 +63,96 @@ function Appearance() {
         </select>
       </label>
     </div>
+  );
+}
+
+// Sound vectors let Learned compare how tracks sound (ml/clap.mjs).
+function SoundVectors() {
+  const { library, job, findSound } = useApp();
+  const sound = library.sound;
+  if (!sound) return null;
+  const running = job.busy && job.kind === "sound";
+  return (
+    <>
+      <p>
+        {running
+          ? `Finding sound vectors: ${job.done} of ${job.total} tracks…`
+          : !sound.available
+            ? "Sound comparison is not installed, so Learned uses key and tempo only. See ml/README.md."
+            : sound.pending
+              ? `${sound.count} ${sound.count === 1 ? "track has" : "tracks have"} a sound vector; ${sound.pending} ${sound.pending === 1 ? "needs" : "need"} one. It takes about a second a track. Learn again afterwards.`
+              : `All ${sound.count} tracks have a sound vector.`}
+      </p>
+      {sound.available && sound.pending > 0 && (
+        <Button disabled={job.busy} onClick={() => findSound()}>
+          Find sound vectors
+        </Button>
+      )}
+    </>
+  );
+}
+
+// Learn the Learned rules from the library's ordered playlists.
+function NextTrackRules() {
+  const { library, learnRules, job } = useApp();
+  const rules = library.matchRules ?? {};
+  const playlists = library.lists.filter(
+    (l) => !l.demo && l.chapters?.flatMap((c) => c.ids).length > 1,
+  );
+  const [skip, setSkip] = useState(() => new Set(rules.skip ?? []));
+  const [learning, setLearning] = useState(false);
+  const [text, setText] = useState(rules.last?.reason ?? "");
+  async function run() {
+    setLearning(true);
+    setText("");
+    try {
+      setText(await learnRules([...skip]));
+    } catch (e) {
+      setText(e.message || "Could not learn from your playlists. Try again.");
+    } finally {
+      setLearning(false);
+    }
+  }
+  return (
+    <>
+      <h3>Next-track rules</h3>
+      <p>
+        Classic ranks matches with Svara's rules. Learned tunes the ranking to
+        the order you play tracks in your playlists.
+      </p>
+      <MatchRulesSwitch />
+      <SoundVectors />
+      {playlists.length > 0 && (
+        <>
+          <p>Skip playlists that are not in play order:</p>
+          <div className="learn-skip">
+            {playlists.map((l) => (
+              <label key={l.id}>
+                <input
+                  type="checkbox"
+                  checked={skip.has(l.name)}
+                  onChange={(e) => {
+                    const next = new Set(skip);
+                    if (e.target.checked) next.add(l.name);
+                    else next.delete(l.name);
+                    setSkip(next);
+                  }}
+                />
+                {l.name}
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      <Button disabled={learning || job.busy} onClick={run}>
+        {learning ? "Learning from your playlists…" : "Learn from my playlists"}
+      </Button>
+      {text && (
+        <p className="learn-result" role="status">
+          {text}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -128,6 +219,7 @@ export function SettingsDialog() {
           >
             Measure existing tracks
           </Button>
+          <NextTrackRules />
           <h3>Library backup</h3>
           <p>Save your sets, playlists, edits, and settings. Keep audio from linked folders in its original location.</p>
           <Button icon={Download} disabled={saving || job.busy} onClick={saveBackup}>

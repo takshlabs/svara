@@ -178,6 +178,31 @@
 .match-search {
   margin-top: 9px;
 }
+.match-rules {
+  width: fit-content;
+  margin-top: 9px;
+}
+.match-rules .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.learn-skip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 12px;
+}
+dialog .learn-skip label {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.learn-result {
+  white-space: pre-line;
+  color: var(--muted);
+}
 .pick-empty {
   padding: 12px 4px;
   color: var(--muted);

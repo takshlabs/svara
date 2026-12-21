@@ -15,7 +15,8 @@
     "test:responsive": "npm run build && node test/responsive.mjs",
     "test:ui": "npm run build && node test/ui.mjs",
     "test:finding": "npm run build && node test/track-finding.mjs",
-    "test:analysis-ui": "npm run build && node test/audio-profile-ui.mjs"
+    "test:analysis-ui": "npm run build && node test/audio-profile-ui.mjs",
+    "test:rules-ui": "npm run build && node test/match-rules-ui.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

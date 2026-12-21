@@ -26,11 +26,17 @@ import { appearance } from "../src/appearance.mjs";
 import { keys, clamp, camelot } from "../src/music.mjs";
 import { applyXml, decode, saveSourceLists, sync } from "./source.mjs";
 import { classify, available } from "../ml/tagger.mjs";
+import {
+  available as soundAvailable,
+  soundVector,
+} from "../ml/clap.mjs";
+import { encodeVector, soundModel } from "../src/sound.mjs";
 import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
 const uid = () => randomUUID();
 const needsProfile = (t) =>
   t.path && !t.demo && t.audioProfile?.version !== audioProfileVersion;
+const hasSound = (t) => t.sound?.model === soundModel;
 function catalogReference({ link, bpm, key, genre, length }) {
   const url = URL.parse(typeof link === "string" ? link.trim() : "");
   let id;
@@ -81,6 +87,8 @@ function catalogReference({ link, bpm, key, genre, length }) {
 // Compact overview for the browser. Keep the original waveform on disk.
 function summary(t) {
   if (needsProfile(t)) t.audioProfilePending = true;
+  // Sound vectors load separately (soundVectors()), only when Learned needs them.
+  delete t.sound;
   if (t.wave?.length) {
     const bins = Buffer.alloc(96);
     for (let i = 0; i < bins.length; i++) {
@@ -361,7 +369,9 @@ export class Library {
         lists.flatMap((l) => l.chapters.flatMap((c) => c?.ids || [])),
       );
       const tracks = [];
-      let pendingProfiles = 0;
+      let pendingProfiles = 0,
+        soundCount = 0,
+        soundPending = 0;
       for (const row of this.db
         .prepare("SELECT data,path FROM tracks ORDER BY rowid")
         .iterate()) {
@@ -369,12 +379,14 @@ export class Library {
         if (!data) continue;
         const t = { ...data, path: row.path };
         if (needsProfile(t)) pendingProfiles++;
+        if (hasSound(t)) soundCount++;
+        else if (t.path && !t.demo) soundPending++;
         if (!t.demo || retained.has(t.id))
           tracks.push(summary(t));
       }
-      this.cache = { revision, tracks, pendingProfiles };
+      this.cache = { revision, tracks, pendingProfiles, soundCount, soundPending };
     }
-    const { tracks, pendingProfiles } = this.cache;
+    const { tracks, pendingProfiles, soundCount, soundPending } = this.cache;
     return {
       tracks,
       pendingProfiles,
@@ -386,6 +398,13 @@ export class Library {
       layout: this.setting("layout") || "list",
       setupPending: this.setting("setupPending") === true,
       mixes: this.setting("mixes") || {},
+      sound: { available: soundAvailable(), count: soundCount, pending: soundPending },
+      matchRules: {
+        fork: this.setting("matchFork") === "learned" ? "learned" : "classic",
+        learned: this.setting("learnedRules"),
+        last: this.setting("learnLast"),
+        skip: this.setting("learnSkip") || [],
+      },
     };
   }
   edit({ ids, patch }) {
@@ -484,6 +503,8 @@ export class Library {
         this.setting("appearance", appearance(value));
       else if (action === "layout" && ["list", "dense", "grid"].includes(value))
         this.setting("layout", value);
+      else if (action === "match-fork" && ["classic", "learned"].includes(value))
+        this.setting("matchFork", value);
       else if (action === "save") {
         const valid = new Set(
           this.db
@@ -582,6 +603,73 @@ export class Library {
       }
       job.busy = false;
     })();
+    return job;
+  }
+  // Every stored sound vector, for the Learned rules in the browser.
+  soundVectors() {
+    const ids = [],
+      vectors = [];
+    for (const row of this.db
+      .prepare(
+        "SELECT json_extract(data,'$.id') AS id, json_extract(data,'$.sound.v') AS v FROM tracks WHERE json_extract(data,'$.sound.model') = ?",
+      )
+      .iterate(soundModel)) {
+      ids.push(row.id);
+      vectors.push(row.v);
+    }
+    return { model: soundModel, ids, vectors };
+  }
+  // Work out sound vectors for tracks without one (ml/clap.mjs). Two tracks at a time,
+  // so one decodes while the other runs through the model.
+  backfillSound() {
+    if (this.job.busy)
+      throw Error("Wait for the active library job to finish.");
+    if (!soundAvailable())
+      throw Error("The sound model is not installed. See ml/README.md.");
+    const ids = this.db
+      .prepare(
+        `SELECT id FROM tracks WHERE path IS NOT NULL
+          AND json_extract(data, '$.demo') IS NOT 1
+          AND json_extract(data, '$.sound.model') IS NOT ? ORDER BY rowid`,
+      )
+      .all(soundModel);
+    const job = (this.job = {
+      busy: !!ids.length,
+      kind: "sound",
+      stage: "Finding sound vectors",
+      name: "",
+      total: ids.length,
+      done: 0,
+      updated: 0,
+      added: 0,
+      errors: [],
+    });
+    const { signal } = (this.jobController = new AbortController());
+    let next = 0;
+    const work = async () => {
+      while (next < ids.length && !signal.aborted) {
+        const { id } = ids[next++];
+        let name = id;
+        try {
+          const track = this.get(id);
+          name = job.name = track.title || basename(track.path);
+          if (!existsSync(track.path)) throw Error("Audio file unavailable");
+          const { vector } = await soundVector(track.path, track.duration);
+          signal.throwIfAborted();
+          this.save({
+            ...this.get(id),
+            sound: { model: soundModel, v: encodeVector(vector) },
+          });
+          job.updated++;
+        } catch (error) {
+          if (!signal.aborted)
+            job.errors.push(name + " — " + error.message.slice(0, 200));
+        } finally {
+          job.done++;
+        }
+      }
+    };
+    void Promise.all([work(), work()]).finally(() => (job.busy = false));
     return job;
   }
   snapshot() {

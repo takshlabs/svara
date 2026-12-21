@@ -460,6 +460,8 @@ function App() {
           const title =
             j.kind === "profiles"
               ? `${j.updated} ${j.updated === 1 ? "track measured" : "tracks measured"}`
+              : j.kind === "sound"
+                ? `${j.updated} ${j.updated === 1 ? "sound vector" : "sound vectors"} found`
               : !j.added && j.updated
                 ? `${j.updated} ${j.updated === 1 ? "track" : "tracks"} updated from Rekordbox`
                 : `${j.added} ${j.added === 1 ? "track" : "tracks"} imported` +
@@ -521,6 +523,29 @@ function App() {
       const mixes = await api("save-mix", data);
       setLibrary((lib) => ({ ...lib, mixes }));
     },
+    setMatchFork: (fork) => {
+      setLibrary((lib) => ({
+        ...lib,
+        matchRules: { ...lib.matchRules, fork },
+      }));
+      api("change", { action: "match-fork", value: fork }).catch(() =>
+        notify("Could not save the next-track rules. Try again."),
+      );
+    },
+    learnRules: async (skip) => {
+      const { result, text } = await api("learn", { skip });
+      setLibrary((lib) => ({
+        ...lib,
+        matchRules: {
+          ...lib.matchRules,
+          last: result,
+          skip: result.skipped,
+          learned: result.accepted ? result : lib.matchRules?.learned,
+        },
+      }));
+      return text;
+    },
+    findSound: async () => setJob(await api("sound")),
     refresh: async () => setJob(await api("refresh-collection")),
     measureAudio: async (id) => {
       const next = await api("audio-profiles", { id });

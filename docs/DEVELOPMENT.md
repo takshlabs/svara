@@ -42,7 +42,11 @@ The Aeonik Fono font is a local licensed asset. The browser uses fallback fonts 
 | `npm run test:ui` | Chromium import, playback, editing, navigation, transition preview, and export |
 | `node test/library-setup.mjs` | First launch, combined music and Rekordbox import, and restart. Set `WEBKIT=1` to use WebKit. |
 | `WEBKIT=1 npm run test:ui` | The same workflow in WebKit |
+| `node server/playlist-check.mjs "/path/to/app data" --skip "Name,Name"` | Playlist check: for each ordered playlist, how often the track played next is in the Classic and Learned top 10 and top 100. Reads the library without changing it. Skip lists that aren't in play order; without `--skip` it skips what the last learn skipped. Learned uses the saved learned rules. |
+| `node server/learn.mjs "/path/to/app data" --skip "Name,Name"` | Learn the Learned rules from the ordered playlists, as Settings → Library does. Prints the held-out result and weights. Writes only the `learnLast`, `learnSkip` and, when Learned beats Classic, `learnedRules` settings. |
+| `node server/sound-vectors.mjs "/path/to/app data"` | Find CLAP sound vectors for tracks without one, as Settings → Library does. Needs `ml/clap-audio.onnx` and ONNX Runtime (`ml/README.md`). Close Svara first. Writes only each track's `sound` field. |
 | `npm run test:finding` | Track discovery and insertion, playlist picking, transition search, and destination search. Set `WEBKIT=1` to run it in WebKit. |
+| `npm run test:rules-ui` | Next-track rules: the Classic/Learned switch, learning from playlists in Settings, and Learned ranking by stored sound vectors. Set `WEBKIT=1` to run it in WebKit. |
 | `node test/ui-collection.mjs "/path/to/app data"` | Layout, playback, rescan, and XML export against a copy of the linked collection |
 | `node test/preview-audit.mjs "/path/to/app data"` | Preview plans for the linked collection and render checks across source formats |
 | `Svara.app/Contents/MacOS/Svara --smoke-test` | Native startup with a temporary library |
