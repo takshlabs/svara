@@ -7,7 +7,7 @@ import {
   Database,
   Keyboard,
 } from "lucide-react";
-import { api, Button, Modal, useApp } from "./common";
+import { api, Button, Modal, useApp, modKey } from "./common";
 import { appearance, styles, fonts } from "./appearance.mjs";
 import { version } from "../package.json";
 
@@ -143,8 +143,8 @@ export function SettingsDialog() {
           <p>
             Space · Play or pause
             <br />↑ / ↓ · Select track
-            <br />⌘ K or Ctrl K · Search
-            <br />⌘ or Ctrl + click · Select multiple tracks
+            <br />{modKey} K · Search
+            <br />{modKey} + click · Select multiple tracks
             <br />
             Shift + click · Select a range
           </p>

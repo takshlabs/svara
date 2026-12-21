@@ -1,29 +1,61 @@
+import { rmSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
-import { join, relative, basename, dirname, sep } from "node:path";
+import { join, relative, basename, dirname } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
-import { audioFile, parseLibrary, trackPathKey as pathKey } from "./formats.mjs";
+import {
+  audioFile,
+  parseLibrary,
+  rootKeyPrefix,
+  trackPathKey as pathKey,
+} from "./formats.mjs";
 import { camelot } from "../src/music.mjs";
 import { calibrateCollection } from "./energy.mjs";
 import { classify, available } from "../ml/tagger.mjs";
 const digest = (v) =>
   createHash("sha256").update(JSON.stringify(v)).digest("hex");
+// Windows keeps these on every drive root and denies access to them.
+const systemFolder = /^(\$RECYCLE\.BIN|System Volume Information)$/i;
+// Stored summaries are sent on every status poll, so long lists keep a count instead.
+const capped = (list, limit = 200) =>
+  list.length > limit
+    ? [...list.slice(0, limit), `…and ${list.length - limit} more`]
+    : list;
+// Terminate a decode worker that neither answers nor fails.
+const decodeTimeout = 30 * 60e3;
 export async function inventory(root, xml) {
   const files = new Map(),
     issues = [],
     aliases = new Map(),
     identity = new Map();
+  // One unreadable folder or file is reported, not fatal. Only the root must be readable.
   async function visit(dir) {
-    for (const ent of await readdir(dir, { withFileTypes: true })) {
-      if (ent.name.startsWith(".") || ent.isSymbolicLink()) continue;
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      if (dir === root) throw error;
+      issues.push(dir);
+      return;
+    }
+    for (const ent of entries) {
+      if (ent.name.startsWith(".") || ent.isSymbolicLink() || systemFolder.test(ent.name))
+        continue;
       const path = join(dir, ent.name);
       if (ent.isDirectory()) await visit(path);
       else if (ent.isFile() && audioFile.test(path)) {
-        const { size, mtimeMs } = await stat(path);
-        if (files.has(pathKey(path)))
-          throw Error(
-            "Two file paths have the same Unicode spelling. Review " + path,
-          );
+        let size, mtimeMs;
+        try {
+          ({ size, mtimeMs } = await stat(path));
+        } catch {
+          issues.push(path);
+          continue;
+        }
+        // Two spellings of one name (for example NFC and NFD). Keep the first, report the other.
+        if (files.has(pathKey(path))) {
+          issues.push(path);
+          continue;
+        }
         const row = {
           path,
           stamp: { size, mtimeMs },
@@ -45,12 +77,16 @@ export async function inventory(root, xml) {
   let matched = 0,
     external = 0,
     aliasCueDifferences = 0;
+  // rb.tracks keeps the exported spelling. Compare by key, which folds case on Windows and Unicode form everywhere.
+  const exported = new Map(
+    Array.from(rb.tracks, ([path, meta]) => [pathKey(path), meta]),
+  );
   for (const [path, meta] of rb.tracks) {
     const row = files.get(pathKey(path));
     if (row) {
       row.meta = meta;
       matched++;
-    } else if (pathKey(path).startsWith(pathKey(root) + sep)) {
+    } else if (pathKey(path).startsWith(rootKeyPrefix(root))) {
       const candidates = identity.get(
         digest([
           pathKey(basename(path)),
@@ -59,13 +95,13 @@ export async function inventory(root, xml) {
       );
       if (
         candidates?.length === 1 &&
-        rb.tracks.has(pathKey(candidates[0].path))
+        exported.has(pathKey(candidates[0].path))
       ) {
         const live = candidates[0].path;
         aliases.set(pathKey(path), pathKey(live));
         if (
           digest(meta.rekordbox.marks) !==
-          digest(rb.tracks.get(pathKey(live)).rekordbox.marks)
+          digest(exported.get(pathKey(live)).rekordbox.marks)
         )
           aliasCueDifferences++;
       } else issues.push(path);
@@ -94,9 +130,17 @@ export function decode(data) {
     const w = new Worker(new URL("./analyze.mjs", import.meta.url), {
       workerData: data,
     });
-    w.once("message", ok)
-      .once("error", fail)
-      .once("exit", () => fail(Error("Audio worker stopped")));
+    const timer = setTimeout(() => {
+      fail(Error("Audio analysis timed out"));
+      w.terminate();
+    }, decodeTimeout);
+    const settle = (done) => (value) => {
+      clearTimeout(timer);
+      done(value);
+    };
+    w.once("message", settle(ok))
+      .once("error", settle(fail))
+      .once("exit", settle(() => fail(Error("Audio worker stopped"))));
   });
 }
 export function applyXml(t, meta) {
@@ -223,7 +267,7 @@ export async function sync(
             data = applyXml(data, { ...t, rekordbox: t.rekordbox });
         }
         if (!analysis || t) data = applyXml(data, meta);
-        lib.save({
+        const record = {
           ...data,
           id,
           path,
@@ -232,13 +276,17 @@ export async function sync(
           sourceRoot: config.root,
           added: t?.added || Date.now(),
           seed: parseInt(id.slice(0, 6), 16),
-        });
+        };
+        // A rescan of an unchanged collection should not rewrite every row.
+        if (fresh || JSON.stringify(record) !== JSON.stringify(t)) lib.save(record);
         known.set(key, id);
         if (!existing) {
           recent.push(id);
           job.added++;
         } else if (fresh) job.updated++;
       } catch (e) {
+        // The worker writes the cover before decoding. Drop it when a new track fails.
+        if (!existing) rmSync(lib.cover(id), { force: true });
         job.errors.push(basename(path) + " — " + e.message.slice(0, 250));
       } finally {
         job.done++;
@@ -248,7 +296,18 @@ export async function sync(
   }
   await Promise.all(Array.from({ length: concurrency }, next));
   if (job.refresh && available()) {
-    const toClassify = [...known.values()].filter((id) => !lib.get(id).ml);
+    // Tracks can be removed while the scan runs. Skip them instead of failing the scan.
+    const current = (id) => {
+      try {
+        return lib.get(id);
+      } catch {
+        return null;
+      }
+    };
+    const toClassify = [...known.values()].filter((id) => {
+      const t = current(id);
+      return t && !t.ml;
+    });
     if (toClassify.length) {
       Object.assign(job, {
         stage: "Audio tags",
@@ -256,11 +315,16 @@ export async function sync(
         total: toClassify.length,
       });
       for (const id of toClassify) {
-        const track = lib.get(id);
+        const track = current(id);
+        if (!track) {
+          job.done++;
+          continue;
+        }
         job.name = basename(track.path);
         try {
           const ml = await classify(track.path, track.duration);
-          lib.save({ ...lib.get(id), ml });
+          const latest = current(id);
+          if (latest) lib.save({ ...latest, ml });
         } catch (e) {
           job.errors.push(
             job.name + " — audio tags: " + e.message.slice(0, 140),
@@ -289,14 +353,15 @@ export async function sync(
     if (known.size) lib.setting("samples", false);
     const missing = [...prior]
       .filter(
-        ([p, id]) => p.startsWith(pathKey(config.root) + sep) && !files.has(p),
+        ([p, id]) => p.startsWith(rootKeyPrefix(config.root)) && !files.has(p),
       )
       .map(([, id]) => id);
     lib.setting("collection", {
       ...summary,
       lists: lists.length,
       missing,
-      errors: job.errors,
+      errors: capped(job.errors),
+      warnings: capped(summary.warnings),
     });
   });
   return {

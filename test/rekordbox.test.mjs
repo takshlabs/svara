@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DOMParser } from "@xmldom/xmldom";
-import { parseLibrary, serialize } from "../server/formats.mjs";
+import {
+  parseLibrary,
+  rootKeyPrefix,
+  serialize,
+  trackPathKey,
+} from "../server/formats.mjs";
 
 const pathA = "/tmp/Björk #1 & 50%.flac";
 const pathB = "/tmp/धुन ✨.aiff";
@@ -228,4 +233,16 @@ test("Bad references, invalid timings, and missing files cannot create phantom t
     () => serialize("Bad", [{ path: pathB, cues: [{ time: NaN }] }], "xml"),
     /cue/,
   );
+});
+
+test("Collection roots at a drive, a share, or with a trailing separator contain their files", () => {
+  const inside = (path, root) =>
+    trackPathKey(path).startsWith(rootKeyPrefix(root));
+  assert.ok(inside("E:\\Tracks\\a.wav", "E:\\"));
+  assert.ok(inside("e:\\tracks\\A.wav", "E:\\Tracks\\"));
+  assert.ok(inside("E:\\Tracks\\a.wav", "E:\\Tracks"));
+  assert.ok(!inside("E:\\Tracks2\\a.wav", "E:\\Tracks"));
+  assert.ok(inside("\\\\nas\\share\\a.wav", "\\\\NAS\\Share"));
+  assert.ok(inside("/Volumes/USB/a.wav", "/Volumes/USB/"));
+  assert.ok(!inside("/Volumes/USB2/a.wav", "/Volumes/USB"));
 });

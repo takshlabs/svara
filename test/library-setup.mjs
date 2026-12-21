@@ -9,7 +9,7 @@ import { demo, render } from "../server/demo.mjs";
 
 const home = await mkdtemp(join(tmpdir(), "svara-setup-"));
 const server = spawn(process.execPath, ["server/main.mjs"], {
-  env: { ...process.env, TAAL_HOME: home, PORT: "0" },
+  env: { ...process.env, TAAL_HOME: home, PORT: "0", TAAL_REKORDBOX_DISCOVERY: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
 const exited = once(server, "exit");

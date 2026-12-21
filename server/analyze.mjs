@@ -1,10 +1,12 @@
 import { spawn, execFileSync } from "node:child_process";
 import { basename, extname } from "node:path";
-import { analyzer } from "./dsp.mjs";
+import { analyzer, pcm } from "./dsp.mjs";
 import { audioProfileVersion, spectrumMeter } from "./spectrum.mjs";
 import { camelot, cuesFor } from "../src/music.mjs";
 import { parentPort, workerData } from "node:worker_threads";
 const formats = "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf";
+// Stop a decode when FFmpeg delivers no audio for this long.
+const STALL_MS = Number(process.env.TAAL_DECODE_STALL_MS) || 60000;
 function loudness(log, duration) {
   const start = log.lastIndexOf("Summary:");
   const summary = start < 0 ? "" : log.slice(start);
@@ -38,7 +40,7 @@ async function readPCM(stream, samplesPerFrame, consume) {
   for await (const chunk of stream) {
     const bytes = rest.length ? Buffer.concat([rest, chunk]) : chunk;
     const size = bytes.length - (bytes.length % stride);
-    if (size) consume(new Float32Array(bytes.buffer, bytes.byteOffset, size / 4));
+    if (size) consume(pcm(bytes, size));
     rest = bytes.subarray(size);
   }
   if (rest.length) throw Error("Incomplete PCM frame");
@@ -146,17 +148,36 @@ export async function analyze({ path, filename, meta = {}, cover }) {
     child.on("error", () => resolve(-1));
     child.on("close", resolve);
   });
+  // A removed drive or stalled share can leave FFmpeg waiting forever and block every later import.
+  let lastAudio = Date.now(),
+    stalled = false;
+  const watchdog = setInterval(() => {
+    if (Date.now() - lastAudio < STALL_MS) return;
+    stalled = true;
+    child.kill();
+  }, 1000);
   let code;
   try {
     [code] = await Promise.all([
       done,
-      readPCM(child.stdout, 1, (samples) => dsp.push(samples)),
-      readPCM(child.stdio[3], channels, (samples) => spectral.push(samples)),
+      // Stamp after processing so slow analysis of a large chunk is not mistaken for a stall.
+      readPCM(child.stdout, 1, (samples) => {
+        dsp.push(samples);
+        lastAudio = Date.now();
+      }),
+      readPCM(child.stdio[3], channels, (samples) => {
+        spectral.push(samples);
+        lastAudio = Date.now();
+      }),
     ]);
   } catch (error) {
     child.kill();
-    throw error;
+    if (!stalled) throw error;
+  } finally {
+    clearInterval(watchdog);
   }
+  if (stalled)
+    throw Error("Audio stopped arriving. Check that the drive is connected.");
   if (code !== 0) throw Error("Decode failed");
   const analysis = dsp.finish();
   const chunks = basename(filename || path, extname(filename || path)).split(

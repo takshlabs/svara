@@ -13,7 +13,10 @@ import {
 import { parseLibrary, serialize } from "../server/formats.mjs";
 import { Library } from "../server/library.mjs";
 import { mkdtempSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+
+// Drive-less fixture paths resolve against the current drive on Windows.
+const native = (path) => (process.platform === "win32" ? resolve(path) : path);
 import { tmpdir } from "node:os";
 const { tracks } = demo();
 test("Camelot spelling, wraparound and relative keys", () => {
@@ -42,7 +45,7 @@ test("Cue times are valid for short tracks", () => {
 test("Rekordbox XML and M3U8 preserve paths, playlist order and UTF-8", () => {
   const entries = tracks.slice(0, 3).map((t, i) => ({
     ...t,
-    path: "/tmp/Mé & #" + i + ".flac",
+    path: native("/tmp/Mé & #" + i + ".flac"),
     title: 'Mix "a" & <b>',
   }));
   for (const type of ["xml", "m3u8", "crate"]) {
@@ -62,22 +65,28 @@ test("Rekordbox XML and M3U8 preserve paths, playlist order and UTF-8", () => {
   }
 });
 test("Traktor NML, VirtualDJ, Apple plist and Serato crate references", () => {
-  const nml =
-    '<NML><COLLECTION><ENTRY TITLE="Song"><LOCATION DIR="/:tmp/:" FILE="a.wav" VOLUME="HD"/><CUE_V2 NAME="start" START="1234"/></ENTRY></COLLECTION><NODE TYPE="PLAYLIST" NAME="mix"><PRIMARYKEY KEY="HD/:tmp/:a.wav"/></NODE></NML>';
+  // Traktor stores the drive letter as the volume on Windows and the disk name on macOS.
+  const volume = process.platform === "win32" ? "C:" : "HD";
+  const nmlPath = process.platform === "win32" ? "C:\\tmp\\a.wav" : "/tmp/a.wav";
+  const nml = `<NML><COLLECTION><ENTRY TITLE="Song"><LOCATION DIR="/:tmp/:" FILE="a.wav" VOLUME="${volume}"/><CUE_V2 NAME="start" START="1234"/></ENTRY></COLLECTION><NODE TYPE="PLAYLIST" NAME="mix"><PRIMARYKEY KEY="${volume}/:tmp/:a.wav"/></NODE></NML>`;
   const parsed = parseLibrary("/tmp/a.nml", Buffer.from(nml));
-  assert.equal(parsed.lists[0].paths[0], "/tmp/a.wav");
-  assert.equal(parsed.tracks.get("/tmp/a.wav").cues[0].time, 1.234);
+  assert.equal(parsed.lists[0].paths[0], nmlPath);
+  assert.equal(parsed.tracks.get(nmlPath).cues[0].time, 1.234);
   const vdj =
     '<VirtualDJ_Database><Song FilePath="/tmp/b.mp3"><Tags Author="Mike"/></Song></VirtualDJ_Database>';
   assert.equal(
-    parseLibrary("a.xml", Buffer.from(vdj)).tracks.get("/tmp/b.mp3").artist,
+    parseLibrary("a.xml", Buffer.from(vdj)).tracks.get(native("/tmp/b.mp3"))
+      .artist,
     "Mike",
   );
+  // Music on Windows writes drive-qualified URLs.
+  const appleUrl =
+    process.platform === "win32" ? "file:///C:/tmp/b.mp3" : "file:///tmp/b.mp3";
   const apple =
-    "<plist><dict><key>Tracks</key><dict><key>1</key><dict><key>Location</key><string>file:///tmp/b.mp3</string></dict></dict><key>Playlists</key><array><dict><key>Name</key><string>Tunes</string><key>Playlist Items</key><array><dict><key>Track ID</key><integer>1</integer></dict></array></dict></array></dict></plist>";
+    `<plist><dict><key>Tracks</key><dict><key>1</key><dict><key>Location</key><string>${appleUrl}</string></dict></dict><key>Playlists</key><array><dict><key>Name</key><string>Tunes</string><key>Playlist Items</key><array><dict><key>Track ID</key><integer>1</integer></dict></array></dict></array></dict></plist>`;
   assert.equal(
     parseLibrary("b.xml", Buffer.from(apple)).lists[0].paths[0],
-    "/tmp/b.mp3",
+    process.platform === "win32" ? "C:\\tmp\\b.mp3" : "/tmp/b.mp3",
   );
   function chunk(name, data) {
     const head = Buffer.alloc(8);
@@ -91,7 +100,7 @@ test("Traktor NML, VirtualDJ, Apple plist and Serato crate references", () => {
   );
   assert.equal(
     parseLibrary("mix.crate", crate).lists[0].paths[0],
-    "/tmp/a.mp3",
+    native("/tmp/a.mp3"),
   );
 });
 test("Library transactions roll back failed changes and persist successful edits", () => {

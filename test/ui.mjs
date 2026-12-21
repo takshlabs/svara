@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { demo, render } from "../server/demo.mjs";
 const temp = mkdtempSync(join(tmpdir(), "taal-ui-"));
 const server = spawn(process.execPath, ["server/main.mjs"], {
-  env: { ...process.env, TAAL_HOME: temp, PORT: "0" },
+  env: { ...process.env, TAAL_HOME: temp, PORT: "0", TAAL_REKORDBOX_DISCOVERY: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
 console.log(temp);

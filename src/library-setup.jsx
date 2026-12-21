@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
 import { api, Button, useApp } from "./common";
 
@@ -26,13 +26,37 @@ const choices = [
   },
 ];
 
+export const exportedAt = (time) =>
+  new Date(time).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
 export function LibrarySetup() {
   const { library, change, job, setModal } = useApp();
   const [sources, setSources] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const blocked = !!status || job.busy;
+  const [found, setFound] = useState([]);
   const selected = Object.values(sources).filter(Boolean);
+
+  // Offer the newest Rekordbox collection export found in the usual folders.
+  useEffect(() => {
+    let active = true;
+    api("rekordbox-exports")
+      .then((exports) => {
+        if (!active || !exports.length) return;
+        setFound(exports);
+        setSources((current) =>
+          current.xml === undefined ? { ...current, xml: exports[0] } : current,
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function setSource(role, value) {
     setSources((current) => ({ ...current, [role]: value }));
@@ -103,6 +127,38 @@ export function LibrarySetup() {
                   <div className="library-setup-source-copy">
                     <h2 id={mode}>{title}</h2>
                     <p>{source?.name || hint}</p>
+                    {role === "xml" && source?.folder && (
+                      <p className="library-setup-found">
+                        Found in {source.folder} · exported{" "}
+                        {exportedAt(source.modified)}
+                        {source.tracks != null &&
+                          " · " + source.tracks.toLocaleString() + " tracks"}
+                      </p>
+                    )}
+                    {role === "xml" && found.length > 1 && (
+                      <select
+                        className="library-setup-exports"
+                        aria-label="Rekordbox export"
+                        disabled={blocked}
+                        value={found.includes(source) ? source.token : ""}
+                        onChange={(event) =>
+                          setSource(
+                            role,
+                            found.find((x) => x.token === event.target.value) ||
+                              null,
+                          )
+                        }
+                      >
+                        {!found.includes(source) && (
+                          <option value="">Other file</option>
+                        )}
+                        {found.map((x) => (
+                          <option key={x.token} value={x.token}>
+                            {x.name} · {x.folder} · {exportedAt(x.modified)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                   <div className="library-setup-source-actions">
                     {library.picker ? (

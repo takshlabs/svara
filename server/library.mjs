@@ -7,10 +7,21 @@ import {
   renameSync,
   writeFileSync,
   unlinkSync,
+  statSync,
+  readdirSync,
+  copyFileSync,
+  rmSync,
 } from "node:fs";
 import { stat, readdir, readFile } from "node:fs/promises";
 import { demo, render } from "./demo.mjs";
-import { parseLibrary, audioFile, manifest, serialize, trackPathKey } from "./formats.mjs";
+import {
+  parseLibrary,
+  audioFile,
+  manifest,
+  serialize,
+  trackPathKey,
+  rootKeyPrefix,
+} from "./formats.mjs";
 import { appearance } from "../src/appearance.mjs";
 import { keys, clamp, camelot } from "../src/music.mjs";
 import { applyXml, decode, saveSourceLists, sync } from "./source.mjs";
@@ -84,17 +95,158 @@ function summary(t) {
   delete t.wave;
   return t;
 }
+// Each entry upgrades the schema by one version. Never edit a shipped migration; append a new one.
+const migrations = [
+  `CREATE TABLE IF NOT EXISTS tracks(id TEXT PRIMARY KEY,path TEXT UNIQUE, data TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS lists(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT);`,
+];
+export const schemaVersion = migrations.length;
+const keptBackups = 10;
+const damaged = (error) =>
+  /SQLITE_(CORRUPT|NOTADB)|malformed|not a database/i.test(
+    `${error?.code} ${error?.errcode} ${error?.message}`,
+  );
+
+function migrate(db) {
+  // WAL keeps readers working during writes. NORMAL sync is durable across app crashes in WAL mode.
+  db.exec(
+    "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+  );
+  const { user_version: version } = db.prepare("PRAGMA user_version").get();
+  if (version > schemaVersion) {
+    db.close();
+    throw Error(
+      `This library was saved by a newer version of Svara (schema ${version}). Update Svara to open it.`,
+    );
+  }
+  for (let v = version; v < schemaVersion; v++) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.exec(migrations[v]);
+      db.exec(`PRAGMA user_version=${v + 1}`);
+      db.exec("COMMIT");
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  return db;
+}
+
+// Windows keeps a file locked while any handle is open, so close a database that failed to open.
+function openFile(file) {
+  const db = new DatabaseSync(file);
+  try {
+    return migrate(db);
+  } catch (error) {
+    try {
+      db.close();
+    } catch {}
+    throw error;
+  }
+}
+
+// A damaged file is kept beside the library and the newest backup takes its place.
+function openDatabase(dir) {
+  const file = join(dir, "library.sqlite");
+  try {
+    return openFile(file);
+  } catch (error) {
+    if (!damaged(error)) throw error;
+    const stamp = new Date().toISOString().replaceAll(":", "-");
+    for (const suffix of ["", "-wal", "-shm"])
+      if (existsSync(file + suffix))
+        renameSync(file + suffix, join(dir, `library.damaged-${stamp}.sqlite${suffix}`));
+    const backups = readdirSync(join(dir, "backups"))
+      .filter((name) => name.endsWith(".sqlite"))
+      .sort();
+    const latest = backups.at(-1);
+    if (latest) copyFileSync(join(dir, "backups", latest), file);
+    console.error(
+      `The library database was damaged and was moved aside. ${latest ? "Restored backup " + latest : "Started a new library"}.`,
+    );
+    return openFile(file);
+  }
+}
+
+// One unreadable row must not hide the rest of the library.
+function parseRow(text, what) {
+  try {
+    const value = JSON.parse(text);
+    if (value && typeof value === "object") return value;
+  } catch {}
+  console.error("Skipped an unreadable " + what);
+  return null;
+}
+
+const cueKeys = (c, duration) => {
+  if (!c || typeof c !== "object" || !Number.isFinite(c.time) || c.time < 0)
+    return null;
+  if (Number.isFinite(duration) && c.time >= duration) return null;
+  const cue = {
+    name: typeof c.name === "string" ? c.name.slice(0, 300) : "Cue",
+    time: c.time,
+  };
+  if (Number.isInteger(c.type) && c.type >= 0 && c.type <= 4) cue.type = c.type;
+  if (Number.isInteger(c.num) && c.num >= -1 && c.num <= 2147483647)
+    cue.num = c.num;
+  if (Number.isFinite(c.end) && c.end > c.time) cue.end = c.end;
+  // A loop needs an end. Keep the position as a plain cue otherwise.
+  else if (cue.type === 4) cue.type = 0;
+  if (
+    Array.isArray(c.color) &&
+    c.color.length === 3 &&
+    c.color.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)
+  )
+    cue.color = c.color;
+  return cue;
+};
+
+const text = (value, limit = 300) =>
+  typeof value === "string" ? value.trim().slice(0, limit) : "";
+// Lists come from the page. Validate the shape, drop unknown tracks, and keep server-owned fields.
+function cleanList(list, stored, valid) {
+  if (!list || typeof list !== "object" || Array.isArray(list))
+    throw Error("Invalid playlist");
+  if (typeof list.id !== "string" || !list.id || list.id.length > 100)
+    throw Error("Invalid playlist");
+  const name = text(list.name);
+  if (!name || !Array.isArray(list.chapters) || !list.chapters.length)
+    throw Error("Enter a name and at least one chapter");
+  if (list.chapters.length > 500) throw Error("A list can have up to 500 chapters");
+  const record = {
+    ...list,
+    name,
+    kind: list.kind === "set" ? "set" : "playlist",
+    folders: Array.isArray(list.folders)
+      ? list.folders.slice(0, 50).map((f) => text(f)).filter(Boolean)
+      : [],
+    chapters: list.chapters.map((c) => {
+      if (!c || typeof c !== "object") throw Error("Invalid chapter");
+      return {
+        ...c,
+        name: text(c.name) || "Tracks",
+        ids: Array.isArray(c.ids)
+          ? c.ids.filter((x) => typeof x === "string" && valid.has(x))
+          : [],
+        target: Number.isFinite(c.target) ? c.target : 0,
+      };
+    }),
+  };
+  for (const key of ["origin", "snapshot", "occurrence", "demo", "localEdits"]) {
+    if (stored && key in stored) record[key] = stored[key];
+    else delete record[key];
+  }
+  return record;
+}
+
 export class Library {
   constructor(dir) {
     this.dir = dir;
     for (const sub of ["covers", "audio", "samples", "backups"])
       mkdirSync(join(dir, sub), { recursive: true });
-    this.db = new DatabaseSync(join(dir, "library.sqlite"));
-    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
- CREATE TABLE IF NOT EXISTS tracks(id TEXT PRIMARY KEY,path TEXT UNIQUE, data TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS lists(id TEXT PRIMARY KEY,data TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT);
- PRAGMA user_version=1;`);
+    this.db = openDatabase(dir);
     if (!this.setting("initialized"))
       this.atomic(() => {
         const { tracks, lists } = demo();
@@ -105,6 +257,11 @@ export class Library {
       });
     this.pending = new Map();
     this.job = { busy: false };
+    try {
+      this.sweep();
+    } catch (error) {
+      console.error("Cleanup skipped: " + error.message);
+    }
   }
   atomic(fn) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -113,7 +270,8 @@ export class Library {
       this.db.exec("COMMIT");
       return result;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      // SQLite can roll back by itself after I/O errors. Keep the original error.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
       throw e;
     }
   }
@@ -122,9 +280,46 @@ export class Library {
       this.db
         .prepare("INSERT OR REPLACE INTO settings VALUES(?,?)")
         .run(k, JSON.stringify(value));
-    return JSON.parse(
-      this.db.prepare("SELECT v FROM settings WHERE k=?").get(k)?.v || "null",
-    );
+    const raw = this.db.prepare("SELECT v FROM settings WHERE k=?").get(k)?.v;
+    if (raw == null) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      console.error("Skipped an unreadable setting: " + k);
+      return null;
+    }
+  }
+  // Remove caches and copies that no track refers to, and files left by an interrupted write.
+  sweep() {
+    const rows = this.db.prepare("SELECT id,path FROM tracks").all();
+    const ids = new Set(rows.map((r) => r.id));
+    const paths = new Set(rows.map((r) => r.path && trackPathKey(r.path)));
+    // Leave recent files alone: another process may be creating them right now.
+    const settled = Date.now() - 3600e3;
+    const remove = (path) => {
+      try {
+        if (statSync(path).mtimeMs < settled) rmSync(path, { force: true });
+      } catch {}
+    };
+    for (const name of readdirSync(join(this.dir, "covers")))
+      if (!ids.has(name.replace(/\.jpg$/i, ""))) remove(join(this.dir, "covers", name));
+    for (const name of readdirSync(join(this.dir, "audio"))) {
+      const path = join(this.dir, "audio", name);
+      const transcode = /^([0-9a-f-]{36})\.m4a$/i.exec(name);
+      if (name.endsWith(".part") || name.endsWith(".part.m4a")) remove(path);
+      else if (transcode) {
+        if (!ids.has(transcode[1])) remove(path);
+      } else if (!paths.has(trackPathKey(path))) remove(path);
+    }
+  }
+  // Delete files that belong only to removed tracks: covers, transcodes and uploaded copies.
+  discard(tracks) {
+    const own = rootKeyPrefix(join(this.dir, "audio"));
+    for (const { id, path } of tracks) {
+      rmSync(this.cover(id), { force: true });
+      rmSync(join(this.dir, "audio", id + ".m4a"), { force: true });
+      if (path && trackPathKey(path).startsWith(own)) rmSync(path, { force: true });
+    }
   }
   get(id) {
     const row = this.db.prepare("SELECT * FROM tracks WHERE id=?").get(id);
@@ -134,7 +329,7 @@ export class Library {
   save({ path, ...t }) {
     this.db
       .prepare(
-        "INSERT INTO tracks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        "INSERT INTO tracks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, path=COALESCE(excluded.path, tracks.path)",
       )
       .run(t.id, path ?? null, JSON.stringify(t));
   }
@@ -149,25 +344,40 @@ export class Library {
     return this.db
       .prepare("SELECT data FROM lists ORDER BY rowid")
       .all()
-      .map((row) => JSON.parse(row.data));
+      .map((row) => parseRow(row.data, "playlist"))
+      .filter((l) => l && Array.isArray(l.chapters));
+  }
+  // Any write on this connection or another one changes this key.
+  revision() {
+    const changes = this.db.prepare("SELECT total_changes() AS n").get().n;
+    const { data_version } = this.db.prepare("PRAGMA data_version").get();
+    return changes + ":" + data_version;
   }
   library() {
     const visible = this.setting("samples") ?? true;
     const lists = this.lists().filter((l) => visible || !l.demo);
-    // Retain samples referenced by custom sets, even when the starter library is hidden.
-    const retained = new Set(
-      lists.flatMap((l) => l.chapters.flatMap((c) => c.ids)),
-    );
-    const tracks = [];
-    let pendingProfiles = 0;
-    for (const row of this.db
-      .prepare("SELECT data,path FROM tracks ORDER BY rowid")
-      .iterate()) {
-      const t = { ...JSON.parse(row.data), path: row.path };
-      if (needsProfile(t)) pendingProfiles++;
-      if (visible || !t.demo || retained.has(t.id))
-        tracks.push(summary(t));
+    // Parsing every track is the expensive part. Reuse it until the database changes.
+    const revision = this.revision();
+    if (this.cache?.revision !== revision || this.cache.visible !== visible) {
+      // Retain samples referenced by custom sets, even when the starter library is hidden.
+      const retained = new Set(
+        lists.flatMap((l) => l.chapters.flatMap((c) => c?.ids || [])),
+      );
+      const tracks = [];
+      let pendingProfiles = 0;
+      for (const row of this.db
+        .prepare("SELECT data,path FROM tracks ORDER BY rowid")
+        .iterate()) {
+        const data = parseRow(row.data, "track");
+        if (!data) continue;
+        const t = { ...data, path: row.path };
+        if (needsProfile(t)) pendingProfiles++;
+        if (visible || !t.demo || retained.has(t.id))
+          tracks.push(summary(t));
+      }
+      this.cache = { revision, visible, tracks, pendingProfiles };
     }
+    const { tracks, pendingProfiles } = this.cache;
     return {
       tracks,
       pendingProfiles,
@@ -234,14 +444,15 @@ export class Library {
           t.bpmSource = "Manual";
         if (typeof patch.fav === "boolean") t.fav = patch.fav;
         if (Array.isArray(patch.tags))
-          t.tags = patch.tags.map(String).filter(Boolean);
+          t.tags = patch.tags
+            .slice(0, 200)
+            .map((tag) => String(tag).slice(0, 200))
+            .filter(Boolean);
         if (Array.isArray(patch.cues))
           t.cues = patch.cues
-            .filter(
-              (c) =>
-                Number.isFinite(c.time) && c.time >= 0 && c.time < t.duration,
-            )
-            .map((c) => ({ ...c, name: String(c.name), time: c.time }))
+            .slice(0, 1000)
+            .map((c) => cueKeys(c, t.duration))
+            .filter(Boolean)
             .sort((a, b) => a.time - b.time);
         if (patch.chosic === null) delete t.chosic;
         else if (patch.chosic && typeof patch.chosic === "object")
@@ -261,30 +472,42 @@ export class Library {
     return this.setting("mixes", mixes);
   }
   mutate({ action, list, id, ids, value }) {
+    let removedFiles = [];
     this.atomic(() => {
       if (action === "samples") this.setting("samples", !!value);
       else if (action === "complete-setup") this.setting("setupPending", false);
+      else if (action === "dismiss-rekordbox") {
+        // Treat the current export as seen until Rekordbox writes it again.
+        const linked = this.setting("rekordboxXml");
+        if (!linked) return;
+        try {
+          const { mtimeMs, size } = statSync(linked.path);
+          this.setting("rekordboxXml", { ...linked, modified: mtimeMs, size });
+        } catch {}
+      }
       else if (action === "appearance")
         this.setting("appearance", appearance(value));
       else if (action === "layout" && ["list", "dense", "grid"].includes(value))
         this.setting("layout", value);
       else if (action === "save") {
-        if (!list.name.trim() || !list.chapters.length)
-          throw Error("Enter a name and at least one chapter");
         const valid = new Set(
           this.db
             .prepare("SELECT id FROM tracks")
             .all()
             .map((r) => r.id),
         );
-        for (const c of list.chapters)
-          c.ids = c.ids.filter((x) => valid.has(x));
-        if (list.origin === "rekordbox") list.localEdits = true;
-        this.saveList(list);
+        const stored = this.lists().find((l) => l.id === list?.id);
+        const record = cleanList(list, stored, valid);
+        if (record.origin === "rekordbox") record.localEdits = true;
+        this.saveList(record);
       } else if (action === "delete")
         this.db.prepare("DELETE FROM lists WHERE id=?").run(id);
       else if (action === "remove") {
         const removed = new Set(ids);
+        removedFiles = this.db
+          .prepare("SELECT id,path FROM tracks")
+          .all()
+          .filter((r) => removed.has(r.id));
         const mixes = this.setting("mixes") || {};
         for (const key of Object.keys(mixes))
           if (JSON.parse(key).some((id) => removed.has(id))) delete mixes[key];
@@ -298,6 +521,8 @@ export class Library {
         }
       } else throw Error("Unknown operation");
     });
+    // Files go only after the rows are gone for good.
+    this.discard(removedFiles);
   }
   refreshCollection() {
     const collection = this.setting("collection");
@@ -367,13 +592,20 @@ export class Library {
       new Date().toISOString().replaceAll(":", "-") + ".sqlite",
     );
     this.db.prepare("VACUUM INTO ?").run(dest);
+    // Keep the newest backups. ISO timestamps sort by date.
+    const backups = readdirSync(join(this.dir, "backups"))
+      .filter((name) => name.endsWith(".sqlite"))
+      .sort();
+    for (const name of backups.slice(0, -keptBackups))
+      rmSync(join(this.dir, "backups", name), { force: true });
     return dest;
   }
   async prepare(files) {
     const tracks = new Map(),
       manifests = [],
       lists = [],
-      errors = [];
+      errors = [],
+      xml = [];
     let relinked = 0;
     const visit = async ({ path, filename, role }) => {
       try {
@@ -414,10 +646,14 @@ export class Library {
     }
     for (const { path, filename, role } of manifests) {
       try {
+        const info = await stat(path);
         const lib = parseLibrary(path, await readFile(path));
         const rekordbox = lib.format === "rekordbox";
         if (role === "xml" && !rekordbox)
           throw Error("Select a Rekordbox collection XML file.");
+        // Uploaded copies have a filename and cannot change, so only linked files are watched.
+        if (rekordbox && !filename)
+          xml.push({ path, modified: info.mtimeMs, size: info.size });
         errors.push(...(lib.warnings || []));
         const remapped = new Map(),
           found = new Set(),
@@ -482,7 +718,7 @@ export class Library {
       entries.push({ path, meta, old: known.get(key), missing: !present });
     }
     const token = uid();
-    this.pending.set(token, { entries, lists });
+    this.pending.set(token, { entries, lists, xml });
     if (this.pending.size > 5)
       this.pending.delete(this.pending.keys().next().value);
     return {
@@ -506,25 +742,26 @@ export class Library {
       .map((i) => batch.entries[i])
       .filter((t) => t && !t.missing);
     if (!entries.length) throw Error("Select tracks to import.");
+    // Validate everything before changing state so a bad request cannot leave the job busy.
+    const lists = (Array.isArray(playlists) ? playlists : [])
+      .map((i) => batch.lists[i])
+      .filter(Boolean);
     this.pending.delete(token);
     const job = (this.job = {
       busy: true,
       total: entries.length,
       done: 0,
       added: 0,
+      updated: 0,
       errors: [],
       name: "",
       setup: setup === true && this.setting("setupPending") === true,
     });
-    this.run(
-      job,
-      entries,
-      playlists.map((i) => batch.lists[i]).filter(Boolean),
-    )
+    this.run(job, entries, lists, batch.xml)
       .catch((e) => job.errors.push(e.message))
       .finally(() => (job.busy = false));
   }
-  async run(job, entries, lists) {
+  async run(job, entries, lists, xml = []) {
     const known = new Map(),
       recent = [];
     const prior = new Map(
@@ -537,17 +774,32 @@ export class Library {
       job.name = meta.filename || basename(path);
       try {
         if (old) {
-          if (meta.rekordbox) this.save(applyXml(this.get(old), meta));
+          if (meta.rekordbox) {
+            // Only write tracks the export changed, and report how many.
+            const before = this.get(old),
+              after = applyXml(before, meta);
+            if (JSON.stringify(after) !== JSON.stringify(before)) {
+              this.save(after);
+              job.updated++;
+            }
+          }
           known.set(key, old);
           continue;
         }
         const id = uid();
-        const result = await decode({
-          path,
-          meta,
-          filename: meta.filename,
-          cover: this.cover(id),
-        });
+        let result;
+        try {
+          result = await decode({
+            path,
+            meta,
+            filename: meta.filename,
+            cover: this.cover(id),
+          });
+        } catch (error) {
+          // The worker writes the cover first. Do not keep it for a track that failed.
+          rmSync(this.cover(id), { force: true });
+          throw error;
+        }
         if (available()) {
           try {
             result.ml = await classify(path, result.duration);
@@ -601,7 +853,29 @@ export class Library {
         saveSourceLists(this, group, known, snapshot);
       if (job.setup && known.size && !job.errors.length)
         this.setting("setupPending", false);
+      // Remember the imported export so Svara can offer an update when Rekordbox writes it again.
+      if (xml.length) this.setting("rekordboxXml", xml.at(-1));
     });
+  }
+  async rekordboxStatus() {
+    const linked = this.setting("rekordboxXml");
+    if (!linked) return null;
+    const status = { name: basename(linked.path), path: linked.path };
+    try {
+      const { mtimeMs, size } = await stat(linked.path);
+      return {
+        ...status,
+        modified: mtimeMs,
+        changed: mtimeMs > linked.modified + 1 || size !== linked.size,
+      };
+    } catch {
+      return { ...status, missing: true, changed: false };
+    }
+  }
+  rekordboxUpdate() {
+    const linked = this.setting("rekordboxXml");
+    if (!linked) throw Error("Import a Rekordbox XML file first.");
+    return this.prepare([{ path: linked.path, role: "xml" }]);
   }
   cover(id) {
     return join(this.dir, "covers", id + ".jpg");
@@ -631,7 +905,7 @@ export class Library {
     }
     return serialize(name, tracks, type);
   }
-  async upload(stream, filename) {
+  async upload(stream, filename, limit = Infinity) {
     if (!audioFile.test(filename) && !manifest.test(filename))
       throw Error("Unsupported file");
     const ext = extname(filename).toLowerCase(),
@@ -639,9 +913,19 @@ export class Library {
     const hash = createHash("sha256");
     const { pipeline } = await import("node:stream/promises");
     const { createWriteStream } = await import("node:fs");
-    stream.on("data", (chunk) => hash.update(chunk));
+    let received = 0;
+    // Hash and count in the pipeline so an oversized or aborted upload stops the write.
+    async function* measure(source) {
+      for await (const chunk of source) {
+        received += chunk.length;
+        if (received > limit) throw Error("This file is too large to import.");
+        hash.update(chunk);
+        yield chunk;
+      }
+    }
     try {
-      await pipeline(stream, createWriteStream(temp));
+      await pipeline(stream, measure, createWriteStream(temp));
+      if (!received) throw Error("The file is empty.");
       const path = join(this.dir, "audio", hash.digest("hex") + ext);
       if (existsSync(path)) unlinkSync(temp);
       else renameSync(temp, path);

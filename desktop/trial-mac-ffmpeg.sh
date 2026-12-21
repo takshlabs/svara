@@ -6,7 +6,7 @@ archive=ffmpeg-9.0.2.tar.xz
 url=https://ffmpeg.org/releases/$archive
 hash=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
 if [[ ! -s $archive ]]; then
-  curl -fsSL --retry 3 "$url" -o "$archive.$$"
+  curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$archive.$$"
   mv "$archive.$$" "$archive"
 fi
 printf '%s  %s\n' "$hash" "$archive" | shasum -a 256 -c -

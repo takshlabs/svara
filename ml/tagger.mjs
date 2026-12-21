@@ -66,14 +66,18 @@ async function decode(path,clips){
   }
   filters.push(clips.map((_,i)=>'[c'+i+']').join('')+'concat=n='+clips.length+':v=0:a=1[combined]')
   args.push('-filter_complex',filters.join(';'),'-map','[combined]','-vn','-f','f32le','pipe:1')
-  const {stdout}=await run('ffmpeg',args,{encoding:'buffer',maxBuffer:5_000_000,timeout:35000})
-  return new Float32Array(stdout.buffer,stdout.byteOffset,stdout.length/4)
+  const {stdout}=await run('ffmpeg',args,{encoding:'buffer',maxBuffer:5_000_000,timeout:35000,windowsHide:true})
+  // Copy so the view is aligned, and zero NaN or Infinity from a damaged float file.
+  const audio=new Float32Array(stdout.length>>2)
+  for(let i=0;i<audio.length;i++){const x=stdout.readFloatLE(i*4);audio[i]=Number.isFinite(x)?x:0}
+  return audio
 }
 export async function classify(path, duration){
   if(!available())return null
   if(!isAbsolute(path))throw Error('Select a local audio file.')
   const clips=windows(duration)
-  ready??=load()
+  // A failed load (missing runtime, bad weights) is retried on the next call instead of cached.
+  ready??=load().catch(e=>{ready=undefined;throw e})
   const {session,ort}=await ready
   const audio=await decode(path,clips)
   let offset=0
@@ -95,6 +99,7 @@ export async function classify(path, duration){
   return summarize(rows)
 }
 export function summarize(rows){
+ if(!rows.length)return null
  const means=new Float64Array(521)
  const sections=[]
  let vocalSum=0
