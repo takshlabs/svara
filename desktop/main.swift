@@ -3,11 +3,13 @@ import UniformTypeIdentifiers
 import WebKit
 
 let smoke = CommandLine.arguments.contains("--smoke-test")
+#if TAAL_MAC_QA
 let studioSmoke: URL? = {
     guard smoke, let option = CommandLine.arguments.firstIndex(of: "--studio-smoke"),
           CommandLine.arguments.indices.contains(option + 1) else { return nil }
     return URL(fileURLWithPath: CommandLine.arguments[option + 1], isDirectory: true)
 }()
+#endif
 final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
     var window: NSWindow!
     var web: WKWebView!
@@ -20,7 +22,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
     var smokeHome: URL?
     let pickerToken = UUID().uuidString
+    #if TAAL_MAC_QA
     var studioSmokeStarted = false
+    #endif
     #if TAAL_TRIAL
     let licenseSize = NSSize(width: 500, height: 405)
     var showingLicense = true
@@ -78,7 +82,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #if !TAAL_TRIAL
         if !smoke { window.setFrameAutosaveName("SvaraStudio") }
         #endif
-        if !smoke || studioSmoke != nil {
+        var showWindow = !smoke
+        #if TAAL_MAC_QA
+        showWindow = showWindow || studioSmoke != nil
+        #endif
+        if showWindow {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps:true)
         }
@@ -107,9 +115,13 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         env["TAAL_PARENT"] = "1"
         env["TAAL_MAC_PICKER_TOKEN"] = pickerToken
         if smoke {
-            if let studioSmoke {
-                env["HOME"] = studioSmoke.path
-                env["TAAL_HOME"] = studioSmoke.appendingPathComponent("Svara data").path
+            var fixtureHome: URL?
+            #if TAAL_MAC_QA
+            fixtureHome = studioSmoke
+            #endif
+            if let fixtureHome {
+                env["HOME"] = fixtureHome.path
+                env["TAAL_HOME"] = fixtureHome.appendingPathComponent("Svara data").path
             } else {
                 let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                 smokeHome = home
@@ -141,7 +153,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             }
         }
         if smoke {
-            DispatchQueue.main.asyncAfter(deadline: .now() + (studioSmoke == nil ? 15 : 75)) {
+            var timeout: TimeInterval = 15
+            #if TAAL_MAC_QA
+            if studioSmoke != nil { timeout = 75 }
+            #endif
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
                 self.fail("Native smoke test timed out.")
             }
         }
@@ -212,10 +228,12 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         }
     }
     func webView(_ webView: WKWebView,didFinish navigation: WKNavigation!) {
+        #if TAAL_MAC_QA
         if let studioSmoke {
             runStudioSmoke(in: studioSmoke)
             return
         }
+        #endif
         #if TAAL_TRIAL
         if !smoke {
             webView.evaluateJavaScript("!!document.querySelector('[data-license-screen]')") { result, _ in
@@ -252,6 +270,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             }
         }
     }
+    #if TAAL_MAC_QA
     func runStudioSmoke(in folder: URL) {
         web.evaluateJavaScript("!!document.querySelector('#invite')") { result, error in
             if let error { return self.fail(error.localizedDescription) }
@@ -282,6 +301,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             }
         }
     }
+    #endif
     func webView(_ webView: WKWebView,runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
@@ -313,25 +333,31 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         default:
             panel.message = folder ? "Select a music folder." : "Select files for Svara."
         }
-        // The studio smoke test opens the native sheet, then supplies a selection from its isolated fixtures.
+        #if TAAL_MAC_QA
         let fixture = studioSmoke?.appendingPathComponent("Pick").appendingPathComponent(mode)
         let smokePick = fixture.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        #endif
         panel.beginSheetModal(for: window) { response in
+            #if TAAL_MAC_QA
             if let smokePick {
                 let path = smokePick.trimmingCharacters(in: .newlines)
                 if !path.isEmpty {
                     return self.submitPick(mode, urls: [URL(fileURLWithPath: path)], origin: origin, reply: replyHandler)
                 }
             }
+            #endif
             guard response == .OK else { return replyHandler([String: Any](), nil) }
             self.submitPick(mode, urls: panel.urls, origin: origin, reply: replyHandler)
         }
+        #if TAAL_MAC_QA
+        // The studio smoke test opens the native sheet, then supplies a selection from its isolated fixtures.
         if studioSmoke != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 guard self.window.attachedSheet != nil else { return self.fail("The native file chooser did not open.") }
                 panel.cancel(nil)
             }
         }
+        #endif
     }
     func submitPick(_ mode: String, urls: [URL], origin: URL, reply: @escaping (Any?, String?) -> Void) {
         var request = URLRequest(url: origin.appendingPathComponent("pick"))

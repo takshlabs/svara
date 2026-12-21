@@ -83,6 +83,11 @@ PATH=/usr/bin:/bin
 TAAL_HOME="$work/forbidden" NODE_OPTIONS=--invalid-trial-option "$bin/Svara" --smoke-test | grep 'Native WebKit loaded trial invite'
 [[ ! -e "$work/forbidden" ]]
 if [[ -n ${SVARA_MAC_PILOT_QA:-} ]]; then
+  # Exercise the shipping resources and native code with the fixture driver enabled only in this copy.
+  swiftc -module-cache-path "$TMPDIR/taal-swift" -target arm64-apple-macosx14.0 \
+    -D TAAL_TRIAL -D TAAL_MAC_QA -O desktop/main.swift -o "$work/Svara-QA"
+  mv "$work/Svara-QA" "$bin/Svara"
+  codesign --force --sign - "$app"
   "$bin/Svara" --smoke-test --studio-smoke "$SVARA_MAC_PILOT_QA"
 fi
 echo 'Trial bundle verified.'
