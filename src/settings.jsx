@@ -66,8 +66,26 @@ function Appearance() {
 }
 
 export function SettingsDialog() {
-  const { library, change, setModal, job, measureAudio } = useApp();
+  const { library, change, job, measureAudio } = useApp();
   const [section, setSection] = useState("Appearance");
+  const [saving, setSaving] = useState(false);
+  const [backupError, setBackupError] = useState("");
+
+  async function saveBackup() {
+    setSaving(true);
+    setBackupError("");
+    try {
+      const { url } = await api("library-backup");
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "Svara-Library.svara";
+      link.click();
+    } catch {
+      setBackupError("Could not prepare the backup. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <Modal title="Settings">
       <div
@@ -121,21 +139,12 @@ export function SettingsDialog() {
           >
             Measure existing tracks
           </Button>
-          <h3>Database backup</h3>
-          <Button
-            icon={Download}
-            disabled={job.busy}
-            onClick={async () => {
-              const { path } = await api("backup");
-              setModal({
-                type: "report",
-                title: "Database backup saved",
-                msg: [path, "Keep a separate copy of the audio files."],
-              });
-            }}
-          >
-            Back up database
+          <h3>Library backup</h3>
+          <p>Save your sets, playlists, edits, and settings. Keep audio from linked folders in its original location.</p>
+          <Button icon={Download} disabled={saving || job.busy} onClick={saveBackup}>
+            {saving ? "Preparing backup…" : "Save library backup"}
           </Button>
+          {backupError && <p role="alert">{backupError}</p>}
         </>
       ) : (
         <>

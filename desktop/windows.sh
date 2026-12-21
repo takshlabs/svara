@@ -86,6 +86,7 @@ setup="$work/Svara-Windows-Setup.exe"
 "${TAAL_MAKENSIS:-makensis}" -V2 -DOUTPUT="$setup" -DPAYLOAD="$app" -DVERSION="$version" \
   -DAPP_ICON="$work/Svara.ico" desktop/windows/setup.nsi
 python3 test/windows-package.py "$app" "$setup"
-mkdir -p release
-mv "$setup" release/Svara-Windows-Setup.exe
-du -h release/Svara-Windows-Setup.exe
+release_dir=${TAAL_RELEASE_DIR:-release}
+mkdir -p "$release_dir"
+mv "$setup" "$release_dir/Svara-Windows-Setup.exe"
+du -h "$release_dir/Svara-Windows-Setup.exe"

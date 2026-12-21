@@ -9,6 +9,22 @@ mkdir -p "$TMPDIR"
 work=$(mktemp -d "$TMPDIR/trial-mac.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 app="$work/Svara Pilot.app"
+release_dir=${TAAL_RELEASE_DIR:-release}
+identity=${MAC_SIGN_IDENTITY:--}
+notary_profile=${MAC_NOTARY_PROFILE:-}
+if [[ $identity != - || -n $notary_profile ]]; then
+  [[ $identity == 'Developer ID Application:'* && -n $notary_profile ]] || {
+    echo 'Set a Developer ID Application identity and a notarization profile together.' >&2
+    exit 1
+  }
+fi
+sign() {
+  if [[ $identity == - ]]; then
+    codesign --force --sign - "$@"
+  else
+    codesign --force --sign "$identity" --options runtime --timestamp "$@"
+  fi
+}
 contents="$app/Contents"
 res="$contents/Resources"
 bin="$contents/MacOS"
@@ -42,15 +58,38 @@ mkdir "$iconset"
 swift -module-cache-path "$TMPDIR/taal-swift" desktop/icon.swift "$iconset"
 iconutil --convert icns "$iconset" -o "$res/Svara.icns"
 swiftc -module-cache-path "$TMPDIR/taal-swift" -target arm64-apple-macosx14.0 -D TAAL_TRIAL -O desktop/main.swift -o "$bin/Svara"
-# Sign nested code first, including any optional native model runtime.
-for tool in "$bin/node" "$bin/ffmpeg" "$bin/ffprobe"; do
-  codesign --force --sign - "$tool"
+# Sign nested code first. Node uses JIT to run the library service.
+if [[ $identity != - ]]; then
+  cat > "$work/node-entitlements.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>com.apple.security.cs.allow-jit</key><true/>
+</dict></plist>
+PLIST
+  sign --entitlements "$work/node-entitlements.plist" "$bin/node"
+else
+  sign "$bin/node"
+fi
+for tool in "$bin/ffmpeg" "$bin/ffprobe"; do
+  sign "$tool"
 done
-find "$res" -type f \( -name '*.node' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
-codesign --force --sign - "$app"
+while IFS= read -r -d '' tool; do
+  sign "$tool"
+done < <(find "$res" -type f \( -name '*.node' -o -name '*.dylib' \) -print0)
+sign "$app"
 zip="$work/Svara-Mac.zip"
 ditto -c -k --keepParent --norsrc --noextattr "$app" "$zip"
+if [[ -n $notary_profile ]]; then
+  xcrun notarytool submit "$zip" --keychain-profile "$notary_profile" --wait --output-format json > "$work/notary.json"
+  [[ $(plutil -extract status raw "$work/notary.json") == Accepted ]] || {
+    cat "$work/notary.json" >&2
+    exit 1
+  }
+  xcrun stapler staple "$app"
+  rm "$zip"
+  ditto -c -k --keepParent --norsrc "$app" "$zip"
+fi
 bash test/trial-mac.sh "$zip"
-mkdir -p release
-mv -f "$zip" release/Svara-Mac.zip
-du -h release/Svara-Mac.zip
+mkdir -p "$release_dir"
+mv -f "$zip" "$release_dir/Svara-Mac.zip"
+du -h "$release_dir/Svara-Mac.zip"

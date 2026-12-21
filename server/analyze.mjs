@@ -1,9 +1,10 @@
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { basename, extname } from "node:path";
 import { analyzer, pcm } from "./dsp.mjs";
 import { audioProfileVersion, spectrumMeter } from "./spectrum.mjs";
 import { camelot, cuesFor } from "../src/music.mjs";
 import { parentPort, workerData } from "node:worker_threads";
+import { run } from "./processes.mjs";
 const formats = "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf";
 // Stop a decode when FFmpeg delivers no audio for this long.
 const STALL_MS = Number(process.env.TAAL_DECODE_STALL_MS) || 60000;
@@ -45,7 +46,7 @@ async function readPCM(stream, samplesPerFrame, consume) {
   }
   if (rest.length) throw Error("Incomplete PCM frame");
 }
-export async function analyze({ path, filename, meta = {}, cover }) {
+export async function analyze({ path, filename, meta = {}, cover }, signal) {
   const input = [
     "-protocol_whitelist",
     "file",
@@ -55,7 +56,7 @@ export async function analyze({ path, filename, meta = {}, cover }) {
     path,
   ];
   const info = JSON.parse(
-    execFileSync(
+    (await run(
       "ffprobe",
       [
         "-v",
@@ -66,8 +67,8 @@ export async function analyze({ path, filename, meta = {}, cover }) {
         "-of",
         "json",
       ],
-      { timeout: 30000, windowsHide: true },
-    ),
+      { timeout: 30000, signal },
+    )).stdout,
   );
   const tags = Object.fromEntries(
     Object.entries({
@@ -80,7 +81,7 @@ export async function analyze({ path, filename, meta = {}, cover }) {
   let art = false;
   if (cover && info.streams.some((s) => s.codec_type === "video"))
     try {
-      execFileSync(
+      await run(
         "ffmpeg",
         [
           "-v",
@@ -95,10 +96,11 @@ export async function analyze({ path, filename, meta = {}, cover }) {
           "-y",
           cover,
         ],
-        { timeout: 15000, windowsHide: true },
+        { timeout: 15000, signal },
       );
       art = true;
     } catch {}
+  signal?.throwIfAborted();
   const dsp = analyzer();
   const spectralRate = Math.min(Number(audio.sample_rate), 48000);
   const channels = audio.channels;
@@ -138,7 +140,7 @@ export async function analyze({ path, filename, meta = {}, cover }) {
       "null",
       "-",
     ],
-    { stdio: ["ignore", "pipe", "pipe", "pipe"], windowsHide: true },
+    { stdio: ["ignore", "pipe", "pipe", "pipe"], windowsHide: true, signal },
   );
   let log = "";
   child.stderr.setEncoding("utf8").on("data", (chunk) => {
@@ -176,6 +178,7 @@ export async function analyze({ path, filename, meta = {}, cover }) {
   } finally {
     clearInterval(watchdog);
   }
+  signal?.throwIfAborted();
   if (stalled)
     throw Error("Audio stopped arriving. Check that the drive is connected.");
   if (code !== 0) throw Error("Decode failed");
@@ -250,4 +253,11 @@ export async function analyze({ path, filename, meta = {}, cover }) {
     fav: false,
   };
 }
-if (parentPort) analyze(workerData).then((t) => parentPort.postMessage(t));
+if (parentPort) {
+  const controller = new AbortController();
+  parentPort.once("message", () => controller.abort());
+  analyze(workerData, controller.signal)
+    .then((track) => parentPort.postMessage({ track }))
+    .catch((error) => parentPort.postMessage({ error: error.message }))
+    .finally(() => parentPort.close());
+}

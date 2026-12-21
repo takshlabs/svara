@@ -168,11 +168,12 @@ internal sealed class TrialWindow : Form
             return dialog.ShowDialog(this) == DialogResult.OK ? [dialog.SelectedPath] : [];
         }
         var xml = mode == "rekordbox-xml";
+        var backup = mode == "library-backup";
         using var files = new OpenFileDialog
         {
-            Title = xml ? "Select a Rekordbox XML file" : "Select files for Svara",
-            Filter = xml ? "Rekordbox XML (*.xml)|*.xml" : "All files (*.*)|*.*",
-            Multiselect = !xml,
+            Title = xml ? "Select a Rekordbox XML file" : backup ? "Select a Svara library backup" : "Select files for Svara",
+            Filter = xml ? "Rekordbox XML (*.xml)|*.xml" : backup ? "Svara library (*.svara)|*.svara" : "All files (*.*)|*.*",
+            Multiselect = !xml && !backup,
         };
         return files.ShowDialog(this) == DialogResult.OK ? files.FileNames : [];
     }

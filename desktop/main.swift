@@ -2,7 +2,7 @@ import AppKit
 import WebKit
 
 let smoke = CommandLine.arguments.contains("--smoke-test")
-final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     var window: NSWindow!
     var web: WKWebView!
     let server = Process()
@@ -10,6 +10,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     let output = Pipe()
     var origin: URL?
     var closing = false
+    var rendererReloads: [TimeInterval] = []
+    var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
+    var smokeHome: URL?
     #if TAAL_TRIAL
     let licenseSize = NSSize(width: 500, height: 405)
     var showingLicense = true
@@ -90,7 +93,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #endif
         env["PORT"] = "0"
         env["TAAL_PARENT"] = "1"
-        if smoke {env["TAAL_HOME"] = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path}
+        if smoke {
+            let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            smokeHome = home
+            env["TAAL_HOME"] = home.path
+        }
         server.executableURL = URL(fileURLWithPath:node)
         server.arguments = [resources.appendingPathComponent("server/main.mjs").path]
         server.environment = env
@@ -110,15 +117,77 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             }
         }
         do {try server.run()} catch {fail(error.localizedDescription)}
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+            if self.origin == nil && !self.closing {
+                self.fail("The local library did not start. Open Svara again.")
+            }
+        }
         if smoke { DispatchQueue.main.asyncAfter(deadline:.now()+15){ self.fail("Native smoke test timed out.") } }
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if let url = action.request.url, url.scheme=="http",url.host=="127.0.0.1",url.port==origin?.port { decisionHandler(.allow);return }
+        if let url = action.request.url, url.scheme=="http",url.host=="127.0.0.1",url.port==origin?.port {
+            decisionHandler(action.shouldPerformDownload ? .download : .allow)
+            return
+        }
         if let url = action.request.url, url.scheme == "https", action.navigationType == .linkActivated,
            url.host == "www.beatport.com" || (url.host == "www.chosic.com" && url.path == "/music-genre-finder") {
             NSWorkspace.shared.open(url)
         }
         decisionHandler(.cancel)
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let http = response.response as? HTTPURLResponse
+        let attachment = http?.value(forHTTPHeaderField: "Content-Disposition")?.hasPrefix("attachment;") == true
+        decisionHandler(attachment ? .download : .allow)
+    }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = suggestedFilename
+        panel.beginSheetModal(for: window) { result in
+            guard result == .OK, let destination = panel.url else {
+                completionHandler(nil)
+                return
+            }
+            let temporary = destination.deletingLastPathComponent().appendingPathComponent(".svara-" + UUID().uuidString)
+            self.downloads[ObjectIdentifier(download)] = (temporary, destination)
+            completionHandler(temporary)
+        }
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let manager = FileManager.default
+        do {
+            if manager.fileExists(atPath: file.destination.path) {
+                _ = try manager.replaceItemAt(file.destination, withItemAt: file.temporary)
+            } else {
+                try manager.moveItem(at: file.temporary, to: file.destination)
+            }
+        } catch {
+            try? manager.removeItem(at: file.temporary)
+            NSAlert(error: error).runModal()
+        }
+    }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let file = downloads.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: file.temporary)
+            NSAlert(error: error).runModal()
+        }
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let now = ProcessInfo.processInfo.systemUptime
+        rendererReloads.removeAll { now - $0 > 60 }
+        if rendererReloads.count >= 3 {
+            fail("The display service stopped. Open Svara again.")
+        } else if let origin {
+            rendererReloads.append(now)
+            webView.load(URLRequest(url: origin))
+        }
     }
     func webView(_ webView: WKWebView,didFinish navigation: WKNavigation!) {
         #if TAAL_TRIAL
@@ -181,6 +250,13 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         closing = true
         input.fileHandleForWriting.closeFile()
         if server.isRunning {server.terminate()}
+        for file in downloads.values {
+            try? FileManager.default.removeItem(at: file.temporary)
+        }
+        if let smokeHome {
+            if server.isRunning { server.waitUntilExit() }
+            try? FileManager.default.removeItem(at: smokeHome)
+        }
     }
 }
 let app = NSApplication.shared

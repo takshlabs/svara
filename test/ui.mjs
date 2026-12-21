@@ -447,8 +447,12 @@ try {
   await chooseStyle("Reset");
   await page.waitForSelector('html[data-style="ink"][data-font="auto"]');
   await modal.getByRole("button", { name: "Library", exact: true }).click();
-  await btn("Back up database");
-  await page.getByText("Database backup saved").waitFor();
+  const [backup] = await Promise.all([
+    page.waitForEvent("download"),
+    btn("Save library backup"),
+  ]);
+  assert.equal(backup.suggestedFilename(), "Svara-Library.svara");
+  assert.equal(await backup.failure(), null);
   assert.deepEqual(errors, []);
   console.log("UI checks passed");
 } finally {

@@ -1,17 +1,19 @@
 import http from "node:http";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { join, extname, basename, dirname, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Library } from "./library.mjs";
 import { existsSync, rmSync } from "node:fs";
-import { rename, stat, unlink } from "node:fs/promises";
+import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
 import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
 import { manifest, trackPathKey } from "./formats.mjs";
 import { killChildren, limiter, run } from "./processes.mjs";
+import { canRestoreLibrary, exportLibrary, restoreLibrary } from "./library-transfer.mjs";
 const conversions = new Map();
+const pilotWork = new AbortController();
 // Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
 const conversionSlot = limiter(2);
 async function fallback(t) {
@@ -49,7 +51,7 @@ async function fallback(t) {
           temp,
         ],
         // AAC encodes far faster than real time. A stalled source drive hits this limit.
-        { timeout: Math.max(120e3, (Number(t.duration) || 600) * 1000) },
+        { timeout: Math.max(120e3, (Number(t.duration) || 600) * 1000), signal: pilotWork.signal },
       ),
     )
       .then(() => rename(temp, dest))
@@ -82,6 +84,12 @@ const library = new Library(root),
   uploads = new Map(),
   sources = new Map(),
   sourceTokens = new Map();
+let backup, preparingBackup = false, restoring = false;
+function stopPilotWork() {
+  pilotWork.abort();
+  library.jobController?.abort();
+  killChildren();
+}
 // The page refers to local files only through tokens the service issued for a picked or discovered path.
 // One token per path, so repeated discovery does not push out a source the user picked.
 function issueSource(path, role) {
@@ -137,7 +145,8 @@ const mime = {
 async function pick(mode) {
   const folder = mode === "folder" || mode === "music-folder";
   const xml = mode === "rekordbox-xml";
-  const prompt = xml ? "Select a Rekordbox XML file" : "Select music for Svara";
+  const backup = mode === "library-backup";
+  const prompt = xml ? "Select a Rekordbox XML file" : backup ? "Select a Svara library backup" : "Select music for Svara";
   const command = mac
     ? [
         "/usr/bin/osascript",
@@ -157,7 +166,7 @@ return output`,
         [
           "-NoProfile",
           "-Command",
-          `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.${folder ? "FolderBrowserDialog" : "OpenFileDialog"}; ${xml ? "$d.Filter='Rekordbox XML (*.xml)|*.xml';" : folder ? "" : "$d.Multiselect=$true;"} if ($d.ShowDialog() -eq 'OK') { $d.${folder ? "SelectedPath" : "FileNames"} }`,
+          `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.${folder ? "FolderBrowserDialog" : "OpenFileDialog"}; ${xml ? "$d.Filter='Rekordbox XML (*.xml)|*.xml';" : backup ? "$d.Filter='Svara library (*.svara)|*.svara';" : folder ? "" : "$d.Multiselect=$true;"} if ($d.ShowDialog() -eq 'OK') { $d.${folder ? "SelectedPath" : "FileNames"} }`,
         ],
       ];
   try {
@@ -249,7 +258,22 @@ const server = http.createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const { pathname: p, searchParams: q } = new URL(req.url, origin);
     // Only the trial packager injects this middleware.
-    if (typeof trialGate !== "undefined" && await trialGate(req, res, p, root, body)) return;
+    if (typeof trialGate !== "undefined" && await trialGate(req, res, p, root, body, stopPilotWork)) return;
+    if (p === "/library-backup" && req.method === "GET") {
+      if (!backup || q.get("id") !== backup.id) {
+        res.writeHead(404);
+        return res.end();
+      }
+      const current = backup;
+      backup = undefined;
+      clearTimeout(current.timer);
+      res.setHeader("Content-Disposition", 'attachment; filename="Svara-Library.svara"');
+      try {
+        return await stream(req, res, current.path);
+      } finally {
+        await rm(current.dir, { recursive: true, force: true });
+      }
+    }
     if (
       [
         "/",
@@ -285,6 +309,60 @@ const server = http.createServer(async (req, res) => {
     }
     res.setHeader("Content-Type", "application/json");
     const send = (value) => res.end(JSON.stringify(value ?? {}));
+    if (p === "/library-backup") {
+      if (preparingBackup) throw Error("Wait for the current backup to finish.");
+      preparingBackup = true;
+      const controller = new AbortController();
+      res.once("close", () => controller.abort());
+      let dir;
+      try {
+        dir = await mkdtemp(join(root, ".backup-"));
+        const path = await exportLibrary(library, dir, controller.signal);
+        controller.signal.throwIfAborted();
+        if (backup) {
+          clearTimeout(backup.timer);
+          await rm(backup.dir, { recursive: true, force: true });
+        }
+        const id = randomUUID();
+        const timer = setTimeout(() => {
+          if (backup?.id === id) backup = undefined;
+          void rm(dir, { recursive: true, force: true }).catch(console.error);
+        }, 15 * 60_000).unref();
+        backup = { id, dir, path, timer };
+        return send({ url: "/library-backup?id=" + id });
+      } catch (error) {
+        if (dir) await rm(dir, { recursive: true, force: true });
+        throw error;
+      } finally {
+        preparingBackup = false;
+      }
+    }
+    if (p === "/library-restore") {
+      if (restoring || !canRestoreLibrary(library))
+        throw Error("Restore the backup during setup in a new Svara library.");
+      restoring = true;
+      const controller = new AbortController();
+      res.once("close", () => controller.abort());
+      let dir;
+      try {
+        const token = q.get("source");
+        let path;
+        if (token) {
+          const selected = sources.get(token);
+          if (selected?.role !== "backup") throw Error("Select the library backup again.");
+          path = selected.path;
+          req.resume();
+        } else {
+          dir = await mkdtemp(join(root, ".upload-"));
+          path = join(dir, "library.svara");
+          await pipeline(req, createWriteStream(path), { signal: controller.signal });
+        }
+        return send(await restoreLibrary(library, path, controller.signal));
+      } finally {
+        restoring = false;
+        if (dir) await rm(dir, { recursive: true, force: true });
+      }
+    }
     if (p === "/upload") {
       expireUploads();
       const name = basename(q.get("name") || "");
@@ -346,14 +424,15 @@ const server = http.createServer(async (req, res) => {
         library.mutate(b);
         return send();
       case "/pick": {
-        const role = b.mode === "music-folder" ? "music" : b.mode === "rekordbox-xml" ? "xml" : null;
+        const role = b.mode === "music-folder" ? "music" : b.mode === "rekordbox-xml" ? "xml" :
+          b.mode === "library-backup" ? "backup" : null;
         const mode = role ? b.mode : b.folder || b.mode === "folder" ? "folder" : "files";
         if (desktopPipe && req.headers["x-taal-picker-result"] !== "1") {
           res.setHeader("X-Taal-Picker", mode);
           return send([]);
         }
         const files = desktopPipe
-          ? b.paths.filter((path) => typeof path === "string" && isAbsolute(path)).map((path) => ({ path }))
+          ? (b.paths || []).filter((path) => typeof path === "string" && isAbsolute(path)).map((path) => ({ path }))
           : await pick(mode);
         if (role && files.length) {
           const { path } = files[0];

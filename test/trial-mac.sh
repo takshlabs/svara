@@ -14,7 +14,14 @@ bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 [[ $(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist") == com.takshlabs.svara.pilot ]]
 codesign --verify --deep --strict "$app"
-codesign -dv "$app" 2>&1 | grep 'Signature=adhoc'
+signing=$(codesign -dv "$app" 2>&1)
+if [[ $signing == *Signature=adhoc* ]]; then
+  echo 'Ad hoc QA build.'
+else
+  [[ $signing == *'Authority=Developer ID Application:'* ]]
+  xcrun stapler validate "$app"
+  spctl --assess --type execute "$app"
+fi
 for file in "$bin"/*; do
   [[ -x $file && $(lipo -archs "$file") == arm64 ]]
   codesign --verify --strict "$file"

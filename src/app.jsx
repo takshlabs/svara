@@ -504,6 +504,19 @@ function App() {
     }
   }
   const store = {
+    finishRestore: async ({ missing }) => {
+      const restored = await reload();
+      setLook(restored.appearance);
+      setLayout(restored.layout);
+      setJob(restored.job);
+      if (missing) {
+        setModal({
+          type: "report",
+          title: "Library restored",
+          msg: [`Svara could not find ${missing} audio ${missing === 1 ? "file" : "files"}. Put the files back in their original locations.`],
+        });
+      } else notify("Library restored.");
+    },
     saveMix: async (data) => {
       const mixes = await api("save-mix", data);
       setLibrary((lib) => ({ ...lib, mixes }));

@@ -537,7 +537,8 @@ export class Library {
       done: 0,
       errors: [],
     });
-    void sync(this, collection, job)
+    const { signal } = this.jobController = new AbortController();
+    void sync(this, collection, job, undefined, undefined, signal)
       .catch((error) => job.errors.push(error.message))
       .finally(() => (job.busy = false));
     return job;
@@ -566,13 +567,16 @@ export class Library {
       added: 0,
       errors: [],
     });
+    const { signal } = this.jobController = new AbortController();
     void (async () => {
       for (const { id } of ids) {
+        if (signal.aborted) break;
         try {
           const track = this.get(id);
           job.name = track.title;
           if (!existsSync(track.path)) throw Error("Audio file unavailable");
-          const { audioProfile } = await decode({ path: track.path });
+          const { audioProfile } = await decode({ path: track.path }, signal);
+          signal.throwIfAborted();
           this.save({ ...this.get(id), audioProfile });
           job.updated++;
         } catch (error) {
@@ -757,11 +761,12 @@ export class Library {
       name: "",
       setup: setup === true && this.setting("setupPending") === true,
     });
-    this.run(job, entries, lists, batch.xml)
+    const { signal } = this.jobController = new AbortController();
+    this.run(job, entries, lists, batch.xml, signal)
       .catch((e) => job.errors.push(e.message))
       .finally(() => (job.busy = false));
   }
-  async run(job, entries, lists, xml = []) {
+  async run(job, entries, lists, xml = [], signal) {
     const known = new Map(),
       recent = [];
     const prior = new Map(
@@ -769,6 +774,7 @@ export class Library {
         .map(({ path, id }) => [trackPathKey(path), id]),
     );
     for (const { path, meta } of entries) {
+      if (signal?.aborted) break;
       const key = trackPathKey(path);
       const old = known.get(key) || prior.get(key);
       job.name = meta.filename || basename(path);
@@ -794,7 +800,7 @@ export class Library {
             meta,
             filename: meta.filename,
             cover: this.cover(id),
-          });
+          }, signal);
         } catch (error) {
           // The worker writes the cover first. Do not keep it for a track that failed.
           rmSync(this.cover(id), { force: true });
@@ -808,6 +814,10 @@ export class Library {
               job.name + " — audio tags: " + e.message.slice(0, 140),
             );
           }
+        }
+        if (signal?.aborted) {
+          rmSync(this.cover(id), { force: true });
+          break;
         }
         this.atomic(() => {
           this.save({
@@ -828,6 +838,7 @@ export class Library {
         job.done++;
       }
     }
+    if (signal?.aborted) return;
     this.atomic(() => {
       if (recent.length) this.setting("recent", recent);
       const importedSnapshots = new Map();

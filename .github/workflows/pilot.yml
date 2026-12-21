@@ -29,6 +29,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: swiftc -typecheck desktop/main.swift
+      - run: swiftc -typecheck -D TAAL_TRIAL desktop/main.swift
 
   windows:
     runs-on: windows-2025

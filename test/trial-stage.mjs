@@ -33,6 +33,12 @@ try {
   await page.getByRole('heading',{name:'Your trial has ended'}).waitFor({timeout:35000});
   await page.getByRole('heading',{name:'Remove this version'}).waitFor();
   assert.equal((await fetch(url+'/library',{method:'POST',headers})).status,403);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Save library backup' }).click(),
+  ]);
+  assert.equal(download.suggestedFilename(), 'Svara-Library.svara');
+  assert.equal(await download.failure(), null);
   await page.reload();
   await page.getByRole('heading',{name:'Your trial has ended'}).waitFor();
  }

@@ -125,20 +125,28 @@ export async function inventory(root, xml) {
     },
   };
 }
-export function decode(data) {
+export function decode(data, signal) {
   return new Promise((ok, fail) => {
+    signal?.throwIfAborted();
     const w = new Worker(new URL("./analyze.mjs", import.meta.url), {
       workerData: data,
     });
+    const cancel = () => w.postMessage("stop");
+    signal?.addEventListener("abort", cancel, { once: true });
     const timer = setTimeout(() => {
       fail(Error("Audio analysis timed out"));
-      w.terminate();
+      cancel();
     }, decodeTimeout);
     const settle = (done) => (value) => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
       done(value);
     };
-    w.once("message", settle(ok))
+    w.once("message", settle(({ track, error }) => {
+      if (signal?.aborted) fail(signal.reason);
+      else if (error) fail(Error(error));
+      else ok(track);
+    }))
       .once("error", settle(fail))
       .once("exit", settle(() => fail(Error("Audio worker stopped"))));
   });
@@ -208,6 +216,7 @@ export async function sync(
   job,
   concurrency = 3,
   progress = () => {},
+  signal,
 ) {
   const { files, summary, rb, aliases } = await inventory(
     config.root,
@@ -234,6 +243,7 @@ export async function sync(
   const queue = entries.values();
   async function next() {
     for (const { path, meta, stamp, folder } of queue) {
+      if (signal?.aborted) break;
       const key = pathKey(path),
         existing = prior.get(key),
         id = existing || randomUUID();
@@ -247,7 +257,8 @@ export async function sync(
           stamp.size !== previous.stamp?.size;
         let analysis;
         if (fresh)
-          analysis = await decode({ path, meta, cover: lib.cover(id) });
+          analysis = await decode({ path, meta, cover: lib.cover(id) }, signal);
+        signal?.throwIfAborted();
         const t = existing ? lib.get(id) : null;
         let data = analysis || t;
         if (t && analysis) {
@@ -295,6 +306,7 @@ export async function sync(
     }
   }
   await Promise.all(Array.from({ length: concurrency }, next));
+  signal?.throwIfAborted();
   if (job.refresh && available()) {
     // Tracks can be removed while the scan runs. Skip them instead of failing the scan.
     const current = (id) => {
@@ -315,6 +327,7 @@ export async function sync(
         total: toClassify.length,
       });
       for (const id of toClassify) {
+        signal?.throwIfAborted();
         const track = current(id);
         if (!track) {
           job.done++;
@@ -324,7 +337,7 @@ export async function sync(
         try {
           const ml = await classify(track.path, track.duration);
           const latest = current(id);
-          if (latest) lib.save({ ...latest, ml });
+          if (latest && !signal?.aborted) lib.save({ ...latest, ml });
         } catch (e) {
           job.errors.push(
             job.name + " — audio tags: " + e.message.slice(0, 140),
@@ -334,6 +347,7 @@ export async function sync(
       }
     }
   }
+  signal?.throwIfAborted();
   lib.atomic(() => {
     for (const [old, live] of aliases)
       if (known.has(live)) known.set(old, known.get(live));

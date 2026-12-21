@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, FileMusic, FolderOpen, X } from "lucide-react";
+import { ArrowRight, FileMusic, FolderOpen, Upload, X } from "lucide-react";
 import { api, Button, useApp } from "./common";
 
 const choices = [
@@ -33,7 +33,7 @@ export const exportedAt = (time) =>
   });
 
 export function LibrarySetup() {
-  const { library, change, job, setModal } = useApp();
+  const { library, change, job, setModal, finishRestore } = useApp();
   const [sources, setSources] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -90,6 +90,19 @@ export function LibrarySetup() {
         sources: selected.flatMap(({ token }) => (token ? [token] : [])),
       });
       setModal({ type: "import", setup: true, review });
+    });
+  }
+
+  async function restore(file) {
+    return act("Restoring your library…", async () => {
+      if (!file) {
+        const { source } = await api("pick", { mode: "library-backup" });
+        if (!source) return;
+        const result = await api("library-restore?" + new URLSearchParams({ source: source.token }));
+        await finishRestore(result);
+      } else {
+        await finishRestore(await api("library-restore", file));
+      }
     });
   }
 
@@ -229,6 +242,22 @@ export function LibrarySetup() {
           </div>
         )}
         <div className="library-setup-actions">
+          {library.picker ? (
+            <Button icon={Upload} disabled={blocked} onClick={() => restore()}>
+              Restore library backup
+            </Button>
+          ) : (
+            <label className="library-setup-file btn">
+              Restore library backup
+              <input type="file" accept=".svara" disabled={blocked}
+                aria-label="Restore library backup"
+                onChange={(event) => {
+                  const [file] = event.target.files;
+                  event.target.value = "";
+                  if (file) void restore(file);
+                }} />
+            </label>
+          )}
           <Button
             disabled={blocked}
             onClick={() =>
