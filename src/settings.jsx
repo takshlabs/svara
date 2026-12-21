@@ -66,7 +66,7 @@ function Appearance() {
 }
 
 export function SettingsDialog() {
-  const { library, change, job, measureAudio } = useApp();
+  const { library, job, measureAudio } = useApp();
   const [section, setSection] = useState("Appearance");
   const [saving, setSaving] = useState(false);
   const [backupError, setBackupError] = useState("");
@@ -114,17 +114,6 @@ export function SettingsDialog() {
         <>
           <h3>Local library</h3>
           <p className="path">{library.dir}</p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={library.samples}
-              onChange={(e) =>
-                change({ action: "samples", value: e.target.checked })
-              }
-            />{" "}
-            Show sample music and sets
-          </label>
-          <p>Samples in your own playlists and sets stay visible.</p>
           <h3>Audio measurements</h3>
           <p>
             {job.busy && job.kind === "profiles"

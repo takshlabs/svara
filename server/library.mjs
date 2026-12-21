@@ -13,7 +13,7 @@ import {
   rmSync,
 } from "node:fs";
 import { stat, readdir, readFile } from "node:fs/promises";
-import { demo, render } from "./demo.mjs";
+import { render } from "./demo.mjs";
 import {
   parseLibrary,
   audioFile,
@@ -249,9 +249,6 @@ export class Library {
     this.db = openDatabase(dir);
     if (!this.setting("initialized"))
       this.atomic(() => {
-        const { tracks, lists } = demo();
-        tracks.forEach((t) => this.save(t));
-        lists.forEach((l) => this.saveList(l));
         this.setting("initialized", true);
         this.setting("setupPending", true);
       });
@@ -354,11 +351,11 @@ export class Library {
     return changes + ":" + data_version;
   }
   library() {
-    const visible = this.setting("samples") ?? true;
-    const lists = this.lists().filter((l) => visible || !l.demo);
+    // A saved edit to a starter list included folders. Treat it as user work.
+    const lists = this.lists().filter((l) => !l.demo || Array.isArray(l.folders));
     // Parsing every track is the expensive part. Reuse it until the database changes.
     const revision = this.revision();
-    if (this.cache?.revision !== revision || this.cache.visible !== visible) {
+    if (this.cache?.revision !== revision) {
       // Retain samples referenced by custom sets, even when the starter library is hidden.
       const retained = new Set(
         lists.flatMap((l) => l.chapters.flatMap((c) => c?.ids || [])),
@@ -372,17 +369,16 @@ export class Library {
         if (!data) continue;
         const t = { ...data, path: row.path };
         if (needsProfile(t)) pendingProfiles++;
-        if (visible || !t.demo || retained.has(t.id))
+        if (!t.demo || retained.has(t.id))
           tracks.push(summary(t));
       }
-      this.cache = { revision, visible, tracks, pendingProfiles };
+      this.cache = { revision, tracks, pendingProfiles };
     }
     const { tracks, pendingProfiles } = this.cache;
     return {
       tracks,
       pendingProfiles,
       lists,
-      samples: visible,
       recent: this.setting("recent") || [],
       dir: this.dir,
       collection: this.setting("collection"),
@@ -474,8 +470,7 @@ export class Library {
   mutate({ action, list, id, ids, value }) {
     let removedFiles = [];
     this.atomic(() => {
-      if (action === "samples") this.setting("samples", !!value);
-      else if (action === "complete-setup") this.setting("setupPending", false);
+      if (action === "complete-setup") this.setting("setupPending", false);
       else if (action === "dismiss-rekordbox") {
         // Treat the current export as seen until Rekordbox writes it again.
         const linked = this.setting("rekordboxXml");
@@ -827,7 +822,6 @@ export class Library {
             added: Date.now(),
             seed: parseInt(id.slice(0, 6), 16),
           });
-          if (this.setting("samples") === null) this.setting("samples", false);
         });
         known.set(key, id);
         recent.push(id);

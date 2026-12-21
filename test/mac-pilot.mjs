@@ -43,7 +43,9 @@ return "Native Mac restart retained the imported playlist and saved set.";
 `);
 } else if (mode === "restore") {
   const source = new Library(join(home, "Backup source"));
-  const { id } = source.library().tracks[0];
+  const track = { ...demo().tracks[0], demo: false };
+  source.save(track);
+  const { id } = track;
   source.mutate({ action: "save", list: {
     id: "svara-qa-restored", name: "Restored fixture set", kind: "set",
     chapters: [{ name: "Opening", ids: [id, id] }],

@@ -106,6 +106,7 @@ test("Traktor NML, VirtualDJ, Apple plist and Serato crate references", () => {
 test("Library transactions roll back failed changes and persist successful edits", () => {
   const home = mkdtempSync(join(tmpdir(), "taal-test-"));
   const db = new Library(home);
+  db.save({ ...tracks[0], demo: false });
   const id = tracks[0].id;
   assert.throws(() => db.edit({ ids: [id, "gone"], patch: { title: "X" } }));
   assert.equal(db.get(id).title, tracks[0].title);

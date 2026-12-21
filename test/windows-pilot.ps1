@@ -126,6 +126,7 @@ try {
 
     Click-SvaraButton 'Skip for now'
     $null = Find-SvaraElement 'ALL TRACKS' $types::Text
+    $null = Find-SvaraElement 'Import music to start your library.' $types::Text
     Click-SvaraButton 'Import Music'
     Click-SvaraButton 'Import Rekordbox XML'
     Select-RekordboxFile (Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml')

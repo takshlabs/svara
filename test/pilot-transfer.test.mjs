@@ -29,6 +29,7 @@ test("A backup restores edits, repeated set positions, mixes, preferences, artwo
     await writeFile(source.cover(track.id), "artwork");
     await writeFile(join(source.dir, "trial.json"), "activation");
     source.save(track);
+    source.save(demo().tracks[1]);
     source.edit({ ids: [track.id], patch: { title: "Edited", notes: "Mix in after 32 bars", cues: [{ time: 12, name: "Mix" }] } });
     source.mutate({ action: "save", list: {
       id: "pilot-set", name: "Pilot set", kind: "set",
@@ -56,7 +57,7 @@ test("A backup restores edits, repeated set positions, mixes, preferences, artwo
     archive.close();
     await assert.rejects(restoreLibrary(damaged, file, signal), /valid Svara library backup/);
     assert.equal(damaged.setting("setupPending"), true);
-    assert.equal(damaged.library().tracks.length, 24);
+    assert.equal(damaged.library().tracks.length, 0);
   } finally {
     for (const library of [source, next, damaged]) library.db.close();
     await rm(dir, { recursive: true, force: true });
@@ -127,6 +128,9 @@ test("An expired pilot still exports, and a fresh version restores", { timeout: 
       throw error;
     }
   }
+  const seeded = new Library(join(dir, "alpha"));
+  seeded.save({ ...demo().tracks[3], demo: false });
+  seeded.db.close();
   const alpha = await start(stage, "alpha");
   assert.equal((await alpha.post("/library-backup")).status, 403);
   const activation = await alpha.post("/trial", JSON.stringify({ code }));

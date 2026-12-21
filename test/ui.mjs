@@ -6,7 +6,9 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
 import { demo, render } from "../server/demo.mjs";
+import { seedSampleFixture } from "./sample-fixture.mjs";
 const temp = mkdtempSync(join(tmpdir(), "taal-ui-"));
+seedSampleFixture(temp);
 const server = spawn(process.execPath, ["server/main.mjs"], {
   env: { ...process.env, TAAL_HOME: temp, PORT: "0", TAAL_REKORDBOX_DISCOVERY: "0" },
   stdio: ["ignore", "pipe", "inherit"],

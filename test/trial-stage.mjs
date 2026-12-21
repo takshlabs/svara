@@ -26,9 +26,9 @@ try {
  await page.fill('#invite',process.env.TRIAL_TEST_CODE);await page.click('button');
  await page.getByRole('heading',{name:'Set up your library'}).waitFor();
  await page.getByRole('button',{name:'Skip for now'}).click();
- await page.waitForSelector('.table.list .trackrow');
- assert.equal(await page.locator('.table.list .trackrow').count(),24);
- await page.reload();await page.waitForSelector('.table.list .trackrow');
+ await page.getByText('Import music to start your library.').waitFor();
+ assert.equal(await page.locator('.table.list .trackrow').count(),0);
+ await page.reload();await page.getByText('Import music to start your library.').waitFor();
  if(process.env.TRIAL_TEST_EXPIRY){
   await page.getByRole('heading',{name:'Your trial has ended'}).waitFor({timeout:35000});
   await page.getByRole('heading',{name:'Remove this version'}).waitFor();

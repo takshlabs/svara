@@ -259,9 +259,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                     guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Library setup did not load.")}
                     webView.evaluateJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Skip for now').click()")
                     DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
-                        webView.evaluateJavaScript("document.querySelectorAll('.table.list .trackrow').length === 24") { value,error in
+                        webView.evaluateJavaScript("document.body.textContent.includes('Import music to start your library.') && !document.querySelector('.trackrow')") { value,error in
                             guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Crate Table did not load.")}
-                            print("Native WebKit loaded library setup and 24 tracks in Crate Table")
+                            print("Native WebKit opened an empty library after setup")
                             NSApp.terminate(nil)
                         }
                     }

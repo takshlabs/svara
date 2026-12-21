@@ -364,7 +364,6 @@ export async function sync(
         lib.db.prepare("DELETE FROM lists WHERE id=?").run(l.id);
     calibrateCollection(lib, config.root);
     if (recent.length) lib.setting("recent", recent);
-    if (known.size) lib.setting("samples", false);
     const missing = [...prior]
       .filter(
         ([p, id]) => p.startsWith(rootKeyPrefix(config.root)) && !files.has(p),

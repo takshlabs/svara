@@ -26,6 +26,7 @@ test("A new library records its schema version and refuses a newer one", () => {
 test("A damaged database is moved aside and the newest backup is restored", () => {
   const dir = home();
   const lib = new Library(dir);
+  for (const track of demo().tracks.slice(0, 2)) lib.save({ ...track, demo: false });
   const id = lib.library().tracks[0].id;
   lib.edit({ ids: [id], patch: { title: "Before damage" } });
   lib.snapshot();
@@ -51,6 +52,7 @@ test("One unreadable row or setting does not hide the rest of the library", () =
 
 test("The cached library follows every change", () => {
   const lib = new Library(home());
+  for (const track of demo().tracks.slice(0, 2)) lib.save({ ...track, demo: false });
   const [first] = lib.library().tracks;
   assert.equal(lib.library().tracks, lib.library().tracks, "Unchanged data reuses the parse");
   lib.edit({ ids: [first.id], patch: { title: "Renamed" } });
@@ -66,6 +68,7 @@ test("The cached library follows every change", () => {
 
 test("Saved lists are validated and keep server-owned fields", () => {
   const lib = new Library(home());
+  for (const track of demo().tracks.slice(0, 2)) lib.save({ ...track, demo: false });
   const [a, b] = lib.library().tracks;
   const save = (list) => lib.mutate({ action: "save", list });
   assert.throws(() => save({ name: "No id", chapters: [{ ids: [] }] }), /Invalid playlist/);
@@ -90,6 +93,7 @@ test("Saved lists are validated and keep server-owned fields", () => {
 
 test("Edited cues and tags are reduced to valid values", () => {
   const lib = new Library(home());
+  for (const track of demo().tracks.slice(0, 2)) lib.save({ ...track, demo: false });
   const t = lib.library().tracks.find((x) => x.duration > 10);
   const [edited] = lib.edit({
     ids: [t.id],
@@ -115,6 +119,7 @@ test("Edited cues and tags are reduced to valid values", () => {
 test("Removing a track deletes its cover and transcode, and startup sweeps orphans", () => {
   const dir = home();
   const lib = new Library(dir);
+  for (const track of demo().tracks.slice(0, 2)) lib.save({ ...track, demo: false });
   const [t] = lib.library().tracks;
   const cover = lib.cover(t.id);
   const transcode = join(dir, "audio", t.id + ".m4a");
@@ -174,5 +179,26 @@ test("An upload over its limit stops and leaves no partial file", async () => {
   const kept = await lib.upload(body(), "Fine.wav", 4096);
   assert.ok(existsSync(kept.path));
   await assert.rejects(lib.upload(Readable.from([]), "Empty.wav"), /empty/);
+  lib.db.close();
+});
+
+test("Fresh libraries are empty and upgrades keep tracks used by saved sets", () => {
+  const lib = new Library(home());
+  assert.deepEqual(lib.library().tracks, []);
+  assert.deepEqual(lib.library().lists, []);
+  assert.equal(lib.library().setupPending, true);
+
+  const { tracks, lists } = demo();
+  tracks.forEach(track => lib.save(track));
+  lists.forEach(list => lib.saveList(list));
+  lib.setting("samples", true);
+  assert.deepEqual(lib.library().tracks, []);
+  assert.deepEqual(lib.library().lists, []);
+
+  const saved = { ...lists[0], name: "My saved set", folders: [] };
+  lib.saveList(saved);
+  const visible = lib.library();
+  assert.deepEqual(visible.lists.map(list => list.name), [saved.name]);
+  assert.deepEqual(visible.tracks.map(track => track.id), saved.chapters.flatMap(chapter => chapter.ids));
   lib.db.close();
 });

@@ -54,7 +54,7 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
   assert.equal(library.status, 200);
   const { tracks, picker, appearance, layout, setupPending } = JSON.parse(library.body);
   assert.ok(picker);
-  assert.ok(tracks.length > 0);
+  assert.deepEqual(tracks, []);
   assert.equal(setupPending, true);
   assert.equal(appearance.style, 'ink');
   assert.equal(layout, 'list');
@@ -62,18 +62,7 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
   assert.equal((await call('/pick', { body: { folder: false } })).headers['x-taal-picker'], 'files');
   const cancelled = await call('/pick', { headers: { 'x-taal-picker-result': '1' }, body: { paths: [] } });
   assert.deepEqual(JSON.parse(cancelled.body), {});
-  const audio = await call(`/audio?id=${tracks[0].id}`, { method: 'GET', headers: { range: 'bytes=0-31' } });
-  assert.equal(audio.status, 206);
-  assert.match(audio.headers['content-range'], /^bytes 0-31\//);
-  assert.equal(audio.body.length, 32);
-  const size = Number(audio.headers['content-range'].split('/')[1]);
-  const tail = await call(`/audio?id=${tracks[0].id}`, { method: 'GET', headers: { range: 'bytes=-16' } });
-  assert.equal(tail.status, 206);
-  assert.equal(tail.headers['content-range'], `bytes ${size - 16}-${size - 1}/${size}`);
-  assert.equal(tail.body.length, 16);
-  const beyond = await call(`/audio?id=${tracks[0].id}`, { method: 'GET', headers: { range: `bytes=${size}-` } });
-  assert.equal(beyond.status, 416);
-  assert.equal(beyond.headers['content-range'], `bytes */${size}`);
+
 
   const folder = join(root, 'Local music');
   mkdirSync(folder);
@@ -131,6 +120,18 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
   assert.equal(await runImport(true), 2);
   assert.equal(await runImport(false), 0);
   const imported = await json('/library');
+  const audio = await call(`/audio?id=${imported.tracks[0].id}`, { method: 'GET', headers: { range: 'bytes=0-31' } });
+  assert.equal(audio.status, 206);
+  assert.match(audio.headers['content-range'], /^bytes 0-31\//);
+  assert.equal(audio.body.length, 32);
+  const size = Number(audio.headers['content-range'].split('/')[1]);
+  const tail = await call(`/audio?id=${imported.tracks[0].id}`, { method: 'GET', headers: { range: 'bytes=-16' } });
+  assert.equal(tail.status, 206);
+  assert.equal(tail.headers['content-range'], `bytes ${size - 16}-${size - 1}/${size}`);
+  assert.equal(tail.body.length, 16);
+  const beyond = await call(`/audio?id=${imported.tracks[0].id}`, { method: 'GET', headers: { range: `bytes=${size}-` } });
+  assert.equal(beyond.status, 416);
+  assert.equal(beyond.headers['content-range'], `bytes */${size}`);
   assert.equal(imported.setupPending, false);
   assert.equal(imported.tracks.length, 2);
   const track = imported.tracks.find((entry) => entry.path === trackPath);
