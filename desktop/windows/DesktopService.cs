@@ -27,7 +27,8 @@ internal sealed class DesktopService : IDisposable
     private readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly HttpClient client;
     private Process? process;
-    private string? lastError;
+    private readonly ProcessJob job = new();
+    private readonly Queue<string> errors = new();
 
     internal DesktopService()
     {
@@ -50,7 +51,11 @@ internal sealed class DesktopService : IDisposable
                     throw;
                 }
             },
-        });
+        })
+        {
+            // Previews transcode and large imports can take minutes before headers. Closing the window cancels requests.
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
     }
 
     internal async Task StartAsync(CancellationToken cancellationToken)
@@ -72,16 +77,50 @@ internal sealed class DesktopService : IDisposable
         info.Environment["TAAL_HOME"] = Home;
         info.Environment["TAAL_PARENT"] = "1";
         info.Environment["PATH"] = tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
-        info.Environment.Remove("NODE_OPTIONS");
-        info.Environment.Remove("NODE_PATH");
+        // NODE_OPTIONS, NODE_PATH, NODE_TLS_REJECT_UNAUTHORIZED and similar settings on the
+        // user's machine change how the bundled Node loads code. The service never needs them.
+        foreach (var key in info.Environment.Keys.Where(k => k.StartsWith("NODE_", StringComparison.OrdinalIgnoreCase)).ToList())
+            info.Environment.Remove(key);
 
         process = Process.Start(info) ?? throw new InvalidOperationException("The local library could not start.");
-        process.ErrorDataReceived += (_, args) => { if (args.Data is { Length: > 0 }) lastError = args.Data; };
+        job.Add(process);
+        process.ErrorDataReceived += (_, args) =>
+        {
+            if (args.Data is not { Length: > 0 }) return;
+            lock (errors)
+            {
+                errors.Enqueue(args.Data);
+                if (errors.Count > 40) errors.Dequeue();
+            }
+        };
         process.BeginErrorReadLine();
         var ready = await process.StandardOutput.ReadLineAsync(cancellationToken).AsTask()
             .WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
-        if (ready != "ready") throw new InvalidOperationException(lastError ?? "The local library could not start.");
+        if (ready != "ready")
+        {
+            // Let the stderr reader drain so the failure reason is available.
+            if (process.HasExited) await process.WaitForExitAsync(cancellationToken);
+            throw new InvalidOperationException(StartupError());
+        }
         _ = process.StandardOutput.ReadToEndAsync(cancellationToken);
+    }
+
+    // Node ends a crash report with its version line, so report the error line and keep the full tail on disk.
+    private string StartupError()
+    {
+        string[] lines;
+        lock (errors) lines = [.. errors];
+        if (lines.Length == 0) return "The local library could not start.";
+        try
+        {
+            Directory.CreateDirectory(Home);
+            File.WriteAllLines(Path.Combine(Home, "startup-error.log"), lines);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        var reason = lines.LastOrDefault(line => line.Contains("Error", StringComparison.Ordinal)) ?? lines[^1];
+        return "The local library could not start.\n\n" + reason.Trim() +
+            "\n\nDetails: " + Path.Combine(Home, "startup-error.log");
     }
 
     private HttpRequestMessage Request(string method, Uri uri)
@@ -124,9 +163,13 @@ internal sealed class DesktopService : IDisposable
     public void Dispose()
     {
         client.Dispose();
-        if (process is null) return;
-        process.StandardInput.Close();
-        if (!process.WaitForExit(1500)) process.Kill(entireProcessTree: true);
-        process.Dispose();
+        if (process is not null)
+        {
+            process.StandardInput.Close();
+            if (!process.WaitForExit(1500)) process.Kill(entireProcessTree: true);
+            process.Dispose();
+        }
+        // Node exits without waiting for FFmpeg. Closing the job ends any remaining helpers.
+        job.Dispose();
     }
 }

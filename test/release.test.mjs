@@ -18,7 +18,11 @@ test("Relink a moved track, retain repeated playlist positions, and preserve use
     old = join(root, "old", "Track #1.wav");
   const audio = render({ ...demo().tracks[0], duration: 10 });
   writeFileSync(path, audio);
-  const location = (p) => "file://localhost" + p.replaceAll(" ", "%20");
+  // Keep "#" literal, as some exports do. Windows paths need a leading slash and forward slashes.
+  const location = (p) =>
+    "file://localhost" +
+    (process.platform === "win32" ? "/" + p.replaceAll("\\", "/") : p)
+      .replaceAll(" ", "%20");
   const xml = join(temp, "snapshot.xml");
   const content = (
     name,

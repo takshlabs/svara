@@ -59,6 +59,7 @@ internal sealed class TrialWindow : Form
                 args.Handled = true;
                 if (args.IsUserInitiated) OpenCatalog(args.Uri);
             };
+            core.ProcessFailed += RendererFailed;
             core.NavigationCompleted += PageLoaded;
             core.DownloadStarting += SaveDownload;
             core.AddWebResourceRequestedFilter("https://svara.invalid/*", CoreWebView2WebResourceContext.All,
@@ -74,6 +75,29 @@ internal sealed class TrialWindow : Form
             Close();
         }
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
+    }
+
+    private readonly Queue<DateTime> reloads = new();
+
+    // A crashed or hung page renderer leaves a blank window. Reload it, but stop after
+    // repeated failures so a page that always crashes does not loop.
+    private void RendererFailed(object? sender, CoreWebView2ProcessFailedEventArgs args)
+    {
+        if (closing.IsCancellationRequested) return;
+        if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+        {
+            MessageBox.Show(this, "The Windows display runtime stopped. Open Svara again.", "Svara",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+            return;
+        }
+        if (args.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.RenderProcessExited
+            or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)) return;
+        var now = DateTime.UtcNow;
+        while (reloads.Count > 0 && now - reloads.Peek() > TimeSpan.FromMinutes(1)) reloads.Dequeue();
+        if (reloads.Count >= 3) return;
+        reloads.Enqueue(now);
+        view.CoreWebView2?.Reload();
     }
 
     private async Task EnsureRuntimeAsync()

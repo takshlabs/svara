@@ -18,7 +18,7 @@ mkdir -p "$res/bin"
 fetch() {
   local url=$1 sha=$2 file="$cache/${1##*/}"
   if [[ ! -f "$file" ]]; then
-    curl -fLsS --retry 3 "$url" -o "$work/download.part"
+    curl -fLsS --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$work/download.part"
     mv "$work/download.part" "$file"
   fi
   printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
@@ -79,7 +79,7 @@ JS
 if [[ -n ${TAAL_WEBVIEW_BOOTSTRAPPER:-} ]]; then
   cp "$TAAL_WEBVIEW_BOOTSTRAPPER" "$app/MicrosoftEdgeWebview2Setup.exe"
 else
-  curl -fLsS --retry 3 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o "$app/MicrosoftEdgeWebview2Setup.exe"
+  curl -fLsS --proto '=https' --proto-redir '=https' --retry 3 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o "$app/MicrosoftEdgeWebview2Setup.exe"
 fi
 
 setup="$work/Svara-Windows-Setup.exe"

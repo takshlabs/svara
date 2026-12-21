@@ -10,11 +10,26 @@ on:
   push:
     branches: [main, 'codex/pilot-*', '!codex/pilot-qa']
     tags: ['v*-alpha.*']
+  pull_request:
 
 permissions:
   contents: read
 
 jobs:
+  # The same suite on the macOS side: POSIX paths, case-sensitive volumes and the Swift shell.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.24.0'
+      - run: brew install ffmpeg
+      - run: npm ci
+      - run: npm test
+      - run: swiftc -typecheck desktop/main.swift
+
   windows:
     runs-on: windows-2025
     timeout-minutes: 15
@@ -22,7 +37,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24.24.0'
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
@@ -36,20 +51,22 @@ jobs:
           Expand-Archive $zip $env:RUNNER_TEMP
           Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin' >> $env:GITHUB_PATH
       - run: dotnet build desktop/windows/Svara.Windows.csproj -c Release
-      - run: node --test test/windows-desktop.test.mjs test/audio-profile.test.mjs
+      # The full suite catches Windows path, case and drive handling in import and relink.
+      - run: npm test
 
   windows-installer:
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: windows
     runs-on: windows-2025
     timeout-minutes: 12
+    # Only downloads the release asset.
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24.24.0'
       - run: npm ci
       - name: Install the pilot build
         shell: pwsh

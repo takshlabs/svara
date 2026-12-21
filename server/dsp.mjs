@@ -515,3 +515,15 @@ export function analyzer() {
     },
   };
 }
+
+// FFmpeg output can land at any byte offset, and a damaged float file can hold NaN or
+// Infinity, which would poison every running sum. Copy when unaligned and zero bad samples.
+export function pcm(bytes, length = bytes.length - (bytes.length % 4)) {
+  const floats =
+    bytes.byteOffset % 4 === 0
+      ? new Float32Array(bytes.buffer, bytes.byteOffset, length / 4)
+      : new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + length));
+  for (let i = 0; i < floats.length; i++)
+    if (!Number.isFinite(floats[i])) floats[i] = 0;
+  return floats;
+}

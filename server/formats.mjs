@@ -37,6 +37,11 @@ export function trackPathKey(path) {
   return (windowsAbsolute(path) ? win32.normalize(path).toLowerCase() : path)
     .normalize("NFC");
 }
+// Key prefix for paths inside root. A drive root such as E:\ already ends with a separator.
+export function rootKeyPrefix(root) {
+  const key = trackPathKey(root);
+  return /[\\/]$/.test(key) ? key : key + (windowsAbsolute(root) ? "\\" : "/");
+}
 function rekordboxLocation(raw, base) {
   if (windowsAbsolute(raw)) return win32.normalize(raw);
   if (!/^file:/i.test(raw)) return location(raw, base);
@@ -499,7 +504,10 @@ function writeTrack(t, id) {
         ? row.Rating
         : 51 * Math.round(Math.max(0, Math.min(5, rating))),
     Tonality: keyName ?? row.Tonality,
-    Location: pathToFileURL(t.path).href.replace(
+    // Encode by the path's own style so the URL round-trips through rekordboxLocation on any host.
+    Location: pathToFileURL(t.path, {
+      windows: windowsAbsolute(t.path),
+    }).href.replace(
       "file:///",
       "file://localhost/",
     ),

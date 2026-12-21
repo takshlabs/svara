@@ -1,7 +1,8 @@
 import { SettingsDialog } from "./settings";
 import { Preview } from "./preview";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  FileMusic,
   Music2,
   ListMusic,
   Waypoints,
@@ -22,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp, Button, Modal, Track, api } from "./common";
+import { exportedAt } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
 import { matchesText, searchTerms, searchText } from "./track-search.mjs";
 const closeLabel = "Cancel";
@@ -49,7 +51,27 @@ function Import() {
   const xmlInput = useRef();
   const r = modal.review;
   const [skip, setSkip] = useState(new Set()),
-    [omit, setOmit] = useState(new Set());
+    [omit, setOmit] = useState(new Set()),
+    [exportsFound, setExportsFound] = useState([]),
+    [reading, setReading] = useState(false);
+  useEffect(() => {
+    if (r) return;
+    let active = true;
+    api("rekordbox-exports")
+      .then((found) => active && setExportsFound(found))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [r]);
+  async function reviewExport(token) {
+    setReading(true);
+    try {
+      setModal({ type: "import", review: await api("review", { sources: [token] }) });
+    } finally {
+      setReading(false);
+    }
+  }
   const flip = (value, update, i) => {
     const next = new Set(value);
     if (next.has(i)) next.delete(i);
@@ -151,6 +173,24 @@ function Import() {
         >
           Browse linked sources
         </Button>
+      )}
+      {!!exportsFound.length && (
+        <>
+          <p>Rekordbox exports on this computer.</p>
+          <div className="choices">
+            {exportsFound.slice(0, 3).map((x) => (
+              <Button
+                key={x.token}
+                icon={FileMusic}
+                disabled={reading}
+                title={x.folder + " · " + exportedAt(x.modified)}
+                onClick={() => reviewExport(x.token)}
+              >
+                {x.name} · {exportedAt(x.modified)}
+              </Button>
+            ))}
+          </div>
+        </>
       )}
       {library.picker && (
         <>

@@ -40,8 +40,9 @@ import {
   Menu,
   ChevronDown,
   PanelLeft,
+  RefreshCw,
 } from "lucide-react";
-import { Context, api, Button, total, Empty } from "./common";
+import { Context, api, Button, total, Empty, modKey } from "./common";
 import { Rows, SetView, Groups } from "./views";
 import { ScatterMap } from "./scatter";
 import { TrackGraph } from "./track-graph";
@@ -138,12 +139,35 @@ function App() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 4800);
   }, []);
+  const [rekordbox, setRekordbox] = useState(null);
   const reload = async () => {
     const lib = await api("library");
     setLibrary(lib);
+    setRekordbox(lib.rekordboxXml);
     setLoaded(true);
     return lib;
   };
+  // Notice when Rekordbox writes the linked collection export again.
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden)
+        api("rekordbox-status").then(setRekordbox, () => {});
+    };
+    window.addEventListener("focus", check);
+    const poll = setInterval(check, 60000);
+    return () => {
+      window.removeEventListener("focus", check);
+      clearInterval(poll);
+    };
+  }, []);
+  async function reviewRekordbox() {
+    setBusy("Reading Rekordbox export…");
+    try {
+      setModal({ type: "import", review: await api("rekordbox-update") });
+    } finally {
+      setBusy("");
+    }
+  }
   useEffect(() => {
     const error = (e) => {
       const msg = e.reason?.message || "Operation failed";
@@ -436,7 +460,10 @@ function App() {
           const title =
             j.kind === "profiles"
               ? `${j.updated} ${j.updated === 1 ? "track measured" : "tracks measured"}`
-              : `${j.added} ${j.added === 1 ? "track" : "tracks"} imported`;
+              : !j.added && j.updated
+                ? `${j.updated} ${j.updated === 1 ? "track" : "tracks"} updated from Rekordbox`
+                : `${j.added} ${j.added === 1 ? "track" : "tracks"} imported` +
+                  (j.updated ? `, ${j.updated} updated` : "");
           if (j.errors.length)
             setModal({ type: "report", title, msg: j.errors });
           else notify(title);
@@ -635,7 +662,7 @@ function App() {
                 onClick={() => setSearch("")}
               />
             ) : (
-              <kbd>⌘ K</kbd>
+              <kbd>{modKey} K</kbd>
             )}
           </div>
           <div className="top-right">
@@ -659,6 +686,26 @@ function App() {
                 <i />{" "}
                 {library.collection?.root?.split(/[\\/]/).filter(Boolean).at(-1) || "Local library"}
               </button>
+            )}
+            {rekordbox?.changed && !job.busy && (
+              <span className="rekordbox-update">
+                <Button
+                  icon={RefreshCw}
+                  disabled={!!busy}
+                  title={"Review changes in " + rekordbox.name}
+                  onClick={reviewRekordbox}
+                >
+                  <span>Rekordbox updated</span>
+                </Button>
+                <Button
+                  icon={X}
+                  size={14}
+                  label="Dismiss Rekordbox update"
+                  onClick={() =>
+                    change({ action: "dismiss-rekordbox" }).catch(notify)
+                  }
+                />
+              </span>
             )}
             <Button
               icon={Upload}

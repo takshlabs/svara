@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
 import { transitionPlan } from "../src/grid.mjs";
 import { rate } from "./mix.mjs";
+import { pcm } from "./dsp.mjs";
 
 async function decode(path, start, length, signal) {
   // Seek after opening the input. Decode through the cue so that variable
@@ -36,7 +37,7 @@ async function decode(path, start, length, signal) {
     ],
     { encoding: "buffer", signal, timeout: 30000, maxBuffer: 52 * 1024 * 1024, windowsHide: true },
   );
-  return new Float32Array(stdout.buffer, stdout.byteOffset, stdout.length / 4);
+  return pcm(stdout);
 }
 export function validateTransition(a, b, options) {
   const valid = (t, value) =>

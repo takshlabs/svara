@@ -66,6 +66,14 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
   assert.equal(audio.status, 206);
   assert.match(audio.headers['content-range'], /^bytes 0-31\//);
   assert.equal(audio.body.length, 32);
+  const size = Number(audio.headers['content-range'].split('/')[1]);
+  const tail = await call(`/audio?id=${tracks[0].id}`, { method: 'GET', headers: { range: 'bytes=-16' } });
+  assert.equal(tail.status, 206);
+  assert.equal(tail.headers['content-range'], `bytes ${size - 16}-${size - 1}/${size}`);
+  assert.equal(tail.body.length, 16);
+  const beyond = await call(`/audio?id=${tracks[0].id}`, { method: 'GET', headers: { range: `bytes=${size}-` } });
+  assert.equal(beyond.status, 416);
+  assert.equal(beyond.headers['content-range'], `bytes */${size}`);
 
   const folder = join(root, 'Local music');
   mkdirSync(folder);

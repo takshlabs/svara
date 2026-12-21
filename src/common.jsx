@@ -2,6 +2,12 @@ import { createContext, useContext, useEffect, useRef } from "react";
 import { Heart, X, Music2 } from "lucide-react";
 import { Art } from "./art";
 import { note } from "./music.mjs";
+// Shortcut label for the platform's command key. Handlers accept both Ctrl and ⌘.
+export const modKey = /Mac|iPhone|iPad/.test(
+  navigator.userAgentData?.platform ?? navigator.platform,
+)
+  ? "⌘"
+  : "Ctrl";
 export const Context = createContext(null);
 export const useApp = () => useContext(Context);
 export async function api(path, data = {}) {

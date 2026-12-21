@@ -1,41 +1,57 @@
 import http from "node:http";
-import { createReadStream, statSync } from "node:fs";
-import { join, extname, basename, isAbsolute } from "node:path";
+import { createReadStream } from "node:fs";
+import { join, extname, basename, dirname, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { pipeline } from "node:stream/promises";
 import { Library } from "./library.mjs";
-import { existsSync } from "node:fs";
-import { rename, unlink } from "node:fs/promises";
+import { existsSync, rmSync } from "node:fs";
+import { rename, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
+import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
+import { manifest, trackPathKey } from "./formats.mjs";
+import { killChildren, limiter, run } from "./processes.mjs";
 const conversions = new Map();
-function fallback(t) {
+// Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
+const conversionSlot = limiter(2);
+async function fallback(t) {
   if (t.demo) return library.source(t);
   const dest = join(root, "audio", t.id + ".m4a");
-  if (existsSync(dest)) return dest;
+  // Reuse a transcode only while it is at least as new as its source.
+  const [cached, source] = await Promise.all([
+    stat(dest).catch(() => null),
+    stat(t.path).catch(() => null),
+  ]);
+  if (cached && (!source || cached.mtimeMs >= source.mtimeMs)) return dest;
   if (!conversions.has(t.id)) {
     const temp = dest + ".part.m4a";
-    const task = promisify(execFile)("ffmpeg", [
-      "-v",
-      "error",
-      "-nostdin",
-      "-protocol_whitelist",
-      "file",
-      "-format_whitelist",
-      "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf",
-      "-i",
-      t.path,
-      "-vn",
-      "-ac",
-      "2",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "192k",
-      "-y",
-      temp,
-    ], { windowsHide: true })
+    const task = conversionSlot(() =>
+      run(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-nostdin",
+          "-protocol_whitelist",
+          "file",
+          "-format_whitelist",
+          "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf",
+          "-i",
+          t.path,
+          "-vn",
+          "-ac",
+          "2",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "192k",
+          "-y",
+          temp,
+        ],
+        // AAC encodes far faster than real time. A stalled source drive hits this limit.
+        { timeout: Math.max(120e3, (Number(t.duration) || 600) * 1000) },
+      ),
+    )
       .then(() => rename(temp, dest))
       .then(() => dest)
       .catch(async (e) => {
@@ -64,7 +80,42 @@ const root = process.env.TAAL_HOME || (existsSync(join(previousLibrary, "library
   : join(dataDir, "Svara"));
 const library = new Library(root),
   uploads = new Map(),
-  sources = new Map();
+  sources = new Map(),
+  sourceTokens = new Map();
+// The page refers to local files only through tokens the service issued for a picked or discovered path.
+// One token per path, so repeated discovery does not push out a source the user picked.
+function issueSource(path, role) {
+  const key = role + "\0" + trackPathKey(path);
+  let token = sourceTokens.get(key);
+  if (token && sources.has(token)) sources.delete(token);
+  else token = randomUUID();
+  sources.set(token, { path, role, key });
+  sourceTokens.set(key, token);
+  while (sources.size > 64) {
+    const [oldest, { key: stale }] = sources.entries().next().value;
+    sources.delete(oldest);
+    sourceTokens.delete(stale);
+  }
+  return token;
+}
+// Audio files can be long WAV or AIFF recordings. Playlists and collections stay small.
+const uploadLimit = (name) =>
+  manifest.test(name) ? 128 * 1024 * 1024 : 4 * 1024 * 1024 * 1024;
+const uploadLifetime = 3600e3;
+// Uploads that were never reviewed expire, and their copies go unless a track uses them.
+function expireUploads() {
+  const cutoff = Date.now() - uploadLifetime;
+  for (const [token, file] of uploads) {
+    if (file.created > cutoff) continue;
+    uploads.delete(token);
+    // Uploads are stored by content hash, so a newer token can share the file.
+    const shared = [...uploads.values()].some((other) => other.path === file.path);
+    const used = shared || library.db
+      .prepare("SELECT 1 FROM tracks WHERE path=?")
+      .get(file.path);
+    if (!used) rmSync(file.path, { force: true });
+  }
+}
 const mime = {
   ".mp3": "audio/mpeg",
   ".m4a": "audio/mp4",
@@ -132,8 +183,19 @@ async function body(req) {
   }
   return JSON.parse(json || "{}");
 }
-function stream(req, res, path) {
-  const size = statSync(path).size;
+async function stream(req, res, path) {
+  // Async stat: a disconnected drive must not block every other request.
+  let size;
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) throw Error();
+    size = info.size;
+  } catch {
+    res.writeHead(404);
+    return res.end();
+  }
+  // The player may have moved on while a preview was converting.
+  if (res.destroyed) return;
   res.setHeader(
     "Content-Type",
     mime[extname(path.pathname || path).toLowerCase()] ||
@@ -142,22 +204,26 @@ function stream(req, res, path) {
   res.setHeader("Accept-Ranges", "bytes");
   let start = 0,
     end = size - 1;
-  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
-  if (range) {
-    start = +range[1];
-    if (range[2]) end = Math.min(+range[2], end);
-    if (start > end) {
-      res.writeHead(416);
+  // A single first-last or suffix range. Multi-range requests receive the whole file.
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+  if (range && (range[1] || range[2])) {
+    if (range[1]) {
+      start = +range[1];
+      if (range[2]) end = Math.min(+range[2], end);
+    } else start = Math.max(0, size - +range[2]);
+    if (start > end || (range[1] && range[2] && +range[2] < start)) {
+      res.removeHeader("Content-Type");
+      res.writeHead(416, { "Content-Range": "bytes */" + size });
       return res.end();
     }
     res.statusCode = 206;
     res.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + size);
   }
   res.setHeader("Content-Length", end - start + 1);
-  if (req.method === "HEAD") return res.end();
-  const reader = createReadStream(path, { start, end });
-  res.on("close", () => reader.destroy());
-  reader.on("error", () => res.destroy()).pipe(res);
+  // createReadStream rejects end -1, so an empty file needs no reader.
+  if (req.method === "HEAD" || size === 0) return res.end();
+  // pipeline closes the file when either side ends or fails, which releases Windows file locks.
+  await pipeline(createReadStream(path, { start, end }), res).catch(() => {});
 }
 const server = http.createServer(async (req, res) => {
   try {
@@ -195,7 +261,7 @@ const server = http.createServer(async (req, res) => {
         "/geist-mono-latin-wght-normal.woff2",
       ].includes(p)
     )
-      return stream(
+      return await stream(
         req,
         res,
         new URL(
@@ -204,10 +270,10 @@ const server = http.createServer(async (req, res) => {
         ),
       );
     if (p === "/preview")
-      return stream(req, res, await fallback(library.get(q.get("id"))));
+      return await stream(req, res, await fallback(library.get(q.get("id"))));
     if (p === "/audio" || p === "/art") {
       const t = library.get(q.get("id"));
-      return stream(
+      return await stream(
         req,
         res,
         p === "/audio" ? library.source(t) : library.cover(t.id),
@@ -220,10 +286,17 @@ const server = http.createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     const send = (value) => res.end(JSON.stringify(value ?? {}));
     if (p === "/upload") {
+      expireUploads();
+      const name = basename(q.get("name") || "");
+      const limit = uploadLimit(name);
+      if (Number(req.headers["content-length"]) > limit) {
+        res.writeHead(413, { "Content-Type": "application/json" });
+        return res.end(JSON.stringify({ error: "This file is too large to import." }));
+      }
       const token = randomUUID();
-      const file = await library.upload(req, basename(q.get("name")));
+      const file = await library.upload(req, name, limit);
       const role = q.get("role");
-      uploads.set(token, { ...file, role });
+      uploads.set(token, { ...file, role, created: Date.now() });
       return send({ token });
     }
     const b = await body(req);
@@ -237,7 +310,26 @@ const server = http.createServer(async (req, res) => {
           ...library.library(),
           picker: mac || win || !!desktopPipe,
           job: library.job,
+          rekordboxXml: await library.rekordboxStatus(),
         });
+      case "/rekordbox-exports": {
+        const linked = library.setting("rekordboxXml")?.path;
+        const found = await discoverRekordboxXml();
+        return send(
+          found.map(({ path, name, modified, tracks }) => ({
+            token: issueSource(path, "xml"),
+            name,
+            folder: basename(dirname(path)),
+            modified,
+            tracks,
+            linked: !!linked && trackPathKey(linked) === trackPathKey(path),
+          })),
+        );
+      }
+      case "/rekordbox-status":
+        return send(await library.rekordboxStatus());
+      case "/rekordbox-update":
+        return send(await library.rekordboxUpdate());
       case "/refresh-collection":
         return send(library.refreshCollection());
       case "/audio-profiles":
@@ -265,9 +357,7 @@ const server = http.createServer(async (req, res) => {
           : await pick(mode);
         if (role && files.length) {
           const { path } = files[0];
-          const token = randomUUID();
-          sources.set(token, { path, role });
-          if (sources.size > 16) sources.delete(sources.keys().next().value);
+          const token = issueSource(path, role);
           return send({ source: { token, name: basename(path) || path } });
         }
         return send(files.length ? await library.prepare(files) : null);
@@ -297,9 +387,19 @@ const server = http.createServer(async (req, res) => {
     }
   } catch (e) {
     if (res.headersSent) return res.destroy();
+    // Media requests come from <audio> and <img>. A bare status avoids leaking file paths.
+    if (req.method !== "POST") {
+      res.writeHead(/unavailable|ENOENT/.test(e.message) ? 404 : 500);
+      return res.end();
+    }
     res.writeHead(400, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: e.message }));
   }
+});
+server.on("error", (error) => {
+  // For example another service already owns the port or pipe.
+  console.error(`Svara could not listen: ${error.code || error.message}`);
+  shutdown(2);
 });
 if (desktopPipe) {
   server.listen(desktopPipe, () => console.log("ready"));
@@ -308,7 +408,28 @@ if (desktopPipe) {
     console.log("http://127.0.0.1:" + server.address().port),
   );
 }
+let stopping = false;
+// End helpers, stop accepting requests, and close the database so WAL is checkpointed.
+function shutdown(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  killChildren();
+  server.close();
+  try {
+    library.db.close();
+  } catch {}
+  process.exit(code);
+}
+process.on("SIGTERM", () => shutdown());
+process.on("SIGINT", () => shutdown());
+process.on("unhandledRejection", (error) => {
+  console.error("Unhandled rejection:", error);
+});
+process.on("uncaughtException", (error) => {
+  console.error("Svara stopped after an unexpected error:", error);
+  shutdown(1);
+});
 if (process.env.TAAL_PARENT) {
   process.stdin.resume();
-  process.stdin.on("end", () => process.exit());
+  process.stdin.on("end", () => shutdown());
 }

@@ -53,6 +53,15 @@
 .top-right {
   min-width: 0;
 }
+.rekordbox-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.rekordbox-update .btn {
+  color: var(--success);
+  border-color: var(--success);
+}
 .top .status {
   max-width: 200px;
   margin: 0;
@@ -1432,7 +1441,8 @@ dialog:has(.mix-tape) .actions {
     padding-inline: 8px;
   }
   .brand span,
-  .top-right .primary span {
+  .top-right .primary span,
+  .rekordbox-update .btn span {
     display: none;
   }
   .top-right .primary {

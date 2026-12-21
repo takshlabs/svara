@@ -43,6 +43,9 @@ Function un.onInit
 FunctionEnd
 
 Section "Svara Pilot"
+  ; Replace bundled code instead of layering it, so files dropped by a newer build do not linger.
+  ; The library lives in $LOCALAPPDATA\Svara Pilot, outside $INSTDIR.
+  RMDir /r "$INSTDIR\resources"
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}/*"
   Delete "$SMPROGRAMS\Taalsamhit Trial.lnk"
