@@ -27,7 +27,7 @@ test("Finds Rekordbox collection exports in default folders, newest first", asyn
   write(join(home, "Desktop", "notes.xml"), "<notes/>", 1);
   write(join(home, "Downloads", "svara-set.xml"), collection("Svara", 12), 1);
   write(join(home, "Documents", ".hidden", "skip.xml"), collection("rekordbox", 1), 1);
-  write(join(home, "Documents", "a", "b", "too-deep.xml"), collection("rekordbox", 1), 1);
+  write(join(home, "Documents", "a", "b", "c", "too-deep.xml"), collection("rekordbox", 1), 1);
   // Only reachable through the path Rekordbox remembers in its settings.
   write(elsewhere, collection("rekordbox", 42), 60);
   write(
@@ -53,4 +53,14 @@ test("Finds Rekordbox collection exports in default folders, newest first", asyn
 test("Discovery tolerates missing folders and settings", async () => {
   const home = join(tmpdir(), "svara-missing-" + Date.now());
   assert.deepEqual(await discoverRekordboxXml({ home, platform: "darwin", env: {} }), []);
+});
+
+test("Mac discovery finds exports in nested music and Rekordbox support folders", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "svara-mac-home-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  write(join(home, "Music", "DJ", "Exports", "Music export.xml"), collection("rekordbox", 12), 5);
+  write(join(home, "Library", "Application Support", "Pioneer", "rekordbox", "Library export.xml"),
+    collection("rekordbox", 24), 1);
+  const found = await discoverRekordboxXml({ home, platform: "darwin", env: {} });
+  assert.deepEqual(found.map(({ name }) => name), ["Library export.xml", "Music export.xml"]);
 });

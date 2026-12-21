@@ -6,6 +6,7 @@ $env:SVARA_FIXTURE_DIR = Join-Path $env:RUNNER_TEMP 'Svara fixtures'
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { homedir } from "node:os";
 import { demo, render } from "./server/demo.mjs";
 
 const dir = process.env.SVARA_FIXTURE_DIR;
@@ -14,13 +15,17 @@ const path = join(dir, "Pilot track.wav");
 const audio = render({ ...demo().tracks[0], duration: 4 });
 writeFileSync(path, audio);
 const url = pathToFileURL(path).href.replaceAll("&", "&amp;");
-writeFileSync(join(dir, "Rekordbox.xml"), `<DJ_PLAYLISTS><COLLECTION>
+const xml = `<DJ_PLAYLISTS><COLLECTION>
 <TRACK TrackID="1" Name="Pilot fixture" Location="${url}" AverageBpm="120" Size="${audio.length}">
 <TEMPO Inizio="0.05" Bpm="120" Metro="4/4" Battito="1"/>
 <POSITION_MARK Type="4" Num="0" Start="0.2" End="0.8"/>
 </TRACK></COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
 <NODE Type="1" Name="Pilot playlist" KeyType="0"><TRACK Key="1"/></NODE>
-</NODE></PLAYLISTS></DJ_PLAYLISTS>`);
+</NODE></PLAYLISTS></DJ_PLAYLISTS>`;
+writeFileSync(join(dir, "Rekordbox.xml"), xml);
+const discovery = join(homedir(), "Documents", "Svara QA");
+mkdirSync(discovery, { recursive: true });
+writeFileSync(join(discovery, "Auto Rekordbox.xml"), xml);
 '@ | node --input-type=module
 if ($LASTEXITCODE) { throw 'Could not create the import fixture' }
 
@@ -116,7 +121,8 @@ try {
     $entry.GetCurrentPattern($value).SetValue($env:SVARA_PILOT_QA_CODE)
     Click-SvaraButton 'Activate'
     $null = Find-SvaraElement 'Set up your library'
-    Write-Output 'Svara activated on Windows.'
+    $null = Find-SvaraElement 'Auto Rekordbox.xml' $types::Text
+    Write-Output 'Svara activated and found the Rekordbox export on Windows.'
 
     Click-SvaraButton 'Skip for now'
     $null = Find-SvaraElement 'ALL TRACKS' $types::Text

@@ -1,6 +1,6 @@
 import { SettingsDialog } from "./settings";
 import { Preview } from "./preview";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   FileMusic,
   Music2,
@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp, Button, Modal, Track, api } from "./common";
-import { exportedAt } from "./library-setup";
+import { exportedAt, useRekordboxExports } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
 import { matchesText, searchTerms, searchText } from "./track-search.mjs";
 const closeLabel = "Cancel";
@@ -52,18 +52,8 @@ function Import() {
   const r = modal.review;
   const [skip, setSkip] = useState(new Set()),
     [omit, setOmit] = useState(new Set()),
-    [exportsFound, setExportsFound] = useState([]),
     [reading, setReading] = useState(false);
-  useEffect(() => {
-    if (r) return;
-    let active = true;
-    api("rekordbox-exports")
-      .then((found) => active && setExportsFound(found))
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [r]);
+  const { found: exportsFound, scanning, failed, scanAgain } = useRekordboxExports(!r);
   async function reviewExport(token) {
     setReading(true);
     try {
@@ -191,6 +181,14 @@ function Import() {
             ))}
           </div>
         </>
+      )}
+      {!exportsFound.length && (
+        <p aria-live="polite">
+          {scanning ? "Looking for Rekordbox exports…"
+            : failed ? "Svara could not finish the scan."
+            : "No Rekordbox XML exports found."}
+          {!scanning && <> <button type="button" onClick={scanAgain}>Scan again</button></>}
+        </p>
       )}
       {library.picker && (
         <>

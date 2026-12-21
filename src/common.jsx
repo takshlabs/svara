@@ -11,6 +11,12 @@ export const modKey = /Mac|iPhone|iPad/.test(
 export const Context = createContext(null);
 export const useApp = () => useContext(Context);
 export async function api(path, data = {}) {
+  const picker = window.webkit?.messageHandlers?.pick;
+  if (path === "pick" && picker) {
+    const result = await picker.postMessage(data.mode);
+    if (result.error) throw Error(result.error);
+    return result;
+  }
   const res = await fetch("/" + path, {
     method: "POST",
     headers: { "X-Taal": "1" },

@@ -32,31 +32,41 @@ export const exportedAt = (time) =>
     timeStyle: "short",
   });
 
+export function useRekordboxExports(enabled = true) {
+  const [found, setFound] = useState([]);
+  const [scan, setScan] = useState(0);
+  const [scanning, setScanning] = useState(enabled);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    setScanning(true);
+    setFailed(false);
+    api("rekordbox-exports")
+      .then((exports) => { if (active) setFound(exports); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setScanning(false); });
+    return () => { active = false; };
+  }, [enabled, scan]);
+  return { found, scanning, failed, scanAgain: () => setScan((value) => value + 1) };
+}
+
 export function LibrarySetup() {
   const { library, change, job, setModal, finishRestore } = useApp();
   const [sources, setSources] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const blocked = !!status || job.busy;
-  const [found, setFound] = useState([]);
+  const { found, scanning, failed, scanAgain } = useRekordboxExports();
   const selected = Object.values(sources).filter(Boolean);
 
   // Offer the newest Rekordbox collection export found in the usual folders.
   useEffect(() => {
-    let active = true;
-    api("rekordbox-exports")
-      .then((exports) => {
-        if (!active || !exports.length) return;
-        setFound(exports);
-        setSources((current) =>
-          current.xml === undefined ? { ...current, xml: exports[0] } : current,
-        );
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (!found.length) return;
+    setSources((current) =>
+      current.xml === undefined ? { ...current, xml: found[0] } : current,
+    );
+  }, [found]);
 
   function setSource(role, value) {
     setSources((current) => ({ ...current, [role]: value }));
@@ -130,6 +140,7 @@ export function LibrarySetup() {
               accept,
             }) => {
               const source = sources[role];
+              const fromScan = found.some((result) => result.token === source?.token);
               return (
                 <section
                   key={role}
@@ -140,6 +151,13 @@ export function LibrarySetup() {
                   <div className="library-setup-source-copy">
                     <h2 id={mode}>{title}</h2>
                     <p>{source?.name || hint}</p>
+                    {role === "xml" && !source && (
+                      <p className="library-setup-found" aria-live="polite">
+                        {scanning ? "Looking for Rekordbox exports…"
+                          : failed ? "Svara could not finish the scan."
+                          : "No Rekordbox XML exports found."}
+                      </p>
+                    )}
                     {role === "xml" && source?.folder && (
                       <p className="library-setup-found">
                         Found in {source.folder} · exported{" "}
@@ -148,12 +166,12 @@ export function LibrarySetup() {
                           " · " + source.tracks.toLocaleString() + " tracks"}
                       </p>
                     )}
-                    {role === "xml" && found.length > 1 && (
+                    {role === "xml" && found.length > 0 && (found.length > 1 || !fromScan) && (
                       <select
                         className="library-setup-exports"
                         aria-label="Rekordbox export"
                         disabled={blocked}
-                        value={found.includes(source) ? source.token : ""}
+                        value={fromScan ? source.token : ""}
                         onChange={(event) =>
                           setSource(
                             role,
@@ -162,7 +180,7 @@ export function LibrarySetup() {
                           )
                         }
                       >
-                        {!found.includes(source) && (
+                        {!fromScan && (
                           <option value="">Other file</option>
                         )}
                         {found.map((x) => (
@@ -218,6 +236,9 @@ export function LibrarySetup() {
                         disabled={blocked}
                         onClick={() => setSource(role, null)}
                       />
+                    )}
+                    {role === "xml" && !source && !scanning && (
+                      <Button disabled={blocked} onClick={scanAgain}>Scan again</Button>
                     )}
                   </div>
                 </section>

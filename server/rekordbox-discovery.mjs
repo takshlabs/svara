@@ -9,6 +9,7 @@ const MAX_BYTES = 128 * 1024 * 1024;
 const HEAD_BYTES = 4096;
 const MAX_ENTRIES = 5000;
 const MAX_CHECKS = 200;
+const MAX_FOLDERS = 250;
 const MAX_RESULTS = 10;
 
 export function rekordboxFolders({
@@ -18,8 +19,8 @@ export function rekordboxFolders({
 } = {}) {
   // [folder, levels of subfolders to visit]
   const folders = [];
-  for (const name of ["Documents", "Desktop", "Music", "Downloads"])
-    folders.push([join(home, name), 1]);
+  for (const name of ["Documents", "Music", "Desktop", "Downloads"])
+    folders.push([join(home, name), name === "Documents" || name === "Music" ? 2 : 1]);
   // OneDrive often redirects Documents and Desktop on Windows.
   for (const root of new Set(
     [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].filter(Boolean),
@@ -28,16 +29,18 @@ export function rekordboxFolders({
       folders.push([join(root, name), 1]);
   folders.push([join(home, "Documents", "Pioneer"), 2]);
   folders.push([join(home, "Music", "PioneerDJ"), 1]);
-  const app = rekordboxAppFolder({ home, platform, env });
-  if (app) folders.push([app, 1]);
+  for (const app of rekordboxAppFolders({ home, platform, env })) folders.push([app, 1]);
   return folders;
 }
 
-function rekordboxAppFolder({ home, platform, env }) {
+function rekordboxAppFolders({ home, platform, env }) {
   if (platform === "win32")
-    return env.APPDATA ? join(env.APPDATA, "Pioneer", "rekordbox") : null;
-  if (platform === "darwin") return join(home, "Library", "Pioneer", "rekordbox");
-  return null;
+    return env.APPDATA ? [join(env.APPDATA, "Pioneer", "rekordbox")] : [];
+  if (platform === "darwin") return [
+    join(home, "Library", "Pioneer", "rekordbox"),
+    join(home, "Library", "Application Support", "Pioneer", "rekordbox"),
+  ];
+  return [];
 }
 
 const entities = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };
@@ -46,25 +49,26 @@ const unescape = (text) =>
 
 // Rekordbox keeps preferences, including the imported library XML path, in rekordbox3.settings.
 export async function settingsPaths(options = {}) {
-  const app = rekordboxAppFolder({
+  const apps = rekordboxAppFolders({
     home: options.home ?? homedir(),
     platform: options.platform ?? process.platform,
     env: options.env ?? process.env,
   });
-  if (!app) return [];
-  let text;
-  try {
-    const file = join(app, "rekordbox3.settings");
-    if ((await stat(file)).size > 4 * 1024 * 1024) return [];
-    text = unescape(await readFile(file, "utf8"));
-  } catch {
-    return [];
-  }
   const paths = new Set();
-  for (const [path] of text.matchAll(/[a-z]:\\[^"<>|\r\n]*?\.xml\b/gi))
-    paths.add(path);
-  for (const [path] of text.matchAll(/\/(?:Users|Volumes|home)\/[^"<>\r\n]*?\.xml\b/g))
-    paths.add(path);
+  for (const app of apps) {
+    let text;
+    try {
+      const file = join(app, "rekordbox3.settings");
+      if ((await stat(file)).size > 4 * 1024 * 1024) continue;
+      text = unescape(await readFile(file, "utf8"));
+    } catch {
+      continue;
+    }
+    for (const [path] of text.matchAll(/[a-z]:\\[^"<>|\r\n]*?\.xml\b/gi))
+      paths.add(path);
+    for (const [path] of text.matchAll(/\/(?:Users|Volumes|home)\/[^"<>\r\n]*?\.xml\b/gi))
+      paths.add(path);
+  }
   return [...paths];
 }
 
@@ -101,7 +105,7 @@ export async function inspectXml(path) {
   }
 }
 
-async function xmlFiles(folder, levels, found, budget) {
+async function xmlFiles(folder, levels, found, queue) {
   let entries;
   try {
     entries = await readdir(folder, { withFileTypes: true });
@@ -109,28 +113,35 @@ async function xmlFiles(folder, levels, found, budget) {
     return;
   }
   for (const entry of entries.slice(0, MAX_ENTRIES)) {
-    if (budget.left <= 0) return;
+    if (found.length >= MAX_CHECKS) return;
     // Junctions such as Documents\My Music report as symbolic links.
     if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
     const path = join(folder, entry.name);
     if (entry.isFile() && /\.xml$/i.test(entry.name)) {
-      budget.left--;
       found.push(path);
-    } else if (entry.isDirectory() && levels > 0 && !/^(\$|node_modules$)/i.test(entry.name))
-      await xmlFiles(path, levels - 1, found, budget);
+    } else if (entry.isDirectory() && levels > 0 && queue.length < MAX_FOLDERS &&
+               !/^(\$|node_modules$)/i.test(entry.name)) {
+      queue.push([path, levels - 1]);
+    }
   }
 }
 
 export async function discoverRekordboxXml(options = {}) {
   // TAAL_REKORDBOX_DISCOVERY=0 turns discovery off, for example in UI tests.
   if ((options.env ?? process.env).TAAL_REKORDBOX_DISCOVERY === "0") return [];
-  const budget = { left: MAX_CHECKS };
   const candidates = await settingsPaths(options);
-  for (const [folder, levels] of rekordboxFolders(options))
-    await xmlFiles(folder, levels, candidates, budget);
+  const queue = rekordboxFolders(options);
+  const visited = new Set();
+  for (const [folder, levels] of queue) {
+    if (candidates.length >= MAX_CHECKS) break;
+    const key = trackPathKey(folder);
+    if (visited.has(key)) continue;
+    visited.add(key);
+    await xmlFiles(folder, levels, candidates, queue);
+  }
   const seen = new Set(),
     results = [];
-  for (const path of candidates) {
+  for (const path of candidates.slice(0, MAX_CHECKS)) {
     const key = trackPathKey(path);
     if (seen.has(key)) continue;
     seen.add(key);

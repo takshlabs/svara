@@ -69,6 +69,7 @@ const mac = process.platform === "darwin",
   win = process.platform === "win32";
 const desktopPipe = process.env.TAAL_DESKTOP_PIPE;
 const desktopToken = process.env.TAAL_DESKTOP_TOKEN;
+const macPickerToken = mac ? process.env.TAAL_MAC_PICKER_TOKEN : undefined;
 const desktopHost = "svara.invalid";
 if (Boolean(desktopPipe) !== Boolean(desktopToken)) {
   throw new Error("The desktop pipe and token must be set together");
@@ -170,9 +171,8 @@ return output`,
         ],
       ];
   try {
-    const { stdout } = await promisify(execFile)(...command, {
+    const { stdout } = await run(...command, {
       maxBuffer: 32e6,
-      windowsHide: true,
     });
     return stdout
       .split(/\r?\n/)
@@ -180,7 +180,8 @@ return output`,
       .map((path) => ({ path }));
   } catch (e) {
     if (e.stderr?.includes("-128")) return [];
-    throw e;
+    console.error("File chooser failed:", e.message);
+    throw Error("Svara could not open the file chooser. Try again.");
   }
 }
 async function body(req) {
@@ -431,8 +432,14 @@ const server = http.createServer(async (req, res) => {
           res.setHeader("X-Taal-Picker", mode);
           return send([]);
         }
-        const files = desktopPipe
-          ? (b.paths || []).filter((path) => typeof path === "string" && isAbsolute(path)).map((path) => ({ path }))
+        if (macPickerToken && req.headers["x-taal-picker-token"] !== macPickerToken) {
+          res.statusCode = 403;
+          return send({ error: "Select the file or folder from the Svara window." });
+        }
+        const files = desktopPipe || macPickerToken
+          ? (Array.isArray(b.paths) ? b.paths : [])
+            .filter((path) => typeof path === "string" && isAbsolute(path))
+            .map((path) => ({ path }))
           : await pick(mode);
         if (role && files.length) {
           const { path } = files[0];

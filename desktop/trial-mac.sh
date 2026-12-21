@@ -8,7 +8,8 @@ export TMPDIR="${TAAL_SCRATCH:-${TMPDIR:-/tmp}}"
 mkdir -p "$TMPDIR"
 work=$(mktemp -d "$TMPDIR/trial-mac.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-app="$work/Svara Pilot.app"
+payload="$work/image"
+app="$payload/Svara Pilot.app"
 release_dir=${TAAL_RELEASE_DIR:-release}
 identity=${MAC_SIGN_IDENTITY:--}
 notary_profile=${MAC_NOTARY_PROFILE:-}
@@ -77,19 +78,19 @@ while IFS= read -r -d '' tool; do
   sign "$tool"
 done < <(find "$res" -type f \( -name '*.node' -o -name '*.dylib' \) -print0)
 sign "$app"
-zip="$work/Svara-Mac.zip"
-ditto -c -k --keepParent --norsrc --noextattr "$app" "$zip"
+ln -s /Applications "$payload/Applications"
+image="$work/Svara-Mac.dmg"
+hdiutil create -srcfolder "$payload" -volname "Svara Pilot" -fs HFS+ -format UDZO "$image"
 if [[ -n $notary_profile ]]; then
-  xcrun notarytool submit "$zip" --keychain-profile "$notary_profile" --wait --output-format json > "$work/notary.json"
+  codesign --sign "$identity" --timestamp --identifier com.takshlabs.svara.pilot.image "$image"
+  xcrun notarytool submit "$image" --keychain-profile "$notary_profile" --wait --output-format json > "$work/notary.json"
   [[ $(plutil -extract status raw "$work/notary.json") == Accepted ]] || {
     cat "$work/notary.json" >&2
     exit 1
   }
-  xcrun stapler staple "$app"
-  rm "$zip"
-  ditto -c -k --keepParent --norsrc "$app" "$zip"
+  xcrun stapler staple "$image"
 fi
-bash test/trial-mac.sh "$zip"
+bash test/trial-mac.sh "$image"
 mkdir -p "$release_dir"
-mv -f "$zip" "$release_dir/Svara-Mac.zip"
-du -h "$release_dir/Svara-Mac.zip"
+mv -f "$image" "$release_dir/Svara-Mac.dmg"
+du -h "$release_dir/Svara-Mac.dmg"

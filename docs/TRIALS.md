@@ -1,8 +1,18 @@
 # Svara Pilot releases
 
-The pilot runs on Apple Silicon Macs with macOS 14 or later and on Windows 11 x64. On Mac, extract the ZIP and move Svara Pilot to Applications. On Windows, run the installer and open Svara from the Start menu. Enter the same access code that you used to download Svara. An internet connection is required to use the studio.
+The pilot runs on Apple Silicon Macs with macOS 14 or later and on Windows 11 x64. On Windows, run the installer and open Svara Pilot from the Start menu. Enter the same access code that you used to download Svara. An internet connection is required to use the studio.
 
 [Download Svara Pilot](https://svara-pilot.lowkal-audio-737a.workers.dev/download)
+
+## Install on Mac
+
+1. Open `Svara-Mac.dmg`.
+2. In Finder, open the **Svara Pilot** disk. Drag Svara Pilot to the **Applications** shortcut.
+3. Open **Svara Pilot** from Applications. Enter your access code.
+
+macOS can block the first launch of the ad hoc signed pilot. If you expect the download and trust its source, open **System Settings → Privacy & Security** after you try to launch Svara. Select **Open Anyway** for Svara Pilot if the option is available. Confirm that you want to open the app. [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445)
+
+For earlier pilot releases, open the ZIP file and move Svara Pilot to Applications.
 
 ## Keep your pilot work
 
@@ -16,11 +26,11 @@ The studio locks seven days after you activate it. You can still save a backup f
 
 1. Use a clean checkout of the candidate commit. Install Node.js 22.13 or later and run `npm ci` and `npm run build`.
 2. Set `TRIAL_URL=https://svara-pilot.lowkal-audio-737a.workers.dev` for both packaging commands. Set `TAAL_RELEASE_DIR` to the candidate output directory. Run `bash desktop/trial-mac.sh` and `bash desktop/windows.sh` on Apple Silicon. The Windows build requires the .NET 10 SDK and NSIS. Both packages include the local audio tools.
-3. Upload both files to the private R2 bucket. Use the keys `releases/<tag>/Svara-Mac.zip` and `releases/<tag>/Svara-Windows-Setup.exe`. Upload the exact `dist/app.js` as `ui/<SHA-256>.js` in the same bucket. Use the SHA-256 of the file bytes. Keep the keys for all active releases.
+3. Upload both files to the private R2 bucket. Use the keys `releases/<tag>/Svara-Mac.dmg` and `releases/<tag>/Svara-Windows-Setup.exe`. The download page uses the Mac ZIP for earlier releases that have no DMG. Upload the exact `dist/app.js` as `ui/<SHA-256>.js` in the same bucket. Use the SHA-256 of the file bytes. Keep the keys for all active releases.
 4. Create a private GitHub draft prerelease for the candidate commit. Attach both installers and the SHA-256 checksums. Set the temporary `SVARA_PILOT_QA_CODE` Actions secret. Push the version tag to run the Windows installer check.
 5. Verify the Mac package with `bash test/trial-mac.sh`. Check activation and library setup from the candidate build. Review the Windows installer and analysis results in GitHub Actions. To repeat the installer test, run **Pilot validation** with the release tag.
 
-For Mac distribution, set `MAC_SIGN_IDENTITY` to the Developer ID Application identity and `MAC_NOTARY_PROFILE` to the notarytool keychain profile. The script signs the app, submits it, staples the ticket, and verifies the archive. Without these settings, it makes an ad hoc QA package. The Windows installer is unsigned.
+The default Mac build uses ad hoc signing and needs no Apple developer account. Use it for the invited pilot. For a notarized build, set `MAC_SIGN_IDENTITY` to the Developer ID Application identity and `MAC_NOTARY_PROFILE` to the notarytool keychain profile. The script signs the app and the disk image, submits the disk image, and staples the ticket. The Windows installer is unsigned.
 
 ## Publish
 

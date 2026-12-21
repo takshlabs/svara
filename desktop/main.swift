@@ -1,8 +1,14 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 let smoke = CommandLine.arguments.contains("--smoke-test")
-final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKDownloadDelegate {
+let studioSmoke: URL? = {
+    guard smoke, let option = CommandLine.arguments.firstIndex(of: "--studio-smoke"),
+          CommandLine.arguments.indices.contains(option + 1) else { return nil }
+    return URL(fileURLWithPath: CommandLine.arguments[option + 1], isDirectory: true)
+}()
+final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
     var window: NSWindow!
     var web: WKWebView!
     let server = Process()
@@ -13,6 +19,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var rendererReloads: [TimeInterval] = []
     var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
     var smokeHome: URL?
+    let pickerToken = UUID().uuidString
+    var studioSmokeStarted = false
     #if TAAL_TRIAL
     let licenseSize = NSSize(width: 500, height: 405)
     var showingLicense = true
@@ -43,6 +51,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(self, name:"save")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pick")
         web = WKWebView(frame:.zero,configuration:config)
         web.uiDelegate = self
         web.navigationDelegate = self
@@ -69,7 +78,10 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #if !TAAL_TRIAL
         if !smoke { window.setFrameAutosaveName("SvaraStudio") }
         #endif
-        if !smoke { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
+        if !smoke || studioSmoke != nil {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps:true)
+        }
         guard let resources = Bundle.main.resourceURL else { return fail("Missing resources.") }
         #if TAAL_TRIAL
         guard let bin = Bundle.main.executableURL?.deletingLastPathComponent().path,
@@ -93,10 +105,16 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #endif
         env["PORT"] = "0"
         env["TAAL_PARENT"] = "1"
+        env["TAAL_MAC_PICKER_TOKEN"] = pickerToken
         if smoke {
-            let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            smokeHome = home
-            env["TAAL_HOME"] = home.path
+            if let studioSmoke {
+                env["HOME"] = studioSmoke.path
+                env["TAAL_HOME"] = studioSmoke.appendingPathComponent("Svara data").path
+            } else {
+                let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                smokeHome = home
+                env["TAAL_HOME"] = home.path
+            }
         }
         server.executableURL = URL(fileURLWithPath:node)
         server.arguments = [resources.appendingPathComponent("server/main.mjs").path]
@@ -122,7 +140,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 self.fail("The local library did not start. Open Svara again.")
             }
         }
-        if smoke { DispatchQueue.main.asyncAfter(deadline:.now()+15){ self.fail("Native smoke test timed out.") } }
+        if smoke {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (studioSmoke == nil ? 15 : 75)) {
+                self.fail("Native smoke test timed out.")
+            }
+        }
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let url = action.request.url, url.scheme=="http",url.host=="127.0.0.1",url.port==origin?.port {
@@ -190,6 +212,10 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         }
     }
     func webView(_ webView: WKWebView,didFinish navigation: WKNavigation!) {
+        if let studioSmoke {
+            runStudioSmoke(in: studioSmoke)
+            return
+        }
         #if TAAL_TRIAL
         if !smoke {
             webView.evaluateJavaScript("!!document.querySelector('[data-license-screen]')") { result, _ in
@@ -226,10 +252,104 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             }
         }
     }
+    func runStudioSmoke(in folder: URL) {
+        web.evaluateJavaScript("!!document.querySelector('#invite')") { result, error in
+            if let error { return self.fail(error.localizedDescription) }
+            if result as? Bool == true {
+                guard let code = try? String(contentsOf: folder.appendingPathComponent("code"), encoding: .utf8) else {
+                    return self.fail("The native studio test needs a QA access code.")
+                }
+                self.web.callAsyncJavaScript(
+                    "document.querySelector('#invite').value = code.trim(); document.querySelector('#license-form').requestSubmit()",
+                    arguments: ["code": code], in: nil, in: .page
+                ) { result in
+                    if case .failure(let error) = result { self.fail(error.localizedDescription) }
+                }
+            } else if !self.studioSmokeStarted {
+                self.studioSmokeStarted = true
+                guard let script = try? String(contentsOf: folder.appendingPathComponent("studio.js"), encoding: .utf8) else {
+                    return self.fail("The native studio test script is missing.")
+                }
+                self.web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+                    switch result {
+                    case .success(let summary):
+                        print(summary as? String ?? "Native studio test passed.")
+                        NSApp.terminate(nil)
+                    case .failure(let error):
+                        self.fail(error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
     func webView(_ webView: WKWebView,runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.beginSheetModal(for:window) { response in completionHandler(response == .OK ? panel.urls : nil) }
+    }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let sender = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, let origin,
+              sender.host == origin.host, sender.port == origin.port, sender.protocol == origin.scheme,
+              let mode = message.body as? String, ["music-folder", "folder", "rekordbox-xml", "library-backup", "files"].contains(mode)
+        else { return replyHandler(nil, "The file chooser is unavailable.") }
+        guard window.attachedSheet == nil else {
+            return replyHandler(["error": "Close the open dialog and try again."], nil)
+        }
+
+        let panel = NSOpenPanel()
+        let folder = mode == "music-folder" || mode == "folder"
+        panel.canChooseFiles = !folder
+        panel.canChooseDirectories = folder
+        panel.allowsMultipleSelection = mode == "folder" || mode == "files"
+        switch mode {
+        case "rekordbox-xml":
+            panel.message = "Select a Rekordbox XML file."
+            panel.allowedContentTypes = [.xml]
+        case "library-backup":
+            panel.message = "Select a Svara library backup."
+            if let type = UTType(filenameExtension: "svara") { panel.allowedContentTypes = [type] }
+        default:
+            panel.message = folder ? "Select a music folder." : "Select files for Svara."
+        }
+        // The studio smoke test opens the native sheet, then supplies a selection from its isolated fixtures.
+        let fixture = studioSmoke?.appendingPathComponent("Pick").appendingPathComponent(mode)
+        let smokePick = fixture.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        panel.beginSheetModal(for: window) { response in
+            if let smokePick {
+                let path = smokePick.trimmingCharacters(in: .newlines)
+                if !path.isEmpty {
+                    return self.submitPick(mode, urls: [URL(fileURLWithPath: path)], origin: origin, reply: replyHandler)
+                }
+            }
+            guard response == .OK else { return replyHandler([String: Any](), nil) }
+            self.submitPick(mode, urls: panel.urls, origin: origin, reply: replyHandler)
+        }
+        if studioSmoke != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                guard self.window.attachedSheet != nil else { return self.fail("The native file chooser did not open.") }
+                panel.cancel(nil)
+            }
+        }
+    }
+    func submitPick(_ mode: String, urls: [URL], origin: URL, reply: @escaping (Any?, String?) -> Void) {
+        var request = URLRequest(url: origin.appendingPathComponent("pick"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("1", forHTTPHeaderField: "X-Taal")
+        request.setValue(pickerToken, forHTTPHeaderField: "X-Taal-Picker-Token")
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["mode": mode, "paths": urls.map(\.path)])
+        } catch {
+            return reply(["error": "Svara could not read the selection. Try again."], nil)
+        }
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            let result = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            DispatchQueue.main.async {
+                reply(result ?? ["error": "Svara could not read the selection. Try again."], nil)
+            }
+        }.resume()
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let body=message.body as? [String:String],let data=body["data"],let name=body["filename"] else {return}

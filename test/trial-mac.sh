@@ -1,15 +1,48 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-zip=${1:-release/Svara-Mac.zip}
-[[ -s $zip ]] || { echo "Missing trial archive: $zip" >&2; exit 1; }
+package=${1:-release/Svara-Mac.dmg}
+[[ -s $package ]] || { echo "Missing Mac package: $package" >&2; exit 1; }
 export TMPDIR="${TAAL_SCRATCH:-${TMPDIR:-/tmp}}"
 mkdir -p "$TMPDIR"
 work=$(mktemp -d "$TMPDIR/trial-test.XXXXXXXX")
-trap '/bin/rm -rf "$work"' EXIT
-unzip -Z1 "$zip" | awk '$0 !~ /^Svara Pilot\.app\// || /(^|\/)\.\.(\/|$)|\.(sqlite|env|DS_Store|pem|key)$/ {print "Unexpected archive entry:", $0; bad=1} END {exit bad}'
-ditto -x -k "$zip" "$work"
-app="$work/Svara Pilot.app"
+mount="$work/image"
+mounted=false
+cleanup() {
+  if $mounted; then
+    /usr/bin/hdiutil detach "$mount" >/dev/null || return
+  fi
+  /bin/rm -rf "$work"
+}
+trap cleanup EXIT
+install="$work/Applications"
+mkdir "$install"
+app="$install/Svara Pilot.app"
+case "$package" in
+  *.dmg)
+    mkdir "$mount"
+    hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$package"
+    mounted=true
+    [[ $(readlink "$mount/Applications") == /Applications ]]
+    for item in "$mount"/*; do
+      case "${item##*/}" in
+        Applications|'Svara Pilot.app') ;;
+        *) echo "Unexpected item in disk image: $item" >&2; exit 1 ;;
+      esac
+    done
+    [[ -d "$mount/Svara Pilot.app" && ! -L "$mount/Svara Pilot.app" ]]
+    ditto "$mount/Svara Pilot.app" "$app"
+    hdiutil detach "$mount"
+    mounted=false
+    ;;
+  *.zip)
+    unzip -Z1 "$package" | awk '$0 !~ /^Svara Pilot\.app\// || /(^|\/)\.\.(\/|$)/ {print "Unexpected archive entry:", $0; bad=1} END {exit bad}'
+    ditto -x -k "$package" "$install"
+    ;;
+  *) echo "Expected a DMG or ZIP: $package" >&2; exit 1 ;;
+esac
+unexpected=$(find "$app" \( -name '*.sqlite*' -o -name '.env*' -o -name '.DS_Store' -o -name '*.pem' -o -name '*.key' \) -print)
+[[ -z $unexpected ]] || { echo "Unexpected bundle entry: $unexpected" >&2; exit 1; }
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 [[ $(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist") == com.takshlabs.svara.pilot ]]
@@ -19,8 +52,14 @@ if [[ $signing == *Signature=adhoc* ]]; then
   echo 'Ad hoc QA build.'
 else
   [[ $signing == *'Authority=Developer ID Application:'* ]]
-  xcrun stapler validate "$app"
-  spctl --assess --type execute "$app"
+  if [[ $package == *.dmg ]]; then
+    codesign --verify "$package"
+    xcrun stapler validate "$package"
+    spctl --assess --type open --context context:primary-signature "$package"
+  else
+    xcrun stapler validate "$app"
+    spctl --assess --type execute "$app"
+  fi
 fi
 for file in "$bin"/*; do
   [[ -x $file && $(lipo -archs "$file") == arm64 ]]
@@ -43,4 +82,7 @@ ffmpeg -v error -i "$work/audio.m4a" -af ebur128=peak=true -f f32le pipe:1 > "$w
 PATH=/usr/bin:/bin
 TAAL_HOME="$work/forbidden" NODE_OPTIONS=--invalid-trial-option "$bin/Svara" --smoke-test | grep 'Native WebKit loaded trial invite'
 [[ ! -e "$work/forbidden" ]]
+if [[ -n ${SVARA_MAC_PILOT_QA:-} ]]; then
+  "$bin/Svara" --smoke-test --studio-smoke "$SVARA_MAC_PILOT_QA"
+fi
 echo 'Trial bundle verified.'
