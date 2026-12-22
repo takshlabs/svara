@@ -60,7 +60,23 @@ try {
   await page.getByText("1 Rekordbox paths linked", { exact: false }).waitFor();
   await button("Cancel").click();
   await button("Review import").click();
-  await button("Import 1 track").click();
+  let submissions = 0;
+  await page.route("**/import", async (route) => {
+    submissions++;
+    if (submissions === 1) {
+      await route.fulfill({ status: 400, json: { error: "Wait for the current library job to finish, then try again." } });
+      return;
+    }
+    await route.continue();
+  });
+  const confirm = button("Import 1 track");
+  await confirm.evaluate((element) => {
+    element.click();
+    element.click();
+  });
+  await page.getByRole("alert").getByText("Wait for the current library job to finish, then try again.").waitFor();
+  assert.equal(submissions, 1);
+  await confirm.click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("heading", { name: "All Tracks" }).waitFor();
   await page.locator(".table.list .trackrow").getByText("Fixture").waitFor();
@@ -73,6 +89,7 @@ try {
   assert.equal(await setup.count(), 0);
   assert.equal(await page.title(), "Svara");
   assert.equal(await page.locator("html").getAttribute("data-style"), "ink");
+  assert.equal(submissions, 2);
   assert.deepEqual(errors, []);
   console.log("Svara setup, combined import, and restart passed");
 } finally {

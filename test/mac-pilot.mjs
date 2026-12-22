@@ -95,7 +95,9 @@ await waitFor(() => document.querySelector(".library-setup-content")?.textConten
 await waitFor(() => document.querySelector(".library-setup-content")?.textContent.includes("DJ fixtures"), "the music folder selection");
 (await waitFor(() => button("Review import"), "Review import")).click();
 await waitFor(() => document.querySelector("dialog[open]")?.textContent.includes("Native pilot playlist"), "the reviewed Rekordbox playlist");
-(await waitFor(() => button("Import 1 track"), "Import 1 track")).click();
+const confirm = await waitFor(() => button("Import 1 track"), "Import 1 track");
+confirm.click();
+confirm.click();
 await waitFor(() => document.querySelector(".table.list .trackrow")?.textContent.includes("Native pilot fixture"), "the imported track");
 const library = await api("library");
 const track = library.tracks.find(track => track.title === "Native pilot fixture");
@@ -110,6 +112,6 @@ await api("change", { action: "save", list: {
 const { url } = await api("library-backup");
 const backup = await fetch(url);
 assert(backup.ok && (await backup.blob()).size > 4096, "Backup did not download");
-return "Native Mac activation, auto-scan, picker cancellation, XML and folder selection, review, import, cues, audio, sets, and backup passed.";
+return "Native Mac activation, auto-scan, picker cancellation, XML and folder selection, repeated import confirmation, cues, audio, sets, and backup passed.";
 `);
 }

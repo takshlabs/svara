@@ -49,10 +49,13 @@ function Import() {
   const { library, modal, setModal, review, upload, startJob, go } = useApp();
   const ref = useRef();
   const xmlInput = useRef();
+  const submitting = useRef(false);
   const r = modal.review;
   const [skip, setSkip] = useState(new Set()),
     [omit, setOmit] = useState(new Set()),
     [reading, setReading] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [importError, setImportError] = useState("");
   const { found: exportsFound, scanning, failed, scanAgain } = useRekordboxExports(!r);
   async function reviewExport(token) {
     setReading(true);
@@ -72,6 +75,25 @@ function Import() {
     const selection = r.entries.flatMap((t, i) =>
       t.missing || skip.has(i) ? [] : [i],
     );
+    async function confirmImport() {
+      if (submitting.current) return;
+      submitting.current = true;
+      setStarting(true);
+      setImportError("");
+      try {
+        await startJob({
+          token: r.token,
+          setup: modal.setup,
+          selection,
+          playlists: r.lists.flatMap((_, i) => (omit.has(i) ? [] : [i])),
+        });
+      } catch (error) {
+        setImportError(error.message || "Could not start the import. Try again.");
+      } finally {
+        submitting.current = false;
+        setStarting(false);
+      }
+    }
     return (
       <Modal title="Review import" wide>
         <p>
@@ -116,21 +138,14 @@ function Import() {
           Check the paths before import. Svara keeps manual edits when it
           imports Rekordbox cues and beat grids.
         </p>
+        {importError && <p role="alert">{importError}</p>}
         <Actions>
           <Button
             className="primary"
-            disabled={!selection.length}
-            onClick={() =>
-              startJob({
-                token: r.token,
-                setup: modal.setup,
-                selection,
-                playlists: r.lists.flatMap((_, i) => (omit.has(i) ? [] : [i])),
-              })
-            }
+            disabled={!selection.length || starting}
+            onClick={confirmImport}
           >
-            Import {selection.length}{" "}
-            {selection.length === 1 ? "track" : "tracks"}
+            {starting ? "Starting import…" : `Import ${selection.length} ${selection.length === 1 ? "track" : "tracks"}`}
           </Button>
         </Actions>
       </Modal>
@@ -360,7 +375,7 @@ export function Dialogs() {
     case "preview":
       return <Preview a={m.a} b={m.b} />;
     case "import":
-      return <Import />;
+      return <Import key={m.review?.token} />;
     case "report":
       return (
         <Modal title={m.title}>

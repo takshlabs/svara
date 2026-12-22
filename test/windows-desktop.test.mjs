@@ -100,17 +100,23 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
     return source.token;
   }
   const sources = [await choose('music-folder', folder), await choose('rekordbox-xml', xml)];
+  const stale = await call('/import', { body: { token: randomUUID(), selection: [0] } });
+  assert.equal(stale.status, 400);
+  assert.match(JSON.parse(stale.body).error, /select the import files again/);
   async function runImport(setup) {
     const review = await json('/review', { body: { sources } });
     assert.deepEqual(review.errors, []);
     assert.deepEqual(review.lists, ['Opening']);
     assert.equal(review.entries.length, 2);
     assert.ok(review.entries.every((entry) => !entry.missing));
-    await json('/import', { body: { token: review.token, selection: [0, 1], playlists: [0], setup } });
+    const request = { body: { token: review.token, selection: [0, 1], playlists: [0], setup } };
+    await Promise.all([json('/import', request), json('/import', request)]);
     for (let i = 0; i < 120; i++) {
       const job = await json('/status');
       if (!job.busy) {
         assert.deepEqual(job.errors, []);
+        await json('/import', request);
+        assert.deepEqual(await json('/status'), job);
         return job.added;
       }
       await setTimeout(100);

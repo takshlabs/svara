@@ -734,9 +734,11 @@ export class Library {
     };
   }
   start({ token, selection, playlists, setup }) {
+    // A retry of the last accepted review must not start another job.
+    if (token && token === this.lastImportToken) return;
     const batch = this.pending.get(token);
-    if (!batch || this.job.busy)
-      throw Error("Import unavailable. Check the active import.");
+    if (!batch) throw Error("Cancel this review and select the import files again.");
+    if (this.job.busy) throw Error("Wait for the current library job to finish, then try again.");
     const entries = selection
       .map((i) => batch.entries[i])
       .filter((t) => t && !t.missing);
@@ -745,7 +747,6 @@ export class Library {
     const lists = (Array.isArray(playlists) ? playlists : [])
       .map((i) => batch.lists[i])
       .filter(Boolean);
-    this.pending.delete(token);
     const job = (this.job = {
       busy: true,
       total: entries.length,
@@ -756,6 +757,8 @@ export class Library {
       name: "",
       setup: setup === true && this.setting("setupPending") === true,
     });
+    this.lastImportToken = token;
+    this.pending.delete(token);
     const { signal } = this.jobController = new AbortController();
     this.run(job, entries, lists, batch.xml, signal)
       .catch((e) => job.errors.push(e.message))

@@ -442,7 +442,7 @@ function App() {
   }
   async function startJob(params) {
     await api("import", params);
-    setModal(null);
+    setModal((current) => current?.review?.token === params.token ? null : current);
     setJob({ busy: true, done: 0, total: params.selection.length, setup: params.setup });
   }
   useEffect(() => {
