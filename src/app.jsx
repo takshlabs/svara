@@ -141,6 +141,9 @@ function App() {
   const [pickerOpen, setPickerOpen] = useState(true);
   const pickerField = useRef(null);
   const [basketOpen, setBasketOpen] = useState(false);
+  // The track selected in an open flow, and how to add another after it.
+  const [flowNext, setFlowNext] = useState(null);
+  const addNext = useRef(null);
   const collapsed = manualNav ?? narrow;
   useEffect(() => {
     setCollapsed(null);
@@ -639,6 +642,9 @@ function App() {
     change,
     saveList,
     saveFlow,
+    flowNext,
+    setFlowNext,
+    addNext,
     basket,
     basketIds,
     addToBasket,

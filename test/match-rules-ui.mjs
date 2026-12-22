@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
 import { demo } from "../server/demo.mjs";
+import { chain } from "../src/flow.mjs";
 import { seedSoundDj } from "./sound-fixture.mjs";
 import { available } from "../ml/clap.mjs";
 
@@ -31,6 +32,21 @@ const lib = seedSoundDj(temp, (t) => ({
   tags: [],
 }));
 lib.setting("setupPending", false);
+lib.mutate({
+  action: "basket",
+  value: "add",
+  ids: ["t11", "t10", "t22", "t33", "t20", "t44", "t55", "t30", "t66"],
+});
+lib.mutate({
+  action: "save",
+  list: {
+    id: "rules-flow",
+    name: "Rules flow",
+    kind: "set",
+    chapters: [{ name: "Opening", ids: [], target: 0 }],
+    flow: chain(["t0"]),
+  },
+});
 lib.db.close();
 
 const server = spawn(process.execPath, ["server/main.mjs"], {
@@ -114,6 +130,22 @@ try {
     await rules.getByText("Learned").getAttribute("aria-pressed"),
     "true",
   );
+  // A flow ranks the basket by the same rules: tracks that sound like Tt0 first.
+  await page.locator(".basket-toggle").click();
+  await page.getByRole("button", { name: "Rules flow" }).click();
+  await page.locator(".flow-card .flow-text").click();
+  const basket = () => page.locator(".basket li strong").allInnerTexts();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".basket li strong")]
+      .slice(0, 3)
+      .every((n) => /0$/.test(n.innerText)),
+  );
+  assert.equal((await basket()).length, 9);
+  await page.locator('nav button[title="All Tracks"]').click();
+  await page.locator(".basket-toggle").click();
+  await page.locator(".table.list .trackrow").first().click();
+  await button("Matches").click();
+
   // Back to Classic: Svara's own order, every copy listed.
   await rules.getByText("Classic").click();
   await panel.getByText("Showing 12 of 199 matches").waitFor();

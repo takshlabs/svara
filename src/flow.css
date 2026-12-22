@@ -155,7 +155,7 @@
   position: absolute;
   z-index: 4;
   display: flex;
-  translate: -50% -50%;
+  translate: -50% 20px;
   border: 1px solid var(--accent);
   border-radius: 16px;
   background: #1d1e1f;
@@ -163,6 +163,56 @@
 .flow-link-tools .icon {
   width: 30px;
   height: 28px;
+}
+.flow-label {
+  position: absolute;
+  z-index: 2;
+  translate: -50% -50%;
+  display: grid;
+  gap: 1px;
+  padding: 3px 6px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: #1d1e1f;
+  color: var(--white);
+  font: 10px/1.25 var(--mono-font);
+  text-align: center;
+  white-space: nowrap;
+}
+.flow-label:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+}
+.flow-label .far {
+  color: var(--warning);
+}
+.distant .flow-label {
+  display: none;
+}
+.flow-links .route .wire {
+  color: var(--secondary);
+  opacity: 1;
+  stroke-dasharray: 7 4;
+}
+.flow-route {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 64px;
+  translate: -50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--secondary);
+  border-radius: 12px;
+  background: #1d1e1f;
+  font-size: 12px;
+  cursor: default;
 }
 .flow-hint {
   display: flex;

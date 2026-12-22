@@ -1,5 +1,13 @@
-import { useMemo, useRef, useState } from "react";
-import { ListPlus, Pause, Play, ShoppingBasket, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  CornerDownRight,
+  ListPlus,
+  Pause,
+  Play,
+  ShoppingBasket,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Art } from "./art";
 import {
   Button,
@@ -9,6 +17,7 @@ import {
   hasTracks,
   useApp,
 } from "./common";
+import { MatchRulesSwitch, useNextOrder } from "./match-rules";
 
 // Drop tracks here to put them in the basket.
 export function useBasketDrop() {
@@ -67,11 +76,23 @@ export function BasketTray({ close }) {
     toggle,
     removeFromBasket,
     setModal,
+    flowNext,
+    addNext,
   } = useApp();
   const { over, props } = useBasketDrop();
   const [picks, setPicks] = useState([]);
   const anchor = useRef(null);
-  const tracks = basket.map((id) => byId.get(id)).filter(Boolean);
+  const kept = useMemo(
+    () => basket.map((id) => byId.get(id)).filter(Boolean),
+    [basket, byId],
+  );
+  // With one card selected in a flow, the best next tracks come first.
+  const before = list?.flow && byId.get(flowNext);
+  const tracks = useNextOrder(before, kept, !!list?.flow);
+  const shelf = useRef(null);
+  useEffect(() => {
+    if (before) shelf.current?.scrollTo(0, 0);
+  }, [before?.id]);
   const picked = picks.filter((id) => basket.includes(id));
   // Tracks already placed in the set or playlist that is open.
   const used = useMemo(
@@ -117,6 +138,14 @@ export function BasketTray({ close }) {
             ? `${picked.length} of ${tracks.length} selected`
             : `${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}`}
         </small>
+        {before && tracks.length > 0 && (
+          <>
+            <span className="basket-order" title={before.title}>
+              Best first after <b>{before.title}</b>
+            </span>
+            <MatchRulesSwitch />
+          </>
+        )}
         <span className="spacer" />
         {picked.length > 0 && (
           <Button
@@ -150,7 +179,7 @@ export function BasketTray({ close }) {
         <Button icon={X} label="Close basket" onClick={close} />
       </header>
       {tracks.length ? (
-        <ul>
+        <ul ref={shelf}>
           {tracks.map((t, i) => {
             const active = playing && selected?.id === t.id;
             const on = picked.includes(t.id);
@@ -186,6 +215,15 @@ export function BasketTray({ close }) {
                     {used.has(t.id) && <em>Used</em>}
                   </span>
                 </button>
+                {before && (
+                  <Button
+                    icon={CornerDownRight}
+                    size={14}
+                    className="basket-next"
+                    label={`Add ${t.title} after ${before.title}`}
+                    onClick={() => addNext.current?.(t.id)}
+                  />
+                )}
                 <Button
                   icon={X}
                   size={13}

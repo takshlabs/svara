@@ -5,7 +5,7 @@
 // return a new flow and leave the one they were given alone.
 export const cardWidth = 232;
 export const cardHeight = 68;
-export const stepX = 320;
+export const stepX = 360; // leaves room for the label on a link
 export const stepY = 96;
 const maxNodes = 2000;
 
@@ -34,6 +34,27 @@ export function mainKeys(flow) {
   let key = (starts.find((n) => first.has(n.key)) ?? starts[0])?.key;
   for (; key; key = first.get(key)) path.push(key);
   return path;
+}
+
+// Make the main path run through a place, or through both ends of a link. It gets
+// there by the main path where it can, and carries on by main links afterwards.
+export function through(flow, stops) {
+  const main = new Set(mainKeys(flow));
+  const route = [...stops];
+  for (;;) {
+    const into = flow.links.filter((l) => l[1] === route[0]).map((l) => l[0]);
+    if (!into.length) break;
+    route.unshift(into.find((k) => main.has(k)) ?? into[0]);
+  }
+  const first = new Set(route.slice(1).map((k, i) => linkKey([route[i], k])));
+  const front = (items, test) => [
+    ...items.filter(test),
+    ...items.filter((x) => !test(x)),
+  ];
+  return {
+    nodes: front(flow.nodes, (n) => n.key === route[0]),
+    links: front(flow.links, (l) => first.has(linkKey(l))),
+  };
 }
 
 // The nearest free place at or around y in a column.

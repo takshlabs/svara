@@ -48,7 +48,7 @@ The Aeonik Fono font is a local licensed asset. The browser uses fallback fonts 
 | `npm run test:finding` | Track discovery and insertion, playlist picking, transition search, and destination search. Set `WEBKIT=1` to run it in WebKit. |
 | `npm run test:rules-ui` | Next-track rules: the Classic/Learned switch, learning from playlists in Settings, and Learned ranking by stored sound vectors. Set `WEBKIT=1` to run it in WebKit. |
 | `npm run test:basket-ui` | The basket: adding from rows, the menu and by dragging, selecting several tracks, dropping onto sets, and saving. Set `WEBKIT=1` to run it in WebKit. |
-| `npm run test:flow-ui` | Flow sets: creating one, dropping from the basket, branching, linking, inserting, moving, undo, keyboard use, and saving. Set `WEBKIT=1` to run it in WebKit. |
+| `npm run test:flow-ui` | Flow sets: creating one, dropping from the basket, branching, linking, inserting, moving, undo, keyboard use, transition labels, basket ranking, routes and the main path, and saving. Set `WEBKIT=1` to run it in WebKit. |
 | `node test/ui-collection.mjs "/path/to/app data"` | Layout, playback, rescan, and XML export against a copy of the linked collection |
 | `node test/preview-audit.mjs "/path/to/app data"` | Preview plans for the linked collection and render checks across source formats |
 | `Svara.app/Contents/MacOS/Svara --smoke-test` | Native startup with a temporary library |

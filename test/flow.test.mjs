@@ -46,6 +46,34 @@ test("Branches keep the main path and never land on other tracks", () => {
   assert.deepEqual(F.mainPath({ nodes: [], links: [] }), []);
 });
 
+test("The main path can be sent through any place or link", () => {
+  const f = sample();
+  const via = (...on) =>
+    F.mainPath(
+      F.through(
+        f,
+        on.map((id) => key(f, id)),
+      ),
+    ).join("");
+  assert.equal(via("e"), "abe");
+  assert.equal(via("d"), "abdc");
+  assert.equal(via("d", "c"), "abdc");
+  assert.equal(via("a"), "abc");
+  // Only the order changes, so switching back restores the first path.
+  const there = F.through(f, [key(f, "e")]);
+  assert.equal(there.links.length, f.links.length);
+  assert.deepEqual(F.mainPath(F.through(there, [key(f, "c")])), [
+    "a",
+    "b",
+    "c",
+  ]);
+  // From another start.
+  let two = F.place(f, ["z"], 0, 900);
+  two = F.link(two, key(two, "z"), key(two, "e"));
+  assert.deepEqual(F.mainPath(two), ["a", "b", "c"]);
+  assert.deepEqual(F.mainPath(F.through(two, [key(two, "z")])), ["z", "e"]);
+});
+
 test("Links refuse loops, repeats and a track leading to itself", () => {
   const f = sample();
   const problem = (a, b) => F.linkProblem(f, key(f, a), key(f, b));

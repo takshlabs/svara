@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
 import { Library } from "../server/library.mjs";
+import { match } from "../src/music.mjs";
 import { seedSampleFixture } from "./sample-fixture.mjs";
 
 const temp = mkdtempSync(join(tmpdir(), "svara-flow-ui-"));
@@ -65,13 +66,13 @@ try {
     assert.deepEqual(got, [links, main], what);
   }
   const stage = page.locator(".set-stage");
-  const item = (l) => page.locator(".basket li").nth("abcdefg".indexOf(l));
-  const card = (l) =>
-    page.locator(".flow-card", {
-      has: page.locator("strong", {
-        hasText: new RegExp(`^${tracks["abcdefg".indexOf(l)].title}$`),
-      }),
+  const titled = (l) =>
+    page.locator("strong", {
+      hasText: new RegExp(`^${tracks["abcdefg".indexOf(l)].title}$`),
     });
+  // By title: the basket's order follows the selected card.
+  const item = (l) => page.locator(".basket li", { has: titled(l) });
+  const card = (l) => page.locator(".flow-card", { has: titled(l) });
   const centre = async (locator) => {
     const b = await locator.boundingBox();
     return [b.x + b.width / 2, b.y + b.height / 2];
@@ -122,6 +123,7 @@ try {
   await page.getByText("That link would make a loop").waitFor();
 
   // Drop onto a link to insert, and drag a card from one link into another.
+  await item("e").scrollIntoViewIfNeeded();
   await page.mouse.move(...(await centre(item("e"))));
   await page.mouse.down();
   await page.mouse.move(...(await wireAt("bc")), { steps: 6 });
@@ -140,7 +142,14 @@ try {
 
   // Arrange, then delete a link and a track.
   await page.getByRole("button", { name: "Arrange tracks" }).click();
-  await page.mouse.click(...(await wireAt("ad")));
+  const start = await card("a").boundingBox();
+  // A little way along the wire, clear of the label in the middle.
+  await page.mouse.click(
+    start.x + start.width + 26,
+    start.y + start.height / 2 + 3,
+  );
+  await page.locator(".flow-link-tools").waitFor();
+
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page
     .locator(".flow-link-tools")
@@ -192,6 +201,63 @@ try {
   list = await read();
   assert.ok(spot("f").y > f.y);
   assert.equal(spot("g").y - spot("f").y, g.y - f.y);
+
+  // A link's label shows the change and previews the transition.
+  await page.getByRole("button", { name: "Fit flow" }).click();
+  const [one, two] = ["a", "e"].map((l) => tracks["abcdefg".indexOf(l)]);
+  const label = page.getByRole("button", {
+    name: `Preview ${one.title} into ${two.title}`,
+  });
+  assert.match(
+    await label.innerText(),
+    new RegExp(`%\\s+${one.key}→${two.key}`),
+  );
+  await label.click();
+  await page.locator("dialog").getByText(two.title).first().waitFor();
+  await page.locator("dialog").getByRole("button", { name: "Close" }).click();
+
+  // Selecting a card ranks the basket after it, best match first.
+  await card("a").locator(".flow-text").click();
+  const basketNames = () => page.locator(".basket li strong").allInnerTexts();
+  await page.getByText(`Best first after ${one.title}`).waitFor();
+  const best = tracks
+    .filter((t) => t !== one)
+    .map((t) => [match(one, t).score, t.title])
+    .sort((a, b) => b[0] - a[0]);
+  assert.deepEqual(await basketNames(), [...best.map((b) => b[1]), one.title]);
+  await page.keyboard.press("Escape");
+  await page.getByText("Best first after").waitFor({ state: "detached" });
+  assert.deepEqual(
+    await basketNames(),
+    tracks.map((t) => t.title),
+  );
+
+  // A card off the main path offers its route: save it, then make it the main one.
+  await card("d").locator(".flow-text").click();
+  const offer = page.getByRole("group", { name: "Selected route" });
+  await offer.getByText("This route: 5 tracks").waitFor();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await offer.getByRole("button", { name: "Save as playlist" }).click();
+  await page.locator("dialog input").fill("Other route");
+  await page.locator("dialog").getByRole("button", { name: "Create" }).click();
+  await page.locator(".sequence .mini").nth(4).waitFor();
+  await page.getByRole("button", { name: "Test flow" }).click();
+  await card("d").locator(".flow-text").click();
+  await offer.getByRole("button", { name: "Make main path" }).click();
+  await expect("ad ae ec dc cf fg", "adcfg", "main path through d");
+  await offer.waitFor({ state: "detached" });
+
+  // The basket's arrow adds a track after the selected card, then moves on to it.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await card("g").locator(".flow-text").click();
+  await page
+    .getByRole("button", { name: `Add ${tracks[1].title} after` })
+    .click();
+  await expect("ae ec dc cf fg ad gb", "aecfgb", "basket arrow");
+  await page.getByText(`Best first after ${tracks[1].title}`).waitFor();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect("ae ec dc cf fg ad", "aecfg", "undo basket arrow");
+  list = await read();
 
   // Everything is there after a reload, and the main path exports.
   await page.reload();

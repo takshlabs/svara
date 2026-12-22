@@ -16,7 +16,14 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { Button, KeyTag, droppedTracks, hasTracks, useApp } from "./common";
+import {
+  Button,
+  KeyTag,
+  droppedTracks,
+  hasTracks,
+  total,
+  useApp,
+} from "./common";
 import { Art } from "./art";
 import {
   arrange,
@@ -31,8 +38,11 @@ import {
   moveInto,
   place,
   remove,
+  through,
   unlink,
 } from "./flow.mjs";
+import { bpmBest, keyRelation } from "./rules.mjs";
+import { describe } from "./music.mjs";
 import { TrackPicker } from "./track-picker";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -42,6 +52,54 @@ const curve = (x1, y1, x2, y2) => {
 };
 const wire = (a, b) =>
   curve(a.x + cardWidth, a.y + cardHeight / 2, b.x - 7, b.y + cardHeight / 2);
+
+// The tempo and key change from one track to the next.
+function change(a, b) {
+  const tempo = bpmBest(a.bpm, b.bpm);
+  const relation = keyRelation(a.key, b.key);
+  const ratio = { 2: "2× ", 0.5: "½× ", 1.5: "3:2 ", 0.75: "3:4 " };
+  return {
+    tempo: tempo
+      ? (tempo.factor === 1
+          ? ""
+          : (ratio[tempo.factor] ?? (tempo.factor < 1 ? "2:3 " : "4:3 "))) +
+        (tempo.pct > 0 ? "+" : "") +
+        tempo.pct.toFixed(1).replace("-", "−") +
+        "%"
+      : "BPM ?",
+    key: relation === "unknown" ? "Key ?" : `${a.key}→${b.key}`,
+    // Beyond 8% is a stretch for a pitch fader; a clash can still work.
+    farTempo: !!tempo && Math.abs(tempo.pct) > 8,
+    farKey: relation === "clash",
+  };
+}
+
+function LinkLabel({ id, a, b, from, to, onSelect }) {
+  const { setModal } = useApp();
+  const c = useMemo(() => change(from, to), [from, to]);
+  return (
+    <button
+      type="button"
+      className="flow-label"
+      data-link={id}
+      style={{
+        left: (a.x + cardWidth + b.x - 7) / 2,
+        top: (a.y + b.y + cardHeight) / 2,
+      }}
+      aria-label={`Preview ${from.title} into ${to.title}: tempo ${c.tempo}, key ${c.key}`}
+      title={"Preview this transition\n" + describe(from, to)}
+      // Reaching a link with the keyboard selects it, so it can be edited too.
+      onFocus={(e) => e.target.matches(":focus-visible") && onSelect()}
+      onClick={() => {
+        onSelect();
+        setModal({ type: "preview", a: from, b: to });
+      }}
+    >
+      <span className={c.farTempo ? "far" : undefined}>{c.tempo}</span>
+      <span className={c.farKey ? "far" : undefined}>{c.key}</span>
+    </button>
+  );
+}
 
 function Card({ node, track, state, number, onLink, onEnter }) {
   const { playing, selected, toggle } = useApp();
@@ -100,7 +158,16 @@ function Card({ node, track, state, number, onLink, onEnter }) {
 }
 
 export function FlowView({ list, open, setOpen }) {
-  const { byId, saveFlow, setModal, notify, pickerField, select } = useApp();
+  const {
+    byId,
+    saveFlow,
+    setModal,
+    notify,
+    pickerField,
+    select,
+    setFlowNext,
+    addNext,
+  } = useApp();
   const flow = list.flow;
   const [past, setPast] = useState([]);
   const [future, setFuture] = useState([]);
@@ -471,6 +538,32 @@ export function FlowView({ list, open, setOpen }) {
     a: nodes.get(chosenLink[0]),
     b: nodes.get(chosenLink[1]),
   };
+  // The basket ranks its tracks for the one selected card, and adds after it.
+  const anchor = picked.length === 1 ? before?.id : undefined;
+  useEffect(() => setFlowNext(anchor ?? null), [anchor]);
+  useEffect(() => () => setFlowNext(null), []);
+  useEffect(() => {
+    addNext.current = pickTrack;
+    return () => (addNext.current = null);
+  });
+  // The route through a selected card or link, when it leaves the main path.
+  const stops = chosenLink ?? (picked.length === 1 ? picked : null);
+  const route = useMemo(() => {
+    if (!stops) return null;
+    const next = through(flow, stops);
+    const keys = mainKeys(next);
+    // A card with no links can't be on a route while others have them.
+    if (!stops.every((k) => keys.includes(k)) || keys.join() === main.join())
+      return null;
+    const tracks = keys
+      .map((k) => byId.get(flow.nodes.find((n) => n.key === k).id))
+      .filter(Boolean);
+    return {
+      next,
+      tracks,
+      links: new Set(keys.slice(1).map((k, i) => linkKey([keys[i], k]))),
+    };
+  }, [flow, byId, main, stops?.join()]);
   const hint = linking
     ? "Choose the track it leads to. Esc cancels."
     : !flow.nodes.length
@@ -512,7 +605,11 @@ export function FlowView({ list, open, setOpen }) {
         }}
       >
         <div
-          className={"record-world" + (drag ? " dragging" : "")}
+          className={
+            "record-world" +
+            (drag ? " dragging" : "") +
+            (z < 0.45 ? " distant" : "")
+          }
           style={{ transform: `scale(${z}) translate(${-x}px,${-y}px)` }}
         >
           <svg className="set-links flow-links" width="1" height="1">
@@ -544,6 +641,7 @@ export function FlowView({ list, open, setOpen }) {
                   key={id}
                   className={
                     kind +
+                    (route?.links.has(id) ? " route" : "") +
                     (chosen === id ? " picked" : "") +
                     (target?.link === id ? " target" : "")
                   }
@@ -595,11 +693,32 @@ export function FlowView({ list, open, setOpen }) {
               }
             />
           ))}
+          {flow.links.map((l) => {
+            const a = nodes.get(l[0]),
+              b = nodes.get(l[1]);
+            return (
+              a &&
+              b && (
+                <LinkLabel
+                  key={linkKey(l)}
+                  id={linkKey(l)}
+                  a={a}
+                  b={b}
+                  from={byId.get(a.id)}
+                  to={byId.get(b.id)}
+                  onSelect={() => {
+                    setPicks([]);
+                    setLine(linkKey(l));
+                  }}
+                />
+              )
+            );
+          })}
           {middle?.a && middle?.b && !drag && (
             <div
               className="flow-link-tools"
               style={{
-                left: (middle.a.x + cardWidth + middle.b.x) / 2,
+                left: (middle.a.x + cardWidth + middle.b.x - 7) / 2,
                 top: (middle.a.y + middle.b.y + cardHeight) / 2,
               }}
             >
@@ -698,6 +817,26 @@ export function FlowView({ list, open, setOpen }) {
             </>
           )}
         </div>
+        {route && !drag && !linking && (
+          <div className="flow-route" role="group" aria-label="Selected route">
+            <span>
+              This route: {route.tracks.length} tracks · {total(route.tracks)}
+            </span>
+            <Button onClick={() => commit(route.next)}>Make main path</Button>
+            <Button
+              onClick={() =>
+                setModal({
+                  type: "create",
+                  kind: "playlist",
+                  ids: route.tracks.map((t) => t.id),
+                  name: list.name,
+                })
+              }
+            >
+              Save as playlist
+            </Button>
+          </div>
+        )}
         {!open && (
           <Button className="primary add-record" icon={Plus} onClick={browse}>
             Add track

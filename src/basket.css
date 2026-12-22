@@ -9,6 +9,8 @@
   padding: 8px 16px 10px;
   border-top: 1px solid var(--line);
   background: var(--base);
+  user-select: none;
+  -webkit-user-select: none;
 }
 .basket.over,
 .basket-toggle.over {
@@ -30,6 +32,24 @@
 }
 .basket header .spacer {
   flex: 1;
+}
+.basket-order {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+}
+.basket-order b {
+  color: var(--white);
+}
+.basket .match-rules {
+  flex: none;
+  margin: 0;
+}
+.basket li > .basket-next {
+  color: var(--accent);
 }
 .basket p {
   margin: auto;
@@ -152,4 +172,11 @@
 }
 .workspace:has(> .basket) > .set-board.expanded {
   bottom: calc(var(--bottom) + 128px);
+}
+/* Messages would otherwise cover the basket and block dragging from it. */
+.toast {
+  pointer-events: none;
+}
+.shell:has(.basket) .toast {
+  bottom: calc(var(--bottom) + 140px);
 }
