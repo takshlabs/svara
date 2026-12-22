@@ -67,7 +67,7 @@ ${ready ? `<div class="layout">
 <section class="card download" aria-labelledby="download-title">
 <h1 id="download-title">Download Svara.</h1>
 <p class="intro">Use your access code to download and activate Svara.</p>
-<form method="post" action="/download">
+<form method="post" action="/download?release=${release}">
 <label for="code">Access code</label>
 <input id="code" name="code" placeholder="Paste your code" required maxlength="36" autocomplete="off" spellcheck="false">
 <div class="actions">
@@ -127,6 +127,9 @@ export async function download(request, db, bucket, release = '') {
   if (request.method === 'GET') return showPage();
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'GET, POST' } });
   if (!ready) return showPage('', 503);
+  const requestedRelease = new URL(request.url).searchParams.get('release');
+  if (requestedRelease !== null && requestedRelease !== release)
+    return showPage('A different version is available. Select your system again.', 409);
   const length = Number(request.headers.get('content-length'));
   if (!length || length > 512) return showPage('Enter your access code and select your system.', 400);
 
