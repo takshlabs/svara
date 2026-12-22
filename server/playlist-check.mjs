@@ -9,6 +9,7 @@
 // must not import this file (the packaged app bundles imports into one file).
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { alikePairs } from "../src/copies.mjs";
 import { prepare, rules } from "../src/rules.mjs";
 import { playlistCheck } from "../src/playlist-check.mjs";
 import { learnedFork } from "../src/learn.mjs";
@@ -77,7 +78,7 @@ if (
     classic: rules.classic,
     learned: learnedFork(library.learned) ?? rules.learned,
   };
-  const ctx = prepare(library.tracks);
+  const ctx = prepare(library.tracks, alikePairs(library.tracks));
   const result = playlistCheck(ctx, library.lists, forks, skip);
   if (!result.playlists.length) {
     console.log("No playlists with two or more tracks to check.");

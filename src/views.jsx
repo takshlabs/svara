@@ -34,6 +34,7 @@ import {
 } from "./common";
 import { Art } from "./art";
 import { useSize } from "./explore-ui";
+import { onePerSong } from "./copies.mjs";
 import { match, describe } from "./music.mjs";
 import { TrackPicker } from "./track-picker";
 const signalWidth = 288;
@@ -166,18 +167,15 @@ function VinylTelemetry({ track }) {
 }
 
 function VinylMeta({ track }) {
-  const { tracks } = useApp();
+  const { tracks, songOf } = useApp();
   const matches = useMemo(
     () =>
-      tracks.reduce(
-        (count, candidate) =>
-          candidate.id !== track.id &&
-          match(track, candidate).score >= strongMatch
-            ? count + 1
-            : count,
-        0,
-      ),
-    [tracks, track],
+      onePerSong(
+        tracks.filter((other) => match(track, other).score >= strongMatch),
+        songOf,
+        [track.id],
+      ).length,
+    [tracks, track, songOf],
   );
   return (
     <div className="cover-meta">

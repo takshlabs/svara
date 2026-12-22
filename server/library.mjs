@@ -30,7 +30,8 @@ import {
   available as soundAvailable,
   soundVector,
 } from "../ml/clap.mjs";
-import { encodeVector, soundModel } from "../src/sound.mjs";
+import { alikePairs } from "../src/copies.mjs";
+import { encodeVector, soundModel, trackVector } from "../src/sound.mjs";
 import { cleanFlow, remove as removePlaces, withFlow } from "../src/flow.mjs";
 import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
@@ -373,7 +374,8 @@ export class Library {
       const retained = new Set(
         lists.flatMap((l) => l.chapters.flatMap((c) => c?.ids || [])),
       );
-      const tracks = [];
+      const tracks = [],
+        heard = [];
       let pendingProfiles = 0,
         soundCount = 0,
         soundPending = 0;
@@ -384,11 +386,23 @@ export class Library {
         if (!data) continue;
         const t = { ...data, path: row.path };
         if (needsProfile(t)) pendingProfiles++;
-        if (hasSound(t)) soundCount++;
+        if (hasSound(t)) {
+          soundCount++;
+          heard.push({ id: t.id, title: t.title, duration: t.duration, sound: t.sound });
+        }
         else if (t.path && !t.demo) soundPending++;
         if (!t.demo || retained.has(t.id))
           tracks.push(summary(t));
       }
+      // Comparing sounds takes a moment, and most edits don't touch what it depends on.
+      const key = heard
+        .map((t) => [t.id, t.title, t.duration, t.sound.v.slice(0, 24)].join("\t"))
+        .join("\n");
+      if (this.alike?.key !== key)
+        this.alike = {
+          key,
+          pairs: alikePairs(heard.map((t) => ({ ...t, vector: trackVector(t) }))),
+        };
       this.cache = { revision, tracks, pendingProfiles, soundCount, soundPending };
     }
     const { tracks, pendingProfiles, soundCount, soundPending } = this.cache;
@@ -404,6 +418,7 @@ export class Library {
       layout: this.setting("layout") || "list",
       setupPending: this.setting("setupPending") === true,
       mixes: this.setting("mixes") || {},
+      alike: this.alike.pairs,
       sound: { available: soundAvailable(), count: soundCount, pending: soundPending },
       matchRules: {
         fork: this.setting("matchFork") === "learned" ? "learned" : "classic",

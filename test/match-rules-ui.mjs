@@ -27,11 +27,20 @@ const lib = seedSoundDj(temp, (t) => ({
   demo: false,
   codec: "wav",
   sampleRate: 48000,
-  duration: 200,
+  // Different lengths: the same length and nearly the same sound means a copy.
+  duration: 120 + 3 * Number(t.id.slice(1)),
   cues: [],
   tags: [],
 }));
 lib.setting("setupPending", false);
+// Copies of songs: one named like a second download, one only alike by ear.
+for (const [id, of, title] of [
+  ["copy-name", "t10", "A - Tt10 (1)"],
+  ["copy-sound", "t20", "Unnamed"],
+]) {
+  const { path, ...track } = lib.get(of);
+  lib.save({ ...track, path: temp + "/" + id + ".wav", id, title });
+}
 lib.mutate({
   action: "basket",
   value: "add",
@@ -93,7 +102,7 @@ try {
   await dialog
     .getByText(
       available()
-        ? "All 200 tracks have a sound vector."
+        ? "All 202 tracks have a sound vector."
         : /Sound comparison is not installed/,
     )
     .waitFor();
@@ -146,9 +155,12 @@ try {
   await page.locator(".table.list .trackrow").first().click();
   await button("Matches").click();
 
-  // Back to Classic: Svara's own order, every copy listed.
+  // Back to Classic: Svara's own order, still one copy per song.
   await rules.getByText("Classic").click();
   await panel.getByText("Showing 12 of 199 matches").waitFor();
+  // The Track Graph shows each song once too, and never the song it starts from.
+  await page.locator('nav button[title="Track Graph"]').click();
+  await page.getByText(/^1–\d+ of 199/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     `Next-track rules UI passed in ${process.env.WEBKIT ? "WebKit" : "Chromium"}.`,

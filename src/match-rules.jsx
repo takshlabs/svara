@@ -2,6 +2,7 @@
 // score) and Learned (weights learned from the DJ's ordered playlists).
 import { useEffect, useMemo, useState } from "react";
 import { api, useApp } from "./common";
+import { onePerSong } from "./copies.mjs";
 import { match, rank } from "./music.mjs";
 import { prepare, scoreAll, suggest } from "./rules.mjs";
 import { learnedFork } from "./learn.mjs";
@@ -49,32 +50,30 @@ function useRules(tracks, active) {
                   vectors.has(t.id) ? { ...t, vector: vectors.get(t.id) } : t,
                 )
               : tracks,
+            library.alike,
           )
         : null,
-    [fork, active, tracks, vectors],
+    [fork, active, tracks, vectors, library.alike],
   );
   return { fork, ctx };
 }
 
-// Tracks to mix after t, best first, by the chosen rules. Classic keeps Svara's
-// order unchanged. Learned lists one copy per song.
+// Tracks to mix after t, best first, by the chosen rules, one copy per song. Classic
+// keeps Svara's own order.
 export function useRankedMatches(t, tracks, active) {
+  const { songOf } = useApp();
   const { fork, ctx } = useRules(tracks, active);
   return useMemo(() => {
     if (!t || !active) return [];
-    if (!fork || !ctx)
-      return rank(
-        tracks.filter((x) => x.id !== t.id),
-        t,
-      );
+    if (!fork || !ctx) return onePerSong(rank(tracks, t), songOf, [t.id]);
     return suggest(ctx, t.id, fork, Infinity).map((s) => s.track);
-  }, [t, tracks, active, fork, ctx]);
+  }, [t, tracks, active, fork, ctx, songOf]);
 }
 
 // A few tracks put in order as the next one after t, by the chosen rules. They are
 // scored against the whole library. Copies of t itself go last.
 export function useNextOrder(t, some, active) {
-  const { tracks } = useApp();
+  const { tracks, songOf } = useApp();
   const { fork, ctx } = useRules(tracks, active);
   return useMemo(() => {
     if (!t || !active) return some;
@@ -82,10 +81,9 @@ export function useNextOrder(t, some, active) {
     const scores = from === undefined ? null : scoreAll(ctx, from, fork);
     const score = new Map(
       some.map((x) => {
-        if (x.id === t.id) return [x.id, -Infinity];
+        if (songOf.get(x.id) === songOf.get(t.id)) return [x.id, -Infinity];
         if (!scores) return [x.id, match(t, x).score];
-        const i = ctx.index.get(x.id);
-        return [x.id, ctx.group[i] === ctx.group[from] ? -Infinity : scores[i]];
+        return [x.id, scores[ctx.index.get(x.id)]];
       }),
     );
     // Equal scores keep the order they came in; -Infinity can't be subtracted.
@@ -93,7 +91,7 @@ export function useNextOrder(t, some, active) {
       const [x, y] = [score.get(a.id), score.get(b.id)];
       return x === y ? 0 : y > x ? 1 : -1;
     });
-  }, [t, some, active, fork, ctx]);
+  }, [t, some, active, fork, ctx, songOf]);
 }
 
 // The Learned fork when it is chosen and has been learned, else null (Classic).

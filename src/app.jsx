@@ -61,6 +61,7 @@ import { Collection, PlaylistTree } from "./collection";
 import { Dialogs } from "./dialogs";
 import { LibrarySetup } from "./library-setup";
 import { harmony } from "./music.mjs";
+import { songGroups } from "./copies.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
 import "./style.css";
 import "./more.css";
@@ -205,6 +206,11 @@ function App() {
   }, []);
   const { tracks, lists, recent } = library;
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  // Copies of one song share a number, so lists of suggestions show each song once.
+  const songOf = useMemo(() => {
+    const { group } = songGroups(tracks, library.alike);
+    return new Map(tracks.map((t, i) => [t.id, group[i]]));
+  }, [tracks, library.alike]);
   const list = lists.find((l) => l.id === page);
   const view = nav.find((n) => n[0] === page);
   const title = list?.name || view?.[1] || "All Tracks";
@@ -620,6 +626,7 @@ function App() {
     job,
     tracks,
     byId,
+    songOf,
     rows,
     list,
     selected,

@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { alikePairs } from "../src/copies.mjs";
 import { prepare } from "../src/rules.mjs";
 import { learn } from "../src/learn.mjs";
 import { trackVector } from "../src/sound.mjs";
@@ -64,10 +65,14 @@ export const splitNames = (s) =>
 export function runLearn(dir, skip, progress) {
   const library = readLibrary(dir);
   const names = skip ?? library.skip;
-  return learn(prepare(library.tracks), library.lists, {
-    skip: names,
-    progress,
-  });
+  return learn(
+    prepare(library.tracks, alikePairs(library.tracks)),
+    library.lists,
+    {
+      skip: names,
+      progress,
+    },
+  );
 }
 
 // The settings a learn run writes, as [key, value] pairs.

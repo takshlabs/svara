@@ -8,7 +8,10 @@
 // score = classic * match/100 + sound * similarity + key * keyScore + bpm * bpmScore
 //
 // Moves are directed: a is playing, b comes next. That matters only for "+2".
+import { songGroups } from "./copies.mjs";
 import { match } from "./music.mjs";
+
+export { songKey } from "./copies.mjs";
 
 export const forks = ["classic", "learned"];
 
@@ -117,61 +120,15 @@ export function bpmScore(a, b, w = learnedStart) {
 
 // --- same song ------------------------------------------------------------------------
 
-// Parts of a title that don't make it a different recording: featuring credits,
-// "(Original Mix)" and friends, and bracketed release tags.
-const feat =
-  /[([]\s*(feat\.?|featuring|ft\.?|with)\s[^)\]]*[)\]]|\s(feat\.?|featuring|ft\.?)\s.*$/g;
-const tags =
-  /\[[^\]]*\]|\((original|extended|radio|clean|dirty|explicit)( mix| edit| version)?\)|original mix/g;
-const strip = (s) => s.replace(/[^a-z0-9]+/g, "");
-
-export function songKey(artist, title) {
-  if (!title) return null;
-  const t = strip(
-    String(title).toLowerCase().replace(feat, "").replace(tags, ""),
-  );
-  const a = strip(
-    String(artist ?? "")
-      .toLowerCase()
-      .replace(feat, ""),
-  );
-  return t ? a + "|" + t : null;
-}
-
 // Rekordbox, a file tag or the DJ's own edit; not Svara's own analysis.
 const trusted = (source) =>
   ["Rekordbox", "File tag", "Manual"].includes(source);
 
-// Group copies of one song (same normalised title, or the same audio file
-// fingerprint when the track has one), following chains: A has B's title, B is
-// C's file, so A, B and C are one song. Copies with an estimated tempo or key
-// take the value Rekordbox (or the DJ) gave another copy.
-export function prepare(tracks) {
-  const parent = new Map();
-  const find = (x) => {
-    while (true) {
-      if (!parent.has(x)) parent.set(x, x);
-      const p = parent.get(x);
-      if (p === x) return x;
-      parent.set(x, parent.get(p) ?? p);
-      x = p;
-    }
-  };
-  for (const t of tracks) {
-    const me = "id:" + t.id;
-    for (const k of [
-      t.fingerprint && "f:" + t.fingerprint,
-      songKey(t.artist, t.title) && "t:" + songKey(t.artist, t.title),
-    ])
-      if (k) parent.set(find(k), find(me));
-  }
-  const roots = new Map();
-  const group = new Int32Array(tracks.length);
-  tracks.forEach((t, i) => {
-    const r = find("id:" + t.id);
-    if (!roots.has(r)) roots.set(r, roots.size);
-    group[i] = roots.get(r);
-  });
+// Tracks ready for scoring. Copies of one song share a group (see copies.mjs), and a
+// copy with an estimated tempo or key takes the value Rekordbox (or the DJ) gave
+// another copy. `alike` holds the pairs that sound the same.
+export function prepare(tracks, alike) {
+  const { group, groups } = songGroups(tracks, alike);
   const known = new Map();
   tracks.forEach((t, i) => {
     const g = known.get(group[i]) ?? {};
@@ -188,7 +145,7 @@ export function prepare(tracks) {
     key[i] = trusted(t.keySource) || g.key === undefined ? t.key || "" : g.key;
   });
   const index = new Map(tracks.map((t, i) => [t.id, i]));
-  return { tracks, group, groups: roots.size, bpm, key, index };
+  return { tracks, group, groups, bpm, key, index };
 }
 
 // --- scoring --------------------------------------------------------------------------

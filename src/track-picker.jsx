@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Art } from "./art";
 import { BasketButton, Button, KeyTag, dragTracks, useApp } from "./common";
+import { onePerSong } from "./copies.mjs";
 import { describe, match } from "./music.mjs";
 import { relevance } from "./track-search.mjs";
 
@@ -85,6 +86,7 @@ export function TrackPicker({
 }) {
   const {
     tracks,
+    songOf,
     trackIndex,
     terms,
     query,
@@ -117,7 +119,7 @@ export function TrackPicker({
     const used = new Set(ids);
     return tracks.filter((t) => !used.has(t.id));
   }, [tracks, ids]);
-  const choices = useMemo(
+  const ranked = useMemo(
     () =>
       available
         .filter((track) => (!favorites || track.fav) && query(track))
@@ -169,6 +171,20 @@ export function TrackPicker({
       trackIndex,
       terms,
     ],
+  );
+  // Suggestions show each song once and leave out songs already here. A search or
+  // another order still lists every copy, so a particular one can be found.
+  const choices = useMemo(
+    () =>
+      sort === "match"
+        ? onePerSong(
+            ranked,
+            songOf,
+            [...ids, before?.id, after?.id].filter(Boolean),
+            (c) => c.track.id,
+          )
+        : ranked,
+    [ranked, sort, songOf, ids, before?.id, after?.id],
   );
   useLayoutEffect(() => {
     setPage(1);
