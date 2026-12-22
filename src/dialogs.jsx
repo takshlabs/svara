@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp, Button, Modal, Track, api } from "./common";
+import { addToFlow, chain, withFlow } from "./flow.mjs";
 import { exportedAt, useRekordboxExports } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
 import { matchesText, searchTerms, searchText } from "./track-search.mjs";
@@ -252,6 +253,12 @@ function AddDestination({ ids }) {
   async function choose(list, i) {
     setPending(true);
     try {
+      if (list.flow) {
+        await saveList(withFlow(list, addToFlow(list.flow, ids)));
+        notify("Added to " + list.name);
+        setModal(null);
+        return;
+      }
       const chapters = list.chapters.map((ch) => ({
         ...ch,
         ids: ch.ids.filter((id) => !ids.includes(id)),
@@ -652,13 +659,16 @@ export function Dialogs() {
                   ? { ...list, name }
                   : {
                       id: crypto.randomUUID(),
-                      ...(m.canvas && { canvas: true }),
+                      ...(m.layout === "Canvas" && { canvas: true }),
+                      ...(m.layout === "Flow" && {
+                        flow: chain([...new Set(ids)]),
+                      }),
                       kind,
                       name,
                       chapters: [
                         {
                           name: kind === "set" ? "Opening" : "Tracks",
-                          ids: m.canvas ? [...new Set(ids)] : ids || [],
+                          ids: m.layout ? [...new Set(ids)] : ids || [],
                           target: 0,
                         },
                       ],
@@ -673,14 +683,18 @@ export function Dialogs() {
                 {[
                   [ListMusic, "Classic", "Chapters"],
                   [Waypoints, "Canvas", "Two seed tracks"],
+                  [GitFork, "Flow", "Branching options"],
                 ].map(([Icon, label, hint]) => (
                   <button
                     type="button"
                     key={label}
                     aria-label={label}
-                    aria-pressed={!!m.canvas === (label === "Canvas")}
+                    aria-pressed={(m.layout ?? "Classic") === label}
                     onClick={() =>
-                      setModal({ ...m, canvas: label === "Canvas" })
+                      setModal({
+                        ...m,
+                        layout: label === "Classic" ? undefined : label,
+                      })
                     }
                   >
                     <Icon size={22} />

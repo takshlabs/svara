@@ -69,6 +69,9 @@ import "./explore.css";
 import "./studio.css";
 import { SetCanvas } from "./set-canvas";
 import "./set-canvas.css";
+import { FlowView } from "./flow";
+import { addToFlow, withFlow } from "./flow.mjs";
+import "./flow.css";
 import "./glass.css";
 import "./appearance.css";
 import "./layout.css";
@@ -153,7 +156,7 @@ function App() {
   }, []);
   const [rekordbox, setRekordbox] = useState(null);
   const reload = async () => {
-    await pendingBasket.current;
+    await pendingSaves.current;
     const lib = await api("library");
     setLibrary(lib);
     setRekordbox(lib.rekordboxXml);
@@ -203,7 +206,8 @@ function App() {
   const view = nav.find((n) => n[0] === page);
   const title = list?.name || view?.[1] || "All Tracks";
   const exploring = page === "map" || page === "graph";
-  const canvas = list?.kind === "set" && list.canvas;
+  const flow = list?.kind === "set" ? list.flow : undefined;
+  const canvas = list?.kind === "set" && (list.canvas || !!flow);
   const usesPicker = list && !list.origin;
   const trackIndex = useMemo(
     () => new Map(tracks.map((t) => [t.id, indexTrack(t)])),
@@ -336,6 +340,7 @@ function App() {
     }));
   };
   const change = async (payload) => {
+    await pendingSaves.current;
     await api("change", payload);
     await reload();
     setChecks([]);
@@ -343,16 +348,33 @@ function App() {
   const basket = library.basket ?? [];
   const basketIds = useMemo(() => new Set(basket), [basket]);
   // Show the change at once and save the edits one after another.
-  const pendingBasket = useRef(Promise.resolve());
-  function changeBasket(value, ids, update) {
-    setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
-    pendingBasket.current = pendingBasket.current
-      .then(() => api("change", { action: "basket", value, ids }))
+  const pendingSaves = useRef(Promise.resolve());
+  function queueSave(payload, problem) {
+    pendingSaves.current = pendingSaves.current
+      .then(() => api("change", payload))
       .catch(() => {
-        notify("Could not save the basket. Try again.");
+        notify(problem);
         // Not awaited: reload waits for this queue to finish.
         void reload();
       });
+  }
+  function changeBasket(value, ids, update) {
+    setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
+    queueSave(
+      { action: "basket", value, ids },
+      "Could not save the basket. Try again.",
+    );
+  }
+  function saveFlow(list, flow) {
+    const next = withFlow(list, flow);
+    setLibrary((lib) => ({
+      ...lib,
+      lists: lib.lists.map((l) => (l.id === next.id ? next : l)),
+    }));
+    queueSave(
+      { action: "save", list: next },
+      "Could not save the flow. Your last change was undone.",
+    );
   }
   const addToBasket = (ids) =>
     changeBasket("add", ids, (old) => [...new Set([...old, ...ids])]);
@@ -616,6 +638,7 @@ function App() {
     go,
     change,
     saveList,
+    saveFlow,
     basket,
     basketIds,
     addToBasket,
@@ -826,9 +849,15 @@ function App() {
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
                         const ids = droppedTracks(e).filter(
-                          (id) => !l.chapters.some((c) => c.ids.includes(id)),
+                          (id) =>
+                            !(l.flow
+                              ? l.flow.nodes.some((n) => n.id === id)
+                              : l.chapters.some((c) => c.ids.includes(id))),
                         );
-                        if (ids.length) {
+                        if (ids.length && l.flow) {
+                          saveList(withFlow(l, addToFlow(l.flow, ids)));
+                          notify("Added to " + l.name);
+                        } else if (ids.length) {
                           saveList({
                             ...l,
                             chapters: l.chapters.map((c, i) =>
@@ -887,9 +916,10 @@ function App() {
                 {!exploring && page !== "collection" && (
                   <p className="library-summary">
                     <span>
-                      {rows.length.toLocaleString()}{" "}
-                      {rows.length === 1 ? "track" : "tracks"}
+                      {(flow?.nodes ?? rows).length.toLocaleString()}{" "}
+                      {(flow?.nodes ?? rows).length === 1 ? "track" : "tracks"}
                     </span>
+                    {flow && <span>{rows.length} on the main path</span>}
                     <span>{total(rows)}</span>
                     {tempo && <span>{tempo}</span>}
                   </p>
@@ -954,7 +984,7 @@ function App() {
                           ))}
                         </div>
                       )}
-                      {undo && list && undo.id === list.id && (
+                      {undo && list && !flow && undo.id === list.id && (
                         <Button
                           onClick={async () => {
                             await change({ action: "save", list: undo });
@@ -995,7 +1025,7 @@ function App() {
                         <span>Filters</span>
                         {numFilters ? " (" + numFilters + ")" : ""}
                       </Button>
-                      {(table || list) && (
+                      {(table || list) && !flow && (
                         <Button
                           label="Smart Sort"
                           icon={Sparkles}
@@ -1083,6 +1113,13 @@ function App() {
             )}
             {page === "collection" ? (
               <Collection search={search} />
+            ) : flow ? (
+              <FlowView
+                key={page}
+                list={list}
+                open={pickerOpen}
+                setOpen={setPickerOpen}
+              />
             ) : canvas ? (
               <SetCanvas
                 key={page}

@@ -31,6 +31,7 @@ import {
   soundVector,
 } from "../ml/clap.mjs";
 import { encodeVector, soundModel } from "../src/sound.mjs";
+import { cleanFlow, remove as removePlaces, withFlow } from "../src/flow.mjs";
 import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
 const uid = () => randomUUID();
@@ -246,7 +247,11 @@ function cleanList(list, stored, valid) {
     if (stored && key in stored) record[key] = stored[key];
     else delete record[key];
   }
-  return record;
+  if (list.flow == null) {
+    delete record.flow;
+    return record;
+  }
+  return withFlow(record, cleanFlow(list.flow, valid));
 }
 
 export class Library {
@@ -546,7 +551,12 @@ export class Library {
         for (const l of this.lists()) {
           for (const c of l.chapters)
             c.ids = c.ids.filter((x) => !removed.has(x));
-          this.saveList(l);
+          const lost = l.flow?.nodes
+            .filter((n) => removed.has(n.id))
+            .map((n) => n.key);
+          this.saveList(
+            lost?.length ? withFlow(l, removePlaces(l.flow, lost)) : l,
+          );
         }
       } else throw Error("Unknown operation");
     });

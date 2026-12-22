@@ -75,7 +75,12 @@ export function BasketTray({ close }) {
   const picked = picks.filter((id) => basket.includes(id));
   // Tracks already placed in the set or playlist that is open.
   const used = useMemo(
-    () => new Set(list && !list.origin && list.chapters.flatMap((c) => c.ids)),
+    () =>
+      new Set(
+        list?.flow
+          ? list.flow.nodes.map((n) => n.id)
+          : list && !list.origin && list.chapters.flatMap((c) => c.ids),
+      ),
     [list],
   );
   const ids = picked.length ? picked : tracks.map((t) => t.id);
