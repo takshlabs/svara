@@ -27,6 +27,8 @@ import {
   useApp,
   Button,
   Fav,
+  BasketButton,
+  dragTracks,
   KeyTag,
   time,
   Track,
@@ -725,10 +727,13 @@ export function Inspector({ trigger }) {
                 className="mini"
                 key={m.id}
                 title={describe(t, m)}
+                draggable
+                onDragStart={(e) => dragTracks(e, [m.id])}
                 onClick={() => select(m)}
               >
                 <Track t={m} />
                 <em>{match(t, m).score}/100</em>
+                <BasketButton t={m} size={13} />
                 <Button
                   icon={Play}
                   size={13}

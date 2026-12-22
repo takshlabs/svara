@@ -47,6 +47,7 @@ The Aeonik Fono font is a local licensed asset. The browser uses fallback fonts 
 | `node server/sound-vectors.mjs "/path/to/app data"` | Find CLAP sound vectors for tracks without one, as Settings → Library does. Needs `ml/clap-audio.onnx` and ONNX Runtime (`ml/README.md`). Close Svara first. Writes only each track's `sound` field. |
 | `npm run test:finding` | Track discovery and insertion, playlist picking, transition search, and destination search. Set `WEBKIT=1` to run it in WebKit. |
 | `npm run test:rules-ui` | Next-track rules: the Classic/Learned switch, learning from playlists in Settings, and Learned ranking by stored sound vectors. Set `WEBKIT=1` to run it in WebKit. |
+| `npm run test:basket-ui` | The basket: adding from rows, the menu and by dragging, selecting several tracks, dropping onto sets, and saving. Set `WEBKIT=1` to run it in WebKit. |
 | `node test/ui-collection.mjs "/path/to/app data"` | Layout, playback, rescan, and XML export against a copy of the linked collection |
 | `node test/preview-audit.mjs "/path/to/app data"` | Preview plans for the linked collection and render checks across source formats |
 | `Svara.app/Contents/MacOS/Svara --smoke-test` | Native startup with a temporary library |

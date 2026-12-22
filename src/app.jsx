@@ -41,8 +41,18 @@ import {
   ChevronDown,
   PanelLeft,
   RefreshCw,
+  ShoppingBasket,
 } from "lucide-react";
-import { Context, api, Button, total, Empty, modKey } from "./common";
+import {
+  Context,
+  api,
+  Button,
+  total,
+  Empty,
+  modKey,
+  droppedTracks,
+} from "./common";
+import { BasketToggle, BasketTray } from "./basket";
 import { Rows, SetView, Groups } from "./views";
 import { ScatterMap } from "./scatter";
 import { TrackGraph } from "./track-graph";
@@ -64,6 +74,7 @@ import "./appearance.css";
 import "./layout.css";
 import "./track-picker.css";
 import "./library-setup.css";
+import "./basket.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -126,6 +137,7 @@ function App() {
     [manualNav, setCollapsed] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(true);
   const pickerField = useRef(null);
+  const [basketOpen, setBasketOpen] = useState(false);
   const collapsed = manualNav ?? narrow;
   useEffect(() => {
     setCollapsed(null);
@@ -141,6 +153,7 @@ function App() {
   }, []);
   const [rekordbox, setRekordbox] = useState(null);
   const reload = async () => {
+    await pendingBasket.current;
     const lib = await api("library");
     setLibrary(lib);
     setRekordbox(lib.rekordboxXml);
@@ -327,6 +340,24 @@ function App() {
     await reload();
     setChecks([]);
   };
+  const basket = library.basket ?? [];
+  const basketIds = useMemo(() => new Set(basket), [basket]);
+  // Show the change at once and save the edits one after another.
+  const pendingBasket = useRef(Promise.resolve());
+  function changeBasket(value, ids, update) {
+    setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
+    pendingBasket.current = pendingBasket.current
+      .then(() => api("change", { action: "basket", value, ids }))
+      .catch(() => {
+        notify("Could not save the basket. Try again.");
+        // Not awaited: reload waits for this queue to finish.
+        void reload();
+      });
+  }
+  const addToBasket = (ids) =>
+    changeBasket("add", ids, (old) => [...new Set([...old, ...ids])]);
+  const removeFromBasket = (ids) =>
+    changeBasket("remove", ids, (old) => old.filter((id) => !ids.includes(id)));
   const saveList = async (next) => {
     await change({ action: "save", list: next });
     setUndo(list && list.id === next.id ? list : null);
@@ -585,6 +616,10 @@ function App() {
     go,
     change,
     saveList,
+    basket,
+    basketIds,
+    addToBasket,
+    removeFromBasket,
     query,
     trackIndex,
     terms,
@@ -745,6 +780,7 @@ function App() {
                 />
               </span>
             )}
+            <BasketToggle open={basketOpen} setOpen={setBasketOpen} />
             <Button
               icon={Upload}
               label="Import Music"
@@ -789,12 +825,14 @@ function App() {
                       onClick={() => go(l.id)}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
-                        const id = e.dataTransfer.getData("track");
-                        if (id && !l.chapters.some((c) => c.ids.includes(id))) {
+                        const ids = droppedTracks(e).filter(
+                          (id) => !l.chapters.some((c) => c.ids.includes(id)),
+                        );
+                        if (ids.length) {
                           saveList({
                             ...l,
                             chapters: l.chapters.map((c, i) =>
-                              i ? c : { ...c, ids: c.ids.concat(id) },
+                              i ? c : { ...c, ids: c.ids.concat(ids) },
                             ),
                           });
                           notify("Added to " + l.name);
@@ -870,6 +908,14 @@ function App() {
                       >
                         Add to
                       </Button>
+                      <Button
+                        icon={ShoppingBasket}
+                        label="Add selected to basket"
+                        onClick={() => {
+                          addToBasket(checks);
+                          setChecks([]);
+                        }}
+                      />
                       <Button
                         icon={Trash2}
                         label="Remove tracks"
@@ -1092,6 +1138,7 @@ function App() {
                 <Rows key={page + layout} rows={rows} />
               </>
             )}
+            {basketOpen && <BasketTray close={() => setBasketOpen(false)} />}
           </div>
           <AnimatePresence initial={false}>
             {details && <Inspector key="inspector" trigger={detailsButton} />}

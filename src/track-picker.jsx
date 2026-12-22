@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { Art } from "./art";
-import { Button, KeyTag, useApp } from "./common";
+import { BasketButton, Button, KeyTag, dragTracks, useApp } from "./common";
 import { describe, match } from "./music.mjs";
 import { relevance } from "./track-search.mjs";
 
@@ -28,7 +28,7 @@ function PickRow({ track, score, before, adding, add }) {
     <div
       className="set-pick"
       draggable
-      onDragStart={(e) => e.dataTransfer.setData("track", track.id)}
+      onDragStart={(e) => dragTracks(e, [track.id])}
     >
       <div className="pick-cover">
         <Art t={track} />
@@ -61,6 +61,7 @@ function PickRow({ track, score, before, adding, add }) {
           onClick={() => setModal({ type: "preview", a: before, b: track })}
         />
       )}
+      <BasketButton t={track} size={15} />
       <Button
         className="pick-add"
         icon={Plus}

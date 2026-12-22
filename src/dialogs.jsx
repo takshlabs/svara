@@ -16,6 +16,7 @@ import {
   Download,
   Heart,
   GitFork,
+  ShoppingBasket,
   Check,
   ChevronRight,
   ArrowRight,
@@ -346,6 +347,9 @@ export function Dialogs() {
     rows,
     setOrder,
     openGraph,
+    basketIds,
+    addToBasket,
+    removeFromBasket,
   } = useApp();
   if (!m) return null;
   const { type, t, list, ids, ci } = m;
@@ -405,6 +409,14 @@ export function Dialogs() {
               "Add to playlist or DJ set",
               ListPlus,
               () => setModal({ type: "add", ids: [t.id] }),
+            ],
+            [
+              basketIds.has(t.id) ? "Remove from basket" : "Add to basket",
+              ShoppingBasket,
+              () => {
+                (basketIds.has(t.id) ? removeFromBasket : addToBasket)([t.id]);
+                close();
+              },
             ],
             [
               "Show track graph",

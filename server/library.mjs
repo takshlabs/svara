@@ -392,6 +392,7 @@ export class Library {
       pendingProfiles,
       lists,
       recent: this.setting("recent") || [],
+      basket: this.setting("basket") || [],
       dir: this.dir,
       collection: this.setting("collection"),
       appearance: appearance(this.setting("appearance")),
@@ -505,7 +506,15 @@ export class Library {
         this.setting("layout", value);
       else if (action === "match-fork" && ["classic", "learned"].includes(value))
         this.setting("matchFork", value);
-      else if (action === "save") {
+      else if (action === "basket" && ["add", "remove"].includes(value)) {
+        if (!Array.isArray(ids)) throw Error("Invalid basket");
+        const known = this.db.prepare("SELECT 1 FROM tracks WHERE id=?");
+        const basket = new Set(this.setting("basket") || []);
+        for (const id of ids)
+          if (value === "remove") basket.delete(id);
+          else if (typeof id === "string" && known.get(id)) basket.add(id);
+        this.setting("basket", [...basket]);
+      } else if (action === "save") {
         const valid = new Set(
           this.db
             .prepare("SELECT id FROM tracks")
@@ -528,6 +537,10 @@ export class Library {
         for (const key of Object.keys(mixes))
           if (JSON.parse(key).some((id) => removed.has(id))) delete mixes[key];
         this.setting("mixes", mixes);
+        this.setting(
+          "basket",
+          (this.setting("basket") || []).filter((id) => !removed.has(id)),
+        );
         for (const id of removed)
           this.db.prepare("DELETE FROM tracks WHERE id=?").run(id);
         for (const l of this.lists()) {
