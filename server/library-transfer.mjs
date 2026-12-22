@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, link, mkdtemp, open, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, win32 } from "node:path";
@@ -16,11 +17,14 @@ async function addFile(insert, kind, name, path, signal) {
   const info = await lstat(path).catch((error) => {
     if (error.code !== "ENOENT") throw error;
   });
-  if (!info?.isFile()) return false;
+  if (!info?.isFile()) return null;
+  const hash = createHash("sha256");
   let part = 0;
-  for await (const data of createReadStream(path, { highWaterMark: chunkSize, signal }))
+  for await (const data of createReadStream(path, { highWaterMark: chunkSize, signal })) {
+    hash.update(data);
     insert.run(kind, name, part++, data);
-  return part > 0;
+  }
+  return part ? hash.digest("hex") : null;
 }
 
 export async function exportLibrary(library, transfer, signal) {
@@ -34,21 +38,28 @@ export async function exportLibrary(library, transfer, signal) {
       CREATE TABLE svara_audio(id TEXT PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE svara_assets(kind TEXT, name TEXT, part INTEGER, data BLOB,
         PRIMARY KEY(kind, name, part));
+      CREATE TABLE svara_checksums(kind TEXT, name TEXT, digest TEXT NOT NULL,
+        PRIMARY KEY(kind, name));
       BEGIN;
+      DELETE FROM settings WHERE k IN ('importQueue','importProgress');
     `);
     archive.prepare("INSERT INTO svara_backup VALUES (?, ?)").run(formatVersion, process.platform);
     const insert = archive.prepare("INSERT INTO svara_assets VALUES (?, ?, ?, ?)");
+    const checksum = archive.prepare("INSERT INTO svara_checksums VALUES (?, ?, ?)");
     const reference = archive.prepare("INSERT INTO svara_audio VALUES (?, ?)");
     const audioDir = join(library.dir, "audio");
     for (const row of archive.prepare("SELECT id, path FROM tracks").all()) {
       signal.throwIfAborted();
       if (!trackId.test(row.id)) throw invalid();
-      await addFile(insert, "covers", row.id + ".jpg", library.cover(row.id), signal);
+      const cover = await addFile(insert, "covers", row.id + ".jpg", library.cover(row.id), signal);
+      if (cover) checksum.run("covers", row.id + ".jpg", cover);
       if (row.path && trackPathKey(dirname(row.path)) === trackPathKey(audioDir)) {
         const name = basename(row.path);
         if (uploadName.test(name) && audioFile.test(name)) {
-          if (!await addFile(insert, "audio", name, row.path, signal))
+          const digest = await addFile(insert, "audio", name, row.path, signal);
+          if (!digest)
             throw Error("A copy of an imported audio file is missing. Restore the file and try again.");
+          checksum.run("audio", name, digest);
           reference.run(row.id, name);
         }
       }
@@ -67,7 +78,7 @@ function objectData(data, id) {
 }
 
 export function canRestoreLibrary(library) {
-  return library.setting("setupPending") === true && !library.job.busy &&
+  return library.setting("setupPending") === true && !library.job.busy && !library.job.paused &&
     !library.db.prepare("SELECT 1 FROM tracks WHERE path IS NOT NULL LIMIT 1").get() &&
     library.lists().every((list) => list.demo && !list.localEdits);
 }
@@ -100,6 +111,10 @@ export async function restoreLibrary(library, path, signal) {
     }
     const audioFiles = new Set(audioNames.values());
     const files = archive.prepare("SELECT DISTINCT kind, name FROM svara_assets").all();
+    const hasChecksums = archive.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='svara_checksums'").get();
+    const checksum = hasChecksums && archive.prepare("SELECT digest FROM svara_checksums WHERE kind=? AND name=?");
+    if (checksum && archive.prepare("SELECT count(*) AS total FROM svara_checksums").get().total !== files.length)
+      throw invalid();
     const chunks = archive.prepare("SELECT part, data FROM svara_assets WHERE kind=? AND name=? ORDER BY part");
     for (const { kind, name } of files) {
       signal.throwIfAborted();
@@ -107,6 +122,7 @@ export async function restoreLibrary(library, path, signal) {
           !(kind === "covers" && coverName.test(name) && ids.has(name.slice(0, -4))))
         throw invalid();
       const temp = join(staging, name);
+      const hash = checksum ? createHash("sha256") : null;
       const handle = await open(temp, "wx");
       try {
         let part = 0;
@@ -114,11 +130,13 @@ export async function restoreLibrary(library, path, signal) {
           signal.throwIfAborted();
           if (chunk.part !== part++ || !(chunk.data instanceof Uint8Array) ||
               !chunk.data.length || chunk.data.length > chunkSize) throw invalid();
+          hash?.update(chunk.data);
           await handle.writeFile(chunk.data);
         }
       } finally {
         await handle.close();
       }
+      if (hash && hash.digest("hex") !== checksum.get(kind, name)?.digest) throw invalid();
       const dest = join(library.dir, kind, name);
       try {
         await link(temp, dest);
@@ -179,7 +197,8 @@ export async function restoreLibrary(library, path, signal) {
       const setting = library.db.prepare("INSERT INTO settings VALUES (?, ?)");
       for (const { id, path, data } of tracks) track.run(id, path, data);
       for (const { id, data } of lists) list.run(id, data);
-      for (const { k, v } of settings) setting.run(k, v);
+      for (const { k, v } of settings)
+        if (k !== "importQueue" && k !== "importProgress") setting.run(k, v);
       library.setting("initialized", true);
       library.setting("setupPending", false);
     });

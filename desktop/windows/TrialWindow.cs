@@ -20,6 +20,7 @@ internal sealed class TrialWindow : Form
         Text = "Opening Svara…",
     };
     private bool showingLicense = true;
+    private bool pickerOpen;
 
     internal TrialWindow()
     {
@@ -190,7 +191,17 @@ internal sealed class TrialWindow : Form
             {
                 var mode = picker.Single();
                 response.Dispose();
-                response = await service.PrepareAsync(mode, Pick(mode), closing.Token);
+                response = null;
+                if (pickerOpen)
+                {
+                    args.Response = view.CoreWebView2.Environment.CreateWebResourceResponse(
+                        new MemoryStream(Encoding.UTF8.GetBytes("{\"error\":\"Close the open file chooser and try again.\"}")),
+                        409, "Conflict", "Content-Type: application/json\r\nCache-Control: no-store");
+                    return;
+                }
+                pickerOpen = true;
+                try { response = await service.PrepareAsync(mode, Pick(mode), closing.Token); }
+                finally { pickerOpen = false; }
             }
             var body = await response.Content.ReadAsStreamAsync(closing.Token);
             var stream = new WebResponseStream(response, body);

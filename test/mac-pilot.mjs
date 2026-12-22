@@ -1,13 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { demo, render } from "../server/demo.mjs";
 import { Library } from "../server/library.mjs";
 import { exportLibrary } from "../server/library-transfer.mjs";
 
 const [home, mode = "import"] = process.argv.slice(2);
-if (!home || !isAbsolute(home) || !["import", "restore", "restart"].includes(mode))
-  throw Error("Provide an absolute QA folder and import, restart, or restore mode.");
+if (!home || !isAbsolute(home) || !["import", "restore", "restart", "resume"].includes(mode))
+  throw Error("Provide an absolute QA folder and import, restart, resume, or restore mode.");
 
 const helper = `
 const assert = (ok, message) => { if (!ok) throw Error(message); };
@@ -33,7 +34,25 @@ async function api(path, data = {}) {
 }
 `;
 
-if (mode === "restart") {
+if (mode === "resume") {
+  const path = join(home, "Interrupted Mac fixture.wav");
+  await writeFile(path, render({ ...demo().tracks[1], duration: 3 }));
+  const library = new Library(join(home, "Svara data"));
+  const { token } = await library.prepare([{ path }]);
+  library.start({ token, selection: [0] });
+  library.jobController.abort();
+  while (library.job.busy) await delay(10);
+  if (!library.job.paused) throw Error("Could not prepare the interrupted import.");
+  library.db.close();
+  await writeFile(join(home, "studio.js"), helper + `
+(await waitFor(() => button("Resume import"), "Resume import")).click();
+await waitFor(() => document.querySelector(".table.list")?.textContent.includes("Interrupted Mac fixture"), "the resumed track");
+const library = await api("library");
+assert(library.tracks.some(t => t.title === "Native pilot fixture"), "The previous track was lost");
+assert(library.tracks.some(t => t.title === "Interrupted Mac fixture"), "The interrupted track was lost");
+return "Native Mac resumed an interrupted import and kept the previous library.";
+`);
+} else if (mode === "restart") {
   await writeFile(join(home, "studio.js"), helper + `
 await waitFor(() => document.querySelector(".table.list .trackrow"), "the imported library");
 const library = await api("library");
@@ -110,8 +129,11 @@ await api("change", { action: "save", list: {
   id: "svara-qa-set", name: "Native QA set", kind: "set", chapters: [{ name: "Opening", ids: [track.id, track.id] }],
 } });
 const { url } = await api("library-backup");
+const part = await fetch(url, { headers: { Range: "bytes=0-15" } });
+assert(part.status === 206 && (await part.arrayBuffer()).byteLength === 16, "Could not read part of the backup");
 const backup = await fetch(url);
 assert(backup.ok && (await backup.blob()).size > 4096, "Backup did not download");
+assert((await fetch(url, { method: "HEAD" })).ok, "Backup could not be opened again");
 return "Native Mac activation, auto-scan, picker cancellation, XML and folder selection, repeated import confirmation, cues, audio, sets, and backup passed.";
 `);
 }

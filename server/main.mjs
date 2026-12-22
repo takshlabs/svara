@@ -1,10 +1,10 @@
 import http from "node:http";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream } from "node:fs";
 import { join, extname, basename, dirname, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { Library } from "./library.mjs";
+import { Library, writeUpload } from "./library.mjs";
 import { existsSync, rmSync } from "node:fs";
 import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
@@ -85,7 +85,14 @@ const library = new Library(root),
   uploads = new Map(),
   sources = new Map(),
   sourceTokens = new Map();
-let backup, preparingBackup = false, restoring = false;
+let backup, preparingBackup = false, restoring = false, reviewing = 0;
+function releaseBackup(item) {
+  if (!item) return;
+  item.expired = true;
+  clearTimeout(item.timer);
+  if (backup === item) backup = undefined;
+  if (!item.readers) void rm(item.dir, { recursive: true, force: true }).catch(console.error);
+}
 function stopPilotWork() {
   pilotWork.abort();
   library.jobController?.abort();
@@ -114,16 +121,17 @@ const uploadLifetime = 3600e3;
 // Uploads that were never reviewed expire, and their copies go unless a track uses them.
 function expireUploads() {
   const cutoff = Date.now() - uploadLifetime;
+  const expired = new Set();
   for (const [token, file] of uploads) {
     if (file.created > cutoff) continue;
     uploads.delete(token);
-    // Uploads are stored by content hash, so a newer token can share the file.
-    const shared = [...uploads.values()].some((other) => other.path === file.path);
-    const used = shared || library.db
-      .prepare("SELECT 1 FROM tracks WHERE path=?")
-      .get(file.path);
-    if (!used) rmSync(file.path, { force: true });
+    expired.add(file.path);
   }
+  if (library.job.busy || library.job.paused || library.pending.size || reviewing || restoring) return;
+  for (const file of uploads.values()) expired.delete(file.path);
+  const used = library.db.prepare("SELECT 1 FROM tracks WHERE path=?");
+  for (const path of expired)
+    if (!used.get(path)) rmSync(path, { force: true });
 }
 const mime = {
   ".mp3": "audio/mpeg",
@@ -260,19 +268,19 @@ const server = http.createServer(async (req, res) => {
     const { pathname: p, searchParams: q } = new URL(req.url, origin);
     // Only the trial packager injects this middleware.
     if (typeof trialGate !== "undefined" && await trialGate(req, res, p, root, body, stopPilotWork)) return;
-    if (p === "/library-backup" && req.method === "GET") {
+    if (p === "/library-backup" && (req.method === "GET" || req.method === "HEAD")) {
       if (!backup || q.get("id") !== backup.id) {
         res.writeHead(404);
         return res.end();
       }
       const current = backup;
-      backup = undefined;
-      clearTimeout(current.timer);
+      current.readers++;
       res.setHeader("Content-Disposition", 'attachment; filename="Svara-Library.svara"');
       try {
         return await stream(req, res, current.path);
       } finally {
-        await rm(current.dir, { recursive: true, force: true });
+        current.readers--;
+        if (current.expired && !current.readers) releaseBackup(current);
       }
     }
     if (
@@ -320,16 +328,11 @@ const server = http.createServer(async (req, res) => {
         dir = await mkdtemp(join(root, ".backup-"));
         const path = await exportLibrary(library, dir, controller.signal);
         controller.signal.throwIfAborted();
-        if (backup) {
-          clearTimeout(backup.timer);
-          await rm(backup.dir, { recursive: true, force: true });
-        }
+        releaseBackup(backup);
         const id = randomUUID();
-        const timer = setTimeout(() => {
-          if (backup?.id === id) backup = undefined;
-          void rm(dir, { recursive: true, force: true }).catch(console.error);
-        }, 15 * 60_000).unref();
-        backup = { id, dir, path, timer };
+        const ready = { id, dir, path, readers: 0 };
+        ready.timer = setTimeout(() => releaseBackup(ready), 15 * 60_000).unref();
+        backup = ready;
         return send({ url: "/library-backup?id=" + id });
       } catch (error) {
         if (dir) await rm(dir, { recursive: true, force: true });
@@ -356,7 +359,7 @@ const server = http.createServer(async (req, res) => {
         } else {
           dir = await mkdtemp(join(root, ".upload-"));
           path = join(dir, "library.svara");
-          await pipeline(req, createWriteStream(path), { signal: controller.signal });
+          await writeUpload(path, [req], controller.signal);
         }
         return send(await restoreLibrary(library, path, controller.signal));
       } finally {
@@ -379,18 +382,22 @@ const server = http.createServer(async (req, res) => {
       return send({ token });
     }
     const b = await body(req);
+    if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/refresh-collection", "/audio-profiles"].includes(p))
+      throw Error("Wait for the library restore to finish.");
     switch (p) {
       case "/save-mix":
         return send(library.saveMix(b));
       case "/transition":
         return await transition(library, b, res);
-      case "/library":
+      case "/library": {
+        const rekordboxXml = await library.rekordboxStatus();
         return send({
           ...library.library(),
           picker: mac || win || !!desktopPipe,
           job: library.job,
-          rekordboxXml: await library.rekordboxStatus(),
+          rekordboxXml,
         });
+      }
       case "/rekordbox-exports": {
         const linked = library.setting("rekordboxXml")?.path;
         const found = await discoverRekordboxXml();
@@ -422,8 +429,12 @@ const server = http.createServer(async (req, res) => {
       case "/edit":
         return send(library.edit(b));
       case "/change":
+        if (preparingBackup && b.action === "remove")
+          throw Error("Wait for the library backup to finish before removing tracks.");
         library.mutate(b);
         return send();
+      case "/import-control":
+        return send(library.controlImport(b.action));
       case "/pick": {
         const role = b.mode === "music-folder" ? "music" : b.mode === "rekordbox-xml" ? "xml" :
           b.mode === "library-backup" ? "backup" : null;
@@ -449,15 +460,22 @@ const server = http.createServer(async (req, res) => {
         return send(files.length ? await library.prepare(files) : null);
       }
       case "/review": {
-        const selected = (b.sources || []).map((token) => sources.get(token));
-        if (selected.includes(undefined)) throw Error("Select the import sources again.");
-        for (const token of b.tokens || []) {
-          const file = uploads.get(token);
-          if (!file) throw Error("Select the import files again.");
-          uploads.delete(token);
-          selected.push(file);
+        const { sources: picked = [], tokens = [] } = b;
+        if (!Array.isArray(picked) || !Array.isArray(tokens) ||
+            !(picked.length || tokens.length) || new Set(tokens).size !== tokens.length)
+          throw Error("Select the import files again.");
+        const selected = picked.map((token) => sources.get(token));
+        if (selected.some((file) => !file || file.role === "backup"))
+          throw Error("Select the import sources again.");
+        const copied = tokens.map((token) => uploads.get(token));
+        if (copied.some((file) => !file || file.created <= Date.now() - uploadLifetime))
+          throw Error("Select the import files again.");
+        reviewing++;
+        try {
+          return send(await library.prepare([...selected, ...copied]));
+        } finally {
+          reviewing--;
         }
-        return send(await library.prepare(selected));
       }
       case "/import":
         library.start(b);

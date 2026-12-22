@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Check,
   Download,
@@ -70,8 +70,11 @@ export function SettingsDialog() {
   const [section, setSection] = useState("Appearance");
   const [saving, setSaving] = useState(false);
   const [backupError, setBackupError] = useState("");
+  const preparing = useRef(false);
 
   async function saveBackup() {
+    if (preparing.current) return;
+    preparing.current = true;
     setSaving(true);
     setBackupError("");
     try {
@@ -80,9 +83,10 @@ export function SettingsDialog() {
       link.href = url;
       link.download = "Svara-Library.svara";
       link.click();
-    } catch {
-      setBackupError("Could not prepare the backup. Try again.");
+    } catch (error) {
+      setBackupError(error.message || "Could not prepare the backup. Try again.");
     } finally {
+      preparing.current = false;
       setSaving(false);
     }
   }

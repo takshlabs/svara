@@ -53,8 +53,25 @@ test("A backup restores edits, repeated set positions, mixes, preferences, artwo
     await assert.rejects(restoreLibrary(next, file, signal), /during setup/);
 
     const archive = new DatabaseSync(file);
-    archive.exec("UPDATE svara_assets SET part=99 WHERE kind='audio' AND part=1");
+    archive.exec("UPDATE svara_assets SET data=zeroblob(length(data)) WHERE kind='audio' AND part=1");
     archive.close();
+    await assert.rejects(restoreLibrary(damaged, file, signal), /valid Svara library backup/);
+    assert.equal(damaged.library().tracks.length, 0);
+    const legacy = new DatabaseSync(file);
+    legacy.exec("DROP TABLE svara_checksums");
+    legacy.prepare("UPDATE svara_assets SET data=? WHERE kind='audio' AND part=1")
+      .run(buffer.subarray(1024 * 1024));
+    legacy.close();
+    const legacyTarget = new Library(join(dir, "legacy"));
+    try {
+      assert.equal((await restoreLibrary(legacyTarget, file, signal)).missing, 1);
+      assert.deepEqual(await readFile(legacyTarget.get(track.id).path), buffer);
+    } finally {
+      legacyTarget.db.close();
+    }
+    const outOfOrder = new DatabaseSync(file);
+    outOfOrder.exec("UPDATE svara_assets SET part=99 WHERE kind='audio' AND part=1");
+    outOfOrder.close();
     await assert.rejects(restoreLibrary(damaged, file, signal), /valid Svara library backup/);
     assert.equal(damaged.setting("setupPending"), true);
     assert.equal(damaged.library().tracks.length, 0);
@@ -119,8 +136,8 @@ test("An expired pilot still exports, and a fresh version restores", { timeout: 
       ]);
       const origin = String(line).trim();
       return {
-        get: (path) => fetch(origin + path),
-        post: (path, body) => fetch(origin + path, { method: "POST", headers, body }),
+        get: (path, options) => fetch(origin + path, options),
+        post: (path, body) => fetch(origin + path, { method: "POST", headers, body, duplex: "half" }),
         stop,
       };
     } catch (error) {
@@ -151,13 +168,36 @@ test("An expired pilot still exports, and a fresh version restores", { timeout: 
   assert.match(await (await reopened.get("/")).text(), /Save library backup/);
   assert.equal((await reopened.post("/library-restore")).status, 403);
   const { url } = await (await reopened.post("/library-backup")).json();
+  const prefix = await reopened.get(url, { headers: { Range: "bytes=0-15" } });
+  assert.equal(prefix.status, 206);
+  assert.equal((await prefix.arrayBuffer()).byteLength, 16);
   const download = await reopened.get(url);
   assert.equal(download.status, 200);
   assert.match(download.headers.get("content-disposition"), /attachment.*\.svara/);
   const file = await download.arrayBuffer();
+  assert.deepEqual(await (await reopened.get(url)).arrayBuffer(), file);
 
   const next = await start("server/main.mjs", "next");
-  const restored = await next.post("/library-restore", file);
+  let releaseUpload;
+  const uploadReady = new Promise((resolve) => { releaseUpload = resolve; });
+  async function* upload() {
+    yield new Uint8Array(file, 0, 16);
+    await uploadReady;
+    yield new Uint8Array(file, 16);
+  }
+  const restore = next.post("/library-restore", upload());
+  try {
+    let restoring = false;
+    for (let i = 0; i < 50 && !restoring; i++) {
+      const result = await next.post("/change", JSON.stringify({ action: "invalid-fixture" }));
+      restoring = /restore to finish/.test((await result.json()).error);
+      if (!restoring) await delay(20);
+    }
+    assert.ok(restoring, "Restore must block concurrent library writes");
+  } finally {
+    releaseUpload();
+  }
+  const restored = await restore;
   assert.deepEqual(await restored.json(), { restored: true, missing: 0 });
   const library = await (await next.post("/library")).json();
   assert.equal(library.setupPending, false);

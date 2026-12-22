@@ -109,6 +109,7 @@ function App() {
   const [explorePanel, setExplorePanel] = useState(false);
   const [library, setLibrary] = useState({ tracks: [], lists: [], recent: [] }),
     [loaded, setLoaded] = useState(false),
+    [startupError, setStartupError] = useState(false),
     [job, setJob] = useState({}),
     [notice, setNotice] = useState(""),
     [page, setPage] = useState("all"),
@@ -139,6 +140,8 @@ function App() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 4800);
   }, []);
+  const reviewPending = useRef(false);
+  const importControlPending = useRef(false);
   const [rekordbox, setRekordbox] = useState(null);
   const reload = async () => {
     const lib = await api("library");
@@ -147,6 +150,23 @@ function App() {
     setLoaded(true);
     return lib;
   };
+  async function openLibrary() {
+    setStartupError(false);
+    try {
+      const lib = await reload();
+      setLook(lib.appearance);
+      setLayout(lib.layout);
+      setJob(lib.job);
+      if (lib.recovery) {
+        const message = lib.recovery.backup
+          ? "Svara opened the latest usable library snapshot. Recent changes can be missing."
+          : "Svara saved the damaged library and opened a new library.";
+        notify(message);
+      }
+    } catch {
+      setStartupError(true);
+    }
+  }
   // Notice when Rekordbox writes the linked collection export again.
   useEffect(() => {
     const check = () => {
@@ -160,13 +180,33 @@ function App() {
       clearInterval(poll);
     };
   }, []);
-  async function reviewRekordbox() {
-    setBusy("Reading Rekordbox export…");
+  async function readImport(message, work) {
+    if (reviewPending.current || job.busy || job.paused) return;
+    reviewPending.current = true;
+    const from = modal;
+    let view = from;
+    if (from?.type === "import" && from.error) {
+      view = { ...from, error: "" };
+      setModal(view);
+    }
+    setBusy(message);
     try {
-      setModal({ type: "import", review: await api("rekordbox-update") });
+      const result = await work();
+      if (result?.token)
+        setModal((current) => current === view ? { type: "import", review: result } : current);
+    } catch (error) {
+      if (view?.type === "import")
+        setModal((current) => current === view ? { ...view, error: error.message } : current);
+      else notify(error.message);
     } finally {
+      reviewPending.current = false;
       setBusy("");
     }
+  }
+  function reviewRekordbox(source) {
+    return readImport("Reading Rekordbox export…", () => source
+      ? api("review", { sources: [source] })
+      : api("rekordbox-update"));
   }
   useEffect(() => {
     const error = (e) => {
@@ -177,11 +217,7 @@ function App() {
       e.preventDefault();
     };
     window.addEventListener("unhandledrejection", error);
-    reload().then((l) => {
-      setLook(l.appearance);
-      setLayout(l.layout);
-      setJob(l.job);
-    });
+    void openLibrary();
     return () => window.removeEventListener("unhandledrejection", error);
   }, []);
   const { tracks, lists, recent } = library;
@@ -413,46 +449,60 @@ function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  async function review(mode) {
-    setBusy("Reading library…");
-    try {
+  function review(mode) {
+    return readImport("Reading library…", async () => {
       const picked = await api("pick", { mode });
-      const r = picked.source
+      return picked.source
         ? await api("review", { sources: [picked.source.token] })
         : picked;
-      if (r.token) setModal({ type: "import", review: r });
-    } finally {
-      setBusy("");
-    }
+    });
   }
-  async function upload(files, role) {
+  function upload(files, role) {
     if (!files.length) return;
-    const tokens = [];
-    try {
+    return readImport("Copying files…", async () => {
+      const tokens = [];
       for (const f of files) {
         setBusy("Copying " + (tokens.length + 1) + " of " + files.length);
         const query = new URLSearchParams({ name: f.name });
         if (role) query.set("role", role);
         tokens.push((await api("upload?" + query, f)).token);
       }
-      setModal({ type: "import", review: await api("review", { tokens }) });
-    } finally {
-      setBusy("");
-    }
+      return api("review", { tokens });
+    });
   }
   async function startJob(params) {
     await api("import", params);
     setModal((current) => current?.review?.token === params.token ? null : current);
     setJob({ busy: true, done: 0, total: params.selection.length, setup: params.setup });
   }
+  async function controlImport(action) {
+    if (importControlPending.current) return;
+    importControlPending.current = true;
+    try {
+      const next = await api("import-control", { action });
+      setJob(next);
+      if (action === "discard") await reload();
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      importControlPending.current = false;
+    }
+  }
   useEffect(() => {
     if (!job.busy) return;
+    let cancelled = false;
     const id = setTimeout(async () => {
       try {
-        const j = await api("status");
-        setJob(j);
+        const j = await api("status", {}, AbortSignal.timeout(10000));
+        if (cancelled) return;
         if (!j.busy) {
           const l = await reload();
+          if (cancelled) return;
+          if (j.paused) {
+            setJob(j);
+            if (j.errors?.length) notify(j.errors.at(-1));
+            return;
+          }
           if (j.added && !j.setup) {
             go("recent");
             setActive(l.recent[0]);
@@ -462,18 +512,23 @@ function App() {
               ? `${j.updated} ${j.updated === 1 ? "track measured" : "tracks measured"}`
               : !j.added && j.updated
                 ? `${j.updated} ${j.updated === 1 ? "track" : "tracks"} updated from Rekordbox`
-                : `${j.added} ${j.added === 1 ? "track" : "tracks"} imported` +
+                : `${j.added ?? 0} ${j.added === 1 ? "track" : "tracks"} imported` +
                   (j.updated ? `, ${j.updated} updated` : "");
-          if (j.errors.length)
-            setModal({ type: "report", title, msg: j.errors });
+          if (j.errors?.length) {
+            notify(j.errors[0]);
+            setModal((current) => current ?? { type: "report", title, msg: j.errors });
+          }
           else notify(title);
         }
+        setJob(j);
       } catch {
-        setJob({});
-        notify("Could not read library job status.");
+        if (!cancelled) setJob({ ...job, reconnecting: true });
       }
-    }, 500);
-    return () => clearTimeout(id);
+    }, job.reconnecting ? 2500 : 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(id);
+    };
   }, [job]);
   async function doExport(ids, name, type, listId) {
     setBusy("Preparing export…");
@@ -574,8 +629,11 @@ function App() {
     checks,
     setChecks,
     review,
+    reviewRekordbox,
+    busy,
     upload,
     startJob,
+    controlImport,
     doExport,
     notify,
   };
@@ -680,9 +738,9 @@ function App() {
           </div>
           <div className="top-right">
             {job.busy ? (
-              <span className="status" title={job.name}>
+              <span className="status" title={job.name} role="status">
                 <LoaderCircle size={15} />
-                {job.total
+                {job.reconnecting ? "Reconnecting…" : job.total
                   ? (job.stage || "Analyzing") +
                     " " +
                     job.done +
@@ -700,13 +758,13 @@ function App() {
                 {library.collection?.root?.split(/[\\/]/).filter(Boolean).at(-1) || "Local library"}
               </button>
             )}
-            {rekordbox?.changed && !job.busy && (
+            {rekordbox?.changed && !job.busy && !job.paused && (
               <span className="rekordbox-update">
                 <Button
                   icon={RefreshCw}
                   disabled={!!busy}
                   title={"Review changes in " + rekordbox.name}
-                  onClick={reviewRekordbox}
+                  onClick={() => reviewRekordbox()}
                 >
                   <span>Rekordbox updated</span>
                 </Button>
@@ -720,11 +778,17 @@ function App() {
                 />
               </span>
             )}
+            {job.paused && (
+              <>
+                <Button onClick={() => controlImport("discard")}>Keep imported tracks only</Button>
+                <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
+              </>
+            )}
             <Button
               icon={Upload}
               label="Import Music"
               className="primary"
-              disabled={job.busy}
+              disabled={!loaded || !!busy || job.busy || job.paused}
               onClick={() => setModal({ type: "import" })}
             >
               <span>Import Music</span>
@@ -1025,6 +1089,11 @@ function App() {
               <ScatterMap rows={rows} />
             ) : page === "graph" && tracks.length ? (
               <TrackGraph key={graphSeed || "current"} rows={rows} />
+            ) : startupError ? (
+              <Empty>
+                <p role="alert">Svara could not open the library.</p>
+                <Button onClick={openLibrary}>Try again</Button>
+              </Empty>
             ) : !loaded ? (
               <div role="status" className="library-loading">
                 Loading library…

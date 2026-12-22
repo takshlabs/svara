@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileMusic, FolderOpen, Upload, X } from "lucide-react";
 import { api, Button, useApp } from "./common";
 
@@ -52,11 +52,12 @@ export function useRekordboxExports(enabled = true) {
 }
 
 export function LibrarySetup() {
-  const { library, change, job, setModal, finishRestore } = useApp();
+  const { library, change, job, setModal, finishRestore, controlImport } = useApp();
   const [sources, setSources] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const blocked = !!status || job.busy;
+  const working = useRef(false);
+  const blocked = !!status || job.busy || job.paused;
   const { found, scanning, failed, scanAgain } = useRekordboxExports();
   const selected = Object.values(sources).filter(Boolean);
 
@@ -74,7 +75,8 @@ export function LibrarySetup() {
   }
 
   async function act(message, work) {
-    if (blocked) return;
+    if (blocked || working.current) return;
+    working.current = true;
     setStatus(message);
     setError("");
     try {
@@ -82,6 +84,7 @@ export function LibrarySetup() {
     } catch (failure) {
       setError(failure.message);
     } finally {
+      working.current = false;
       setStatus("");
     }
   }
@@ -254,12 +257,19 @@ export function LibrarySetup() {
         {(status || job.busy) && (
           <div role="status" className="library-setup-progress">
             {status ||
-              (job.total
+              (job.reconnecting ? "Reconnecting to Svara…" : job.total
                 ? `Analyzing tracks (${job.done}/${job.total})`
                 : "Starting import…")}
             {job.busy && job.total > 0 && (
-              <progress max={job.total} value={job.done} />
+              <progress aria-label="Import progress" max={job.total} value={job.done} />
             )}
+          </div>
+        )}
+        {job.paused && (
+          <div className="library-setup-actions">
+            <p>Import interrupted. Svara checked {job.done} of {job.total} tracks.</p>
+            <Button onClick={() => controlImport("discard")}>Keep imported tracks only</Button>
+            <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
           </div>
         )}
         <div className="library-setup-actions">

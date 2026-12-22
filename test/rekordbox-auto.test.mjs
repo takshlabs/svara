@@ -23,11 +23,14 @@ test("Svara finds a Rekordbox export in Documents and offers updates when it cha
   writeFileSync(track, wav);
   const location = pathToFileURL(track).href.replace("file:///", "file://localhost/");
   const xml = join(home, "Documents", "rekordbox.xml");
-  const exportXml = (name, minutesAgo) => {
+  const exportXml = (name, minutesAgo, missing = false) => {
+    const extra = missing
+      ? `<TRACK TrackID="2" Name="Missing" Location="${pathToFileURL(join(music, "Missing.wav")).href}"/>`
+      : "";
     writeFileSync(xml, `<?xml version="1.0" encoding="UTF-8"?>
 <DJ_PLAYLISTS Version="1.0.0"><PRODUCT Name="rekordbox" Version="7.1.3" Company="AlphaTheta"/>
-<COLLECTION Entries="1"><TRACK TrackID="1" Name="${name}" Location="${location}" AverageBpm="124" Size="${wav.length}"/></COLLECTION>
-<PLAYLISTS><NODE Type="0" Name="ROOT"><NODE Type="1" Name="Warm up" KeyType="0"><TRACK Key="1"/></NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>`);
+<COLLECTION Entries="${missing ? 2 : 1}"><TRACK TrackID="1" Name="${name}" Location="${location}" AverageBpm="124" Size="${wav.length}"/>${extra}</COLLECTION>
+<PLAYLISTS><NODE Type="0" Name="ROOT"><NODE Type="1" Name="Warm up" KeyType="0"><TRACK Key="1"/><TRACK Key="${missing ? 2 : 1}"/></NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>`);
     const time = new Date(Date.now() - minutesAgo * 60000);
     utimesSync(xml, time, time);
   };
@@ -113,6 +116,15 @@ test("Svara finds a Rekordbox export in Documents and offers updates when it cha
   assert.equal(again.updated, 0);
   assert.equal((await call("/library")).tracks.find((x) => x.path === track).title, "Opener (Extended)");
   assert.equal((await call("/rekordbox-status")).changed, false);
+
+  const previous = (await call("/library")).lists[0];
+  assert.equal(previous.chapters[0].ids.length, 2);
+  exportXml("Opener (Extended)", 0, true);
+  const partial = await call("/rekordbox-update");
+  assert.equal(partial.entries.filter((entry) => entry.missing).length, 1);
+  await importReview(partial);
+  assert.deepEqual((await call("/library")).lists[0], previous);
+  assert.equal((await call("/rekordbox-status")).changed, true);
 
   exportXml("Opener (Radio)", -1);
   assert.equal((await call("/rekordbox-status")).changed, true);

@@ -10,7 +10,7 @@ export const modKey = /Mac|iPhone|iPad/.test(
   : "Ctrl";
 export const Context = createContext(null);
 export const useApp = () => useContext(Context);
-export async function api(path, data = {}) {
+export async function api(path, data = {}, signal) {
   const picker = window.webkit?.messageHandlers?.pick;
   if (path === "pick" && picker) {
     const result = await picker.postMessage(data.mode);
@@ -21,6 +21,7 @@ export async function api(path, data = {}) {
     method: "POST",
     headers: { "X-Taal": "1" },
     body: data instanceof File ? data : JSON.stringify(data),
+    signal,
   });
   const result = await res.json();
   if (!res.ok) throw Error(result.error);
@@ -103,7 +104,7 @@ export function Track({ t, children }) {
     </>
   );
 }
-export function Modal({ title, children, wide = false }) {
+export function Modal({ title, children, wide = false, error }) {
   const { setModal } = useApp();
   const ref = useRef();
   useEffect(() => {
@@ -124,6 +125,7 @@ export function Modal({ title, children, wide = false }) {
           <h2>{title}</h2>
           <Button label="Close" icon={X} onClick={() => setModal(null)} />
         </header>
+        {error && <p role="alert">{error}</p>}
         {children}
       </section>
     </dialog>

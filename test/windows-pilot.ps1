@@ -14,6 +14,8 @@ mkdirSync(dir, { recursive: true });
 const path = join(dir, "Pilot track.wav");
 const audio = render({ ...demo().tracks[0], duration: 4 });
 writeFileSync(path, audio);
+writeFileSync(join(dir, "Direct pilot fixture.wav"), render({ ...demo().tracks[1], duration: 3 }));
+writeFileSync(join(dir, "Interrupted pilot fixture.wav"), render({ ...demo().tracks[2], duration: 3 }));
 const url = pathToFileURL(path).href.replaceAll("&", "&amp;");
 const xml = `<DJ_PLAYLISTS><COLLECTION>
 <TRACK TrackID="1" Name="Pilot fixture" Location="${url}" AverageBpm="120" Size="${audio.length}">
@@ -80,8 +82,7 @@ function Click-SvaraButton($name) {
     (Find-SvaraElement $name $types::Button).GetCurrentPattern($invoke).Invoke()
 }
 
-function Select-RekordboxFile($path) {
-    $title = "Select a Rekordbox XML file"
+function Select-PilotFile($title, $path = $null) {
     $windowType = $condition::new($element::ControlTypeProperty, $types::Window)
     $dialogTitle = $condition::new($element::NameProperty, $title)
     $dialogFilter = [System.Windows.Automation.AndCondition]::new($windowType, $dialogTitle)
@@ -91,11 +92,15 @@ function Select-RekordboxFile($path) {
         if ($dialog) { break }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
-    if (-not $dialog) { throw "The Windows Rekordbox file dialog did not open" }
+    if (-not $dialog) { throw "The Windows dialog did not open: $title" }
 
     # The file name edit control can be absent from the dialog's UI Automation tree.
     $shell = New-Object -ComObject WScript.Shell
-    if (-not $shell.AppActivate($title)) { throw "Could not focus the Rekordbox file dialog" }
+    if (-not $shell.AppActivate($title)) { throw "Could not focus the Windows dialog: $title" }
+    if (-not $path) {
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        return
+    }
     [System.Windows.Forms.Clipboard]::SetText($path)
     [System.Windows.Forms.SendKeys]::SendWait('%n')
     [System.Windows.Forms.SendKeys]::SendWait('^a')
@@ -129,7 +134,7 @@ try {
     $null = Find-SvaraElement 'Import music to start your library.' $types::Text
     Click-SvaraButton 'Import Music'
     Click-SvaraButton 'Import Rekordbox XML'
-    Select-RekordboxFile (Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml')
+    Select-PilotFile 'Select a Rekordbox XML file' (Join-Path $env:SVARA_FIXTURE_DIR 'Rekordbox.xml')
     $null = Find-SvaraElement 'Review import' $types::Text
     Write-Output 'The Rekordbox review opened from the native picker.'
     Click-SvaraButton 'Import 1 track'
@@ -137,23 +142,52 @@ try {
     $null = Find-SvaraElement 'Pilot fixture'
     Write-Output 'The native picker and Rekordbox import passed on Windows.'
 
+    Click-SvaraButton 'Import Music'
+    Click-SvaraButton 'Choose files'
+    Select-PilotFile 'Select files for Svara'
+    Click-SvaraButton 'Choose files'
+    Select-PilotFile 'Select files for Svara' (Join-Path $env:SVARA_FIXTURE_DIR 'Direct pilot fixture.wav')
+    Click-SvaraButton 'Import 1 track'
+    $null = Find-SvaraElement 'Direct pilot fixture'
+    Write-Output 'The native picker could cancel, reopen, and import audio on Windows.'
+
     Close-Svara $app
+    @'
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+import { Library } from "./server/library.mjs";
+const library = new Library(join(process.env.LOCALAPPDATA, "Svara Pilot"));
+const path = join(process.env.SVARA_FIXTURE_DIR, "Interrupted pilot fixture.wav");
+const { token } = await library.prepare([{ path }]);
+library.start({ token, selection: [0] });
+library.jobController.abort();
+while (library.job.busy) await setTimeout(10);
+assert.equal(library.job.paused, true);
+library.db.close();
+'@ | node --input-type=module
+    if ($LASTEXITCODE) { throw 'Could not create the interrupted import fixture' }
     $app = Start-Process -FilePath $exe -PassThru
     $null = Find-SvaraElement 'ALL TRACKS' $types::Text
     $null = Find-SvaraElement 'Pilot fixture'
+    Click-SvaraButton 'Resume import'
+    $null = Find-SvaraElement 'Interrupted pilot fixture'
     @'
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 const db = new DatabaseSync(join(process.env.LOCALAPPDATA, "Svara Pilot", "library.sqlite"), { readOnly: true });
-const track = JSON.parse(db.prepare("SELECT data FROM tracks WHERE path IS NOT NULL").get().data);
+const track = JSON.parse(db.prepare("SELECT data FROM tracks WHERE json_extract(data, '$.title') = 'Pilot fixture'").get().data);
 assert.equal(track.title, "Pilot fixture");
 assert.equal(track.rekordbox.tempos[0].bpm, 120);
 assert.equal(track.cues[0].end, 0.8);
 assert.ok(Number.isFinite(track.audioProfile.integratedLufs));
 assert.ok(db.prepare("SELECT 1 FROM lists WHERE json_extract(data, '$.name') = 'Pilot playlist'").get());
+assert.ok(db.prepare("SELECT 1 FROM tracks WHERE json_extract(data, '$.title') = 'Direct pilot fixture'").get());
+assert.ok(db.prepare("SELECT 1 FROM tracks WHERE json_extract(data, '$.title') = 'Interrupted pilot fixture'").get());
+assert.ok(!db.prepare("SELECT 1 FROM settings WHERE k='importQueue'").get());
 db.close();
-console.log("The installed app analyzed the track and kept the library across restart.");
+console.log("The installed app kept the library across restart and resumed the interrupted import.");
 '@ | node --input-type=module
     if ($LASTEXITCODE) { throw 'The installed library did not contain the analysis and playlist' }
 } finally {

@@ -22,9 +22,14 @@ try {
     reducedMotion: "reduce",
   });
   const errors = [];
+  let openAttempts = 0;
   page.on("pageerror", (error) => errors.push(error.message));
   // Test browser file inputs without opening OS dialogs.
   await page.route("**/library", async (route) => {
+    if (++openAttempts === 1) {
+      await route.fulfill({ status: 502, json: { error: "Library temporarily unavailable" } });
+      return;
+    }
     const response = await route.fetch();
     await route.fulfill({
       response,
@@ -33,6 +38,8 @@ try {
   });
   await page.goto(url);
   const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("alert").getByText("Svara could not open the library.").waitFor();
+  await button("Try again").click();
   await page.getByRole("heading", { name: "Set up your library" }).waitFor();
   assert.equal(await button("Review import").isDisabled(), true);
   const setup = page.locator(".library-setup");
@@ -55,9 +62,20 @@ try {
         <NODE Type="1" Name="Opening" KeyType="0"><TRACK Key="1"/></NODE>
       </NODE></PLAYLISTS></DJ_PLAYLISTS>`),
   });
+  await page.route("**/review", async (route) => {
+    const response = await route.fetch();
+    const review = await response.json();
+    const unavailable = Array.from({ length: 140 }, (_, i) => ({
+      name: "Missing fixture " + (i + 1), path: "/missing/" + (i + 1) + ".wav", missing: true,
+    }));
+    await route.fulfill({ response, json: { ...review, entries: [...review.entries, ...unavailable] } });
+  }, { times: 1 });
   await button("Review import").click();
   await page.getByRole("heading", { name: "Review import" }).waitFor();
   await page.getByText("1 Rekordbox paths linked", { exact: false }).waitFor();
+  await button("Next").click();
+  await page.getByText("Missing fixture 140", { exact: false }).waitFor();
+  assert.equal(await button("Import 1 track").isEnabled(), true);
   await button("Cancel").click();
   await button("Review import").click();
   let submissions = 0;
@@ -76,7 +94,16 @@ try {
   });
   await page.getByRole("alert").getByText("Wait for the current library job to finish, then try again.").waitFor();
   assert.equal(submissions, 1);
+  let statusChecks = 0;
+  await page.route("**/status", async (route) => {
+    if (++statusChecks === 1) {
+      await route.fulfill({ status: 502, json: { error: "Status temporarily unavailable" } });
+      return;
+    }
+    await route.continue();
+  });
   await confirm.click();
+  await page.getByText("Reconnecting to Svara…", { exact: true }).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("heading", { name: "All Tracks" }).waitFor();
   await page.locator(".table.list .trackrow").getByText("Fixture").waitFor();
@@ -90,6 +117,7 @@ try {
   assert.equal(await page.title(), "Svara");
   assert.equal(await page.locator("html").getAttribute("data-style"), "ink");
   assert.equal(submissions, 2);
+  assert.ok(statusChecks > 1);
   assert.deepEqual(errors, []);
   console.log("Svara setup, combined import, and restart passed");
 } finally {

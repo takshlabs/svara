@@ -22,7 +22,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { useApp, Button, Modal, Track, api } from "./common";
+import { useApp, Button, Modal, Track } from "./common";
 import { exportedAt, useRekordboxExports } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
 import { matchesText, searchTerms, searchText } from "./track-search.mjs";
@@ -38,33 +38,30 @@ function Actions({ children }) {
     </div>
   );
 }
-function Submit({ children }) {
+function Submit({ children, disabled }) {
   return (
     <Actions>
-      <button className="btn primary">{children}</button>
+      <button className="btn primary" disabled={disabled}>{children}</button>
     </Actions>
   );
 }
 function Import() {
-  const { library, modal, setModal, review, upload, startJob, go } = useApp();
+  const { library, modal, setModal, review, reviewRekordbox, upload, startJob, go, busy } = useApp();
   const ref = useRef();
   const xmlInput = useRef();
   const submitting = useRef(false);
   const r = modal.review;
   const [skip, setSkip] = useState(new Set()),
-    [omit, setOmit] = useState(new Set()),
-    [reading, setReading] = useState(false);
+    [omit, setOmit] = useState(new Set());
   const [starting, setStarting] = useState(false);
+  const [reviewPage, setReviewPage] = useState(0);
   const [importError, setImportError] = useState("");
   const { found: exportsFound, scanning, failed, scanAgain } = useRekordboxExports(!r);
-  async function reviewExport(token) {
-    setReading(true);
-    try {
-      setModal({ type: "import", review: await api("review", { sources: [token] }) });
-    } finally {
-      setReading(false);
-    }
-  }
+  const selectFiles = (event, role) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    void upload(files, role);
+  };
   const flip = (value, update, i) => {
     const next = new Set(value);
     if (next.has(i)) next.delete(i);
@@ -72,6 +69,9 @@ function Import() {
     update(next);
   };
   if (r) {
+    const pageSize = 100;
+    const from = reviewPage * pageSize;
+    const reviewRows = r.lists.length + r.entries.length;
     const selection = r.entries.flatMap((t, i) =>
       t.missing || skip.has(i) ? [] : [i],
     );
@@ -108,7 +108,10 @@ function Import() {
           {r.errors.map((msg, i) => (
             <p key={i}>{msg}</p>
           ))}
-          {r.lists.map((name, i) => (
+          {!reviewRows && !r.errors.length && <p>No supported audio files were found.</p>}
+          {r.lists.slice(from, from + pageSize).map((name, index) => {
+            const i = from + index;
+            return (
             <label key={"p" + i}>
               <input
                 type="checkbox"
@@ -117,8 +120,11 @@ function Import() {
               />
               Playlist · {name}
             </label>
-          ))}
-          {r.entries.map((t, i) => (
+            );
+          })}
+          {r.entries.slice(Math.max(0, from - r.lists.length), Math.max(0, from + pageSize - r.lists.length)).map((t, index) => {
+            const i = Math.max(0, from - r.lists.length) + index;
+            return (
             <label key={i}>
               <input
                 type="checkbox"
@@ -132,8 +138,16 @@ function Import() {
                 <small>{t.path}</small>
               </div>
             </label>
-          ))}
+            );
+          })}
         </div>
+        {reviewRows > pageSize && (
+          <div className="actions">
+            <Button disabled={reviewPage === 0 || starting} onClick={() => setReviewPage(reviewPage - 1)}>Previous</Button>
+            <span role="status">{from + 1}–{Math.min(from + pageSize, reviewRows)} of {reviewRows}</span>
+            <Button disabled={from + pageSize >= reviewRows || starting} onClick={() => setReviewPage(reviewPage + 1)}>Next</Button>
+          </div>
+        )}
         <p>
           Check the paths before import. Svara keeps manual edits when it
           imports Rekordbox cues and beat grids.
@@ -157,6 +171,7 @@ function Import() {
       <p>In Rekordbox, select File → Export Collection in xml format.</p>
       <Button
         icon={ListMusic}
+        disabled={!!busy}
         onClick={() => library.picker ? review("rekordbox-xml") : xmlInput.current.click()}
       >
         Import Rekordbox XML
@@ -166,7 +181,7 @@ function Import() {
         ref={xmlInput}
         type="file"
         accept=".xml"
-        onChange={(e) => upload([...e.target.files], "xml")}
+        onChange={(event) => selectFiles(event, "xml")}
       />
       {library.collection && (
         <Button
@@ -187,9 +202,9 @@ function Import() {
               <Button
                 key={x.token}
                 icon={FileMusic}
-                disabled={reading}
+                disabled={!!busy}
                 title={x.folder + " · " + exportedAt(x.modified)}
-                onClick={() => reviewExport(x.token)}
+                onClick={() => reviewRekordbox(x.token)}
               >
                 {x.name} · {exportedAt(x.modified)}
               </Button>
@@ -209,16 +224,18 @@ function Import() {
         <>
           <p>Link files in their current location.</p>
           <div className="choices">
-            <Button icon={FileAudio} onClick={() => review("files")}>
+            <Button icon={FileAudio} disabled={!!busy} onClick={() => review("files")}>
               Choose files
             </Button>
-            <Button icon={FolderOpen} onClick={() => review("folder")}>
+            <Button icon={FolderOpen} disabled={!!busy} onClick={() => review("folder")}>
               Choose folder
             </Button>
           </div>
         </>
       )}
-      <button className="drop" onClick={() => ref.current.click()}>
+      {modal.error && <p role="alert">{modal.error}</p>}
+      {busy && <p role="status">{busy}</p>}
+      <button className="drop" disabled={!!busy} onClick={() => ref.current.click()}>
         <Upload />
         <strong>Drop files here or browse</strong>
         <small>Save a local copy.</small>
@@ -228,7 +245,7 @@ function Import() {
         ref={ref}
         type="file"
         multiple
-        onChange={(e) => upload([...e.target.files])}
+        onChange={selectFiles}
       />
       <details className="guide">
         <summary>Supported formats</summary>
@@ -362,14 +379,33 @@ export function Dialogs() {
     setOrder,
     openGraph,
   } = useApp();
+  const running = useRef(null);
+  const [pending, setPending] = useState(null);
+  const [failure, setFailure] = useState(null);
   if (!m) return null;
   const { type, t, list, ids, ci } = m;
-  const close = () => setModal(null);
+  const close = () => setModal((current) => current === m ? null : current);
+  const error = failure?.modal === m ? failure.message : "";
+  const busy = pending === m;
+  async function run(action) {
+    if (running.current) return;
+    running.current = m;
+    setPending(m);
+    setFailure(null);
+    try {
+      await action();
+      close();
+    } catch (failure) {
+      setFailure({ modal: m, message: failure.message });
+    } finally {
+      running.current = null;
+      setPending(null);
+    }
+  }
   const submit = (fn) => async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    await fn(data);
-    close();
+    await run(() => fn(data));
   };
   switch (type) {
     case "preview":
@@ -391,15 +427,13 @@ export function Dialogs() {
       );
     case "confirm":
       return (
-        <Modal title={m.title}>
+        <Modal title={m.title} error={error}>
           <p>{m.msg}</p>
           <Actions>
             <Button
               className="primary"
-              onClick={async () => {
-                await m.run();
-                close();
-              }}
+              disabled={busy}
+              onClick={() => run(m.run)}
             >
               Confirm
             </Button>
@@ -469,7 +503,7 @@ export function Dialogs() {
     case "cue": {
       const c = m.c;
       return (
-        <Modal title="Edit cue">
+        <Modal title="Edit cue" error={error}>
           <form
             onSubmit={submit((d) => {
               const time = Number(d.time),
@@ -539,14 +573,14 @@ export function Dialogs() {
                 ))}
               </select>
             </label>
-            <Submit>Save cue</Submit>
+            <Submit disabled={busy}>Save cue</Submit>
           </form>
         </Modal>
       );
     }
     case "edit":
       return (
-        <Modal title="Edit track" wide>
+        <Modal title="Edit track" wide error={error}>
           <form
             onSubmit={submit((d) =>
               edit([t.id], {
@@ -626,7 +660,7 @@ export function Dialogs() {
               <input name="notes" defaultValue={t.notes} />
             </label>
             {!t.demo && <small className="path">{t.path}</small>}
-            <Submit>Save changes</Submit>
+            <Submit disabled={busy}>Save changes</Submit>
           </form>
         </Modal>
       );
@@ -640,7 +674,7 @@ export function Dialogs() {
         ? (ch ? "Edit" : "New") + " chapter"
         : (list ? "Edit" : "New") + (kind === "set" ? " DJ set" : " playlist");
       return (
-        <Modal title={title}>
+        <Modal title={title} error={error}>
           <form
             onSubmit={submit(async (d) => {
               const name = d.name.trim();
@@ -724,7 +758,7 @@ export function Dialogs() {
                 Delete
               </Button>
             )}
-            <Submit>{list ? "Save" : "Create"}</Submit>
+            <Submit disabled={busy}>{list ? "Save" : "Create"}</Submit>
           </form>
         </Modal>
       );
@@ -733,7 +767,7 @@ export function Dialogs() {
       return <AddDestination ids={ids} />;
     case "filters":
       return (
-        <Modal title="Filter tracks">
+        <Modal title="Filter tracks" error={error}>
           <form
             onSubmit={submit((d) =>
               setFilters(

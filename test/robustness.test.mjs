@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { Library, schemaVersion } from "../server/library.mjs";
 import { inventory } from "../server/source.mjs";
 import { demo, render } from "../server/demo.mjs";
@@ -31,11 +33,66 @@ test("A damaged database is moved aside and the newest backup is restored", () =
   lib.edit({ ids: [id], patch: { title: "Before damage" } });
   lib.snapshot();
   lib.db.close();
+  writeFileSync(join(dir, "backups", "2099-01-01T00-00-00.000Z.sqlite"), "");
+  const orphan = join(dir, "audio", "c".repeat(64) + ".wav");
+  writeFileSync(orphan, "Audio from after the snapshot");
+  old(orphan);
   writeFileSync(join(dir, "library.sqlite"), Buffer.alloc(8192, 7));
   const restored = new Library(dir);
   assert.equal(restored.get(id).title, "Before damage");
+  assert.ok(existsSync(orphan));
   assert.ok(readdirSync(dir).some((name) => name.startsWith("library.damaged-")));
   restored.db.close();
+});
+
+test("An interrupted import resumes after reopening and keeps playlist order", { timeout: 20_000 }, async () => {
+  const dir = home();
+  let lib = new Library(dir);
+  async function until(check) {
+    for (let i = 0; i < 1000; i++) {
+      if (check()) return;
+      await delay(5);
+    }
+    assert.fail("Import did not reach the expected state");
+  }
+  try {
+    const wav = (index) => render({ ...demo().tracks[index], duration: 2 });
+    const first = await lib.upload(Readable.from([wav(0)]), "First.wav");
+    const second = await lib.upload(Readable.from([wav(1)]), "Second.wav");
+    const playlist = join(dir, "Set.m3u");
+    writeFileSync(playlist, [first.path, second.path, first.path].join("\n"));
+    const review = await lib.prepare([first, second, { path: playlist }]);
+    const request = { token: review.token, selection: [0, 1], playlists: [0], setup: true };
+    assert.throws(() => lib.start({ ...request, selection: [0, 0] }), /Invalid import selection/);
+    lib.start(request);
+    await until(() => lib.job.done >= 1);
+    assert.equal(lib.job.done, 1);
+    lib.jobController.abort();
+    await until(() => !lib.job.busy);
+    const id = lib.library().tracks[0].id;
+    old(second.path);
+    lib.db.close();
+
+    lib = new Library(dir);
+    assert.equal(lib.job.paused, true);
+    assert.equal(lib.job.done, 1);
+    assert.ok(existsSync(second.path));
+    lib.controlImport("resume");
+    await until(() => !lib.job.busy);
+    assert.deepEqual(lib.job.errors, []);
+    const library = lib.library();
+    assert.equal(library.setupPending, false);
+    assert.equal(library.tracks.length, 2);
+    const other = library.tracks.find((track) => track.id !== id);
+    assert.deepEqual(library.lists[0].chapters[0].ids, [id, other.id, id]);
+    assert.deepEqual(library.recent, [id, other.id]);
+    assert.equal(lib.setting("importQueue"), null);
+  } finally {
+    lib.jobController?.abort();
+    await until(() => !lib.job.busy);
+    lib.db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("One unreadable row or setting does not hide the rest of the library", () => {

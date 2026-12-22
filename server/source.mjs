@@ -185,7 +185,7 @@ export function applyXml(t, meta) {
     out.cueConflict = true;
   return out;
 }
-export function saveSourceLists(lib, lists, known, snapshot) {
+export function saveSourceLists(lib, lists, known, snapshot, incomplete = false) {
   const prior = new Map(lib.lists().map((list) => [list.id, list]));
   const seen = new Map(),
     saved = [];
@@ -205,7 +205,8 @@ export function saveSourceLists(lib, lists, known, snapshot) {
       omitted: l.paths.length - ids.length,
       chapters: [{ name: "Tracks", ids, target: 0 }],
     };
-    if (!prior.get(record.id)?.localEdits) lib.saveList(record);
+    const previous = prior.get(record.id);
+    if (!previous || (!previous.localEdits && !incomplete && !record.omitted)) lib.saveList(record);
     saved.push(record.id);
   }
   return saved;
@@ -351,7 +352,8 @@ export async function sync(
   lib.atomic(() => {
     for (const [old, live] of aliases)
       if (known.has(live)) known.set(old, known.get(live));
-    const lists = saveSourceLists(lib, rb.lists, known);
+    const incomplete = !!(job.errors.length || summary.issues.length || summary.warnings.length);
+    const lists = saveSourceLists(lib, rb.lists, known, undefined, incomplete);
     for (const l of lib.lists())
       if (
         l.origin === "rekordbox" &&
@@ -359,7 +361,7 @@ export async function sync(
         !l.localEdits &&
         !lists.includes(l.id) &&
         config.xml &&
-        !job.errors.length
+        !incomplete
       )
         lib.db.prepare("DELETE FROM lists WHERE id=?").run(l.id);
     calibrateCollection(lib, config.root);

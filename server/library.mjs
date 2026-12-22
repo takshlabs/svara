@@ -1,5 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
+import { pipeline } from "node:stream/promises";
+import { setImmediate } from "node:timers/promises";
 import { join, basename, extname, isAbsolute, win32 } from "node:path";
 import {
   mkdirSync,
@@ -11,6 +13,7 @@ import {
   readdirSync,
   copyFileSync,
   rmSync,
+  createWriteStream,
 } from "node:fs";
 import { stat, readdir, readFile } from "node:fs/promises";
 import { render } from "./demo.mjs";
@@ -103,6 +106,8 @@ const migrations = [
 ];
 export const schemaVersion = migrations.length;
 const keptBackups = 10;
+const managedCopy = /^[a-f0-9]{64}\.[a-z0-9]+$/i;
+const snapshotName = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z\.sqlite$/;
 const damaged = (error) =>
   /SQLITE_(CORRUPT|NOTADB)|malformed|not a database/i.test(
     `${error?.code} ${error?.errcode} ${error?.message}`,
@@ -147,7 +152,24 @@ function openFile(file) {
   }
 }
 
-// A damaged file is kept beside the library and the newest backup takes its place.
+function usableSnapshot(path) {
+  let db;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+    db.exec("PRAGMA trusted_schema=OFF");
+    if (db.prepare("PRAGMA quick_check(1)").get().quick_check !== "ok") return false;
+    db.prepare("SELECT id,path,data FROM tracks LIMIT 0").get();
+    db.prepare("SELECT id,data FROM lists LIMIT 0").get();
+    return db.prepare("SELECT v FROM settings WHERE k='initialized'").get()?.v === "true";
+  } catch (error) {
+    if (!damaged(error) && !/no such (table|column)/i.test(error.message)) throw error;
+    return false;
+  } finally {
+    db?.close();
+  }
+}
+
+// Keep the damaged file and recover from the newest usable snapshot.
 function openDatabase(dir) {
   const file = join(dir, "library.sqlite");
   try {
@@ -158,15 +180,17 @@ function openDatabase(dir) {
     for (const suffix of ["", "-wal", "-shm"])
       if (existsSync(file + suffix))
         renameSync(file + suffix, join(dir, `library.damaged-${stamp}.sqlite${suffix}`));
-    const backups = readdirSync(join(dir, "backups"))
-      .filter((name) => name.endsWith(".sqlite"))
-      .sort();
-    const latest = backups.at(-1);
-    if (latest) copyFileSync(join(dir, "backups", latest), file);
+    const backups = join(dir, "backups");
+    const latest = readdirSync(backups).filter((name) => snapshotName.test(name)).sort().reverse()
+      .find((name) => usableSnapshot(join(backups, name)));
+    if (latest) copyFileSync(join(backups, latest), file);
     console.error(
       `The library database was damaged and was moved aside. ${latest ? "Restored backup " + latest : "Started a new library"}.`,
     );
-    return openFile(file);
+    const db = openFile(file);
+    db.prepare("INSERT OR REPLACE INTO settings VALUES('recovery',?)")
+      .run(JSON.stringify({ backup: latest || null }));
+    return db;
   }
 }
 
@@ -241,6 +265,25 @@ function cleanList(list, stored, valid) {
   return record;
 }
 
+function selectedItems(items, indexes) {
+  if (!Array.isArray(indexes) || indexes.length > items.length ||
+      indexes.some((index) => !Number.isInteger(index) || index < 0 || index >= items.length) ||
+      new Set(indexes).size !== indexes.length)
+    throw Error("Invalid import selection. Review the files again.");
+  return indexes.map((index) => items[index]);
+}
+
+export async function writeUpload(path, streams, signal) {
+  const output = createWriteStream(path, { flags: "wx" });
+  const closed = new Promise((resolve) => output.once("close", resolve));
+  try {
+    await pipeline([...streams, output], { signal });
+  } finally {
+    output.destroy();
+    await closed;
+  }
+}
+
 export class Library {
   constructor(dir) {
     this.dir = dir;
@@ -253,7 +296,10 @@ export class Library {
         this.setting("setupPending", true);
       });
     this.pending = new Map();
-    this.job = { busy: false };
+    const progress = this.setting("importProgress");
+    this.job = progress
+      ? { ...progress, kind: "import", busy: false, paused: true }
+      : { busy: false };
     try {
       this.sweep();
     } catch (error) {
@@ -288,25 +334,32 @@ export class Library {
   }
   // Remove caches and copies that no track refers to, and files left by an interrupted write.
   sweep() {
+    const stale = Date.now() - 3600e3;
+    for (const item of readdirSync(this.dir, { withFileTypes: true })) {
+      if (!item.isDirectory() || !/^\.(backup|restore|upload)-[A-Za-z0-9]{6}$/.test(item.name)) continue;
+      const path = join(this.dir, item.name);
+      if (statSync(path).mtimeMs < stale) rmSync(path, { recursive: true, force: true });
+    }
+    if (this.job.paused || readdirSync(this.dir).some((name) => /^library\.damaged-.*\.sqlite$/.test(name))) return;
     const rows = this.db.prepare("SELECT id,path FROM tracks").all();
     const ids = new Set(rows.map((r) => r.id));
     const paths = new Set(rows.map((r) => r.path && trackPathKey(r.path)));
     // Leave recent files alone: another process may be creating them right now.
-    const settled = Date.now() - 3600e3;
     const remove = (path) => {
       try {
-        if (statSync(path).mtimeMs < settled) rmSync(path, { force: true });
+        if (statSync(path).mtimeMs < stale) rmSync(path, { force: true });
       } catch {}
     };
     for (const name of readdirSync(join(this.dir, "covers")))
-      if (!ids.has(name.replace(/\.jpg$/i, ""))) remove(join(this.dir, "covers", name));
+      if (/^[a-f0-9-]{36}\.jpg$/i.test(name) && !ids.has(name.slice(0, -4)))
+        remove(join(this.dir, "covers", name));
     for (const name of readdirSync(join(this.dir, "audio"))) {
       const path = join(this.dir, "audio", name);
       const transcode = /^([0-9a-f-]{36})\.m4a$/i.exec(name);
       if (name.endsWith(".part") || name.endsWith(".part.m4a")) remove(path);
       else if (transcode) {
         if (!ids.has(transcode[1])) remove(path);
-      } else if (!paths.has(trackPathKey(path))) remove(path);
+      } else if (managedCopy.test(name) && !paths.has(trackPathKey(path))) remove(path);
     }
   }
   // Delete files that belong only to removed tracks: covers, transcodes and uploaded copies.
@@ -315,7 +368,8 @@ export class Library {
     for (const { id, path } of tracks) {
       rmSync(this.cover(id), { force: true });
       rmSync(join(this.dir, "audio", id + ".m4a"), { force: true });
-      if (path && trackPathKey(path).startsWith(own)) rmSync(path, { force: true });
+      if (path && managedCopy.test(basename(path)) && trackPathKey(path) === own + basename(path))
+        rmSync(path, { force: true });
     }
   }
   get(id) {
@@ -385,6 +439,7 @@ export class Library {
       appearance: appearance(this.setting("appearance")),
       layout: this.setting("layout") || "list",
       setupPending: this.setting("setupPending") === true,
+      recovery: this.setting("recovery"),
       mixes: this.setting("mixes") || {},
     };
   }
@@ -468,6 +523,8 @@ export class Library {
     return this.setting("mixes", mixes);
   }
   mutate({ action, list, id, ids, value }) {
+    if (action === "remove" && (this.job.busy || this.job.paused))
+      throw Error("Finish the current library job before removing tracks.");
     let removedFiles = [];
     this.atomic(() => {
       if (action === "complete-setup") this.setting("setupPending", false);
@@ -477,7 +534,7 @@ export class Library {
         if (!linked) return;
         try {
           const { mtimeMs, size } = statSync(linked.path);
-          this.setting("rekordboxXml", { ...linked, modified: mtimeMs, size });
+          this.setting("rekordboxXml", { ...linked, modified: mtimeMs, size, needsReview: false });
         } catch {}
       }
       else if (action === "appearance")
@@ -522,7 +579,7 @@ export class Library {
   refreshCollection() {
     const collection = this.setting("collection");
     if (!collection?.root) throw Error("Set up the linked collection first.");
-    if (this.job.busy) throw Error("Wait for the active import to finish.");
+    if (this.job.busy || this.job.paused) throw Error("Finish the current import first.");
     const job = (this.job = {
       busy: true,
       refresh: true,
@@ -539,7 +596,7 @@ export class Library {
     return job;
   }
   backfillProfiles(id) {
-    if (this.job.busy)
+    if (this.job.busy || this.job.paused)
       throw Error("Wait for the active library job to finish.");
     const ids =
       id === undefined
@@ -717,7 +774,7 @@ export class Library {
       entries.push({ path, meta, old: known.get(key), missing: !present });
     }
     const token = uid();
-    this.pending.set(token, { entries, lists, xml });
+    this.pending.set(token, { entries, lists, xml, incomplete: errors.length > 0 });
     if (this.pending.size > 5)
       this.pending.delete(this.pending.keys().next().value);
     return {
@@ -733,110 +790,149 @@ export class Library {
       errors,
     };
   }
-  start({ token, selection, playlists, setup }) {
+  start({ token, selection, playlists = [], setup }) {
     // A retry of the last accepted review must not start another job.
     if (token && token === this.lastImportToken) return;
     const batch = this.pending.get(token);
     if (!batch) throw Error("Cancel this review and select the import files again.");
+    if (this.job.paused) throw Error("Resume or clear the interrupted import first.");
     if (this.job.busy) throw Error("Wait for the current library job to finish, then try again.");
-    const entries = selection
-      .map((i) => batch.entries[i])
-      .filter((t) => t && !t.missing);
+    const paths = this.committedPaths();
+    const entries = selectedItems(batch.entries, selection).filter((track) => !track.missing)
+      .map((track) => ({ ...track, old: paths.get(trackPathKey(track.path)) }));
     if (!entries.length) throw Error("Select tracks to import.");
     // Validate everything before changing state so a bad request cannot leave the job busy.
-    const lists = (Array.isArray(playlists) ? playlists : [])
-      .map((i) => batch.lists[i])
-      .filter(Boolean);
-    const job = (this.job = {
-      busy: true,
+    const lists = selectedItems(batch.lists, playlists);
+    const progress = {
       total: entries.length,
       done: 0,
       added: 0,
       updated: 0,
       errors: [],
-      name: "",
       setup: setup === true && this.setting("setupPending") === true,
+    };
+    const queue = {
+      entries, lists, xml: batch.xml,
+      incomplete: batch.incomplete || batch.entries.some((track) => track.missing),
+    };
+    this.atomic(() => {
+      this.db.prepare("INSERT OR REPLACE INTO settings VALUES ('importQueue', ?)").run(JSON.stringify(queue));
+      this.setting("importProgress", progress);
     });
     this.lastImportToken = token;
     this.pending.delete(token);
+    this.launchImport(queue, progress);
+  }
+  controlImport(action) {
+    if (!this.job.paused) throw Error("There is no interrupted import.");
+    const queue = this.setting("importQueue");
+    if (action === "resume") {
+      if (!queue?.entries?.length) throw Error("Select the import files again.");
+      this.launchImport(queue, this.setting("importProgress"));
+    } else if (action === "discard") {
+      const recent = this.importedIds(queue?.entries.slice(0, this.job.done) ?? []);
+      this.atomic(() => {
+        this.clearImport();
+        if (recent.length) this.setting("recent", recent);
+      });
+      this.job = { busy: false };
+    } else throw Error("Select a valid import action.");
+    return this.job;
+  }
+  clearImport() {
+    this.db.exec("DELETE FROM settings WHERE k IN ('importQueue','importProgress')");
+  }
+  committedPaths() {
+    return new Map(this.db.prepare("SELECT path,id FROM tracks WHERE path IS NOT NULL").all()
+      .map(({ path, id }) => [trackPathKey(path), id]));
+  }
+  importedIds(entries, prior = this.committedPaths()) {
+    return entries.filter(({ old }) => !old).map(({ path }) => prior.get(trackPathKey(path))).filter(Boolean);
+  }
+  launchImport(queue, progress) {
+    const job = (this.job = { ...progress, kind: "import", busy: true, name: "" });
     const { signal } = this.jobController = new AbortController();
-    this.run(job, entries, lists, batch.xml, signal)
-      .catch((e) => job.errors.push(e.message))
+    this.run(job, queue, signal)
+      .catch((error) => {
+        if (!signal.aborted) job.errors = [...job.errors, error.message];
+        job.paused = true;
+      })
       .finally(() => (job.busy = false));
   }
-  async run(job, entries, lists, xml = [], signal) {
-    const known = new Map(),
-      recent = [];
-    const prior = new Map(
-      this.db.prepare("SELECT path,id FROM tracks WHERE path IS NOT NULL").all()
-        .map(({ path, id }) => [trackPathKey(path), id]),
-    );
-    for (const { path, meta } of entries) {
-      if (signal?.aborted) break;
+  async run(job, { entries, lists, xml, incomplete }, signal) {
+    const prior = this.committedPaths();
+    const completed = entries.slice(0, job.done);
+    const recent = this.importedIds(completed, prior);
+    const known = new Map();
+    for (const { path } of completed) {
       const key = trackPathKey(path);
-      const old = known.get(key) || prior.get(key);
+      if (prior.has(key)) known.set(key, prior.get(key));
+    }
+    for (const { path, meta } of entries.slice(job.done)) {
+      // Give status and close requests time to run when the tracks already exist.
+      if (job.done && job.done % 64 === 0) await setImmediate();
+      signal.throwIfAborted();
+      const key = trackPathKey(path);
+      const old = prior.get(key);
+      const id = old || uid();
       job.name = meta.filename || basename(path);
+      const next = {
+        total: job.total, done: job.done + 1, setup: job.setup,
+        added: job.added, updated: job.updated, errors: job.errors,
+      };
+      let track;
+      let valid = false;
+      function report(error) {
+        if (next.errors.length < 200)
+          next.errors = [...next.errors, job.name + " — " + error.message.slice(0, 200)];
+      }
       try {
         if (old) {
+          if (!(await stat(path)).isFile()) throw Error("Audio file unavailable.");
           if (meta.rekordbox) {
-            // Only write tracks the export changed, and report how many.
-            const before = this.get(old),
-              after = applyXml(before, meta);
+            const before = this.get(old);
+            const after = applyXml(before, meta);
             if (JSON.stringify(after) !== JSON.stringify(before)) {
-              this.save(after);
-              job.updated++;
+              track = after;
+              next.updated++;
             }
           }
-          known.set(key, old);
-          continue;
-        }
-        const id = uid();
-        let result;
-        try {
-          result = await decode({
-            path,
-            meta,
-            filename: meta.filename,
-            cover: this.cover(id),
+        } else {
+          const result = await decode({
+            path, meta, filename: meta.filename, cover: this.cover(id),
           }, signal);
-        } catch (error) {
-          // The worker writes the cover first. Do not keep it for a track that failed.
-          rmSync(this.cover(id), { force: true });
-          throw error;
-        }
-        if (available()) {
-          try {
-            result.ml = await classify(path, result.duration);
-          } catch (e) {
-            job.errors.push(
-              job.name + " — audio tags: " + e.message.slice(0, 140),
-            );
+          if (available()) {
+            try {
+              result.ml = await classify(path, result.duration);
+            } catch (error) {
+              report(error);
+            }
           }
+          track = { ...result, id, path, added: Date.now(), seed: parseInt(id.slice(0, 6), 16) };
+          next.added++;
         }
-        if (signal?.aborted) {
-          rmSync(this.cover(id), { force: true });
-          break;
-        }
-        this.atomic(() => {
-          this.save({
-            ...result,
-            id,
-            path,
-            added: Date.now(),
-            seed: parseInt(id.slice(0, 6), 16),
-          });
-        });
+        valid = true;
+      } catch (error) {
+        if (!old) rmSync(this.cover(id), { force: true });
+        report(error);
+      }
+      if (signal.aborted && !old) rmSync(this.cover(id), { force: true });
+      signal.throwIfAborted();
+      // Save the track and advance the restart position in the same transaction.
+      this.atomic(() => {
+        if (track) this.save(track);
+        this.setting("importProgress", next);
+      });
+      Object.assign(job, next);
+      if (valid || old) {
         known.set(key, id);
-        recent.push(id);
-        job.added++;
-      } catch (e) {
-        job.errors.push(job.name + " — " + e.message.slice(0, 200));
-      } finally {
-        job.done++;
+        if (!old) recent.push(id);
       }
     }
-    if (signal?.aborted) return;
+    signal.throwIfAborted();
+    const partial = incomplete || job.errors.length > 0;
     this.atomic(() => {
+      this.clearImport();
       if (recent.length) this.setting("recent", recent);
       const importedSnapshots = new Map();
       for (const l of lists) {
@@ -858,11 +954,11 @@ export class Library {
           });
       }
       for (const [snapshot, group] of importedSnapshots)
-        saveSourceLists(this, group, known, snapshot);
+        saveSourceLists(this, group, known, snapshot, partial);
       if (job.setup && known.size && !job.errors.length)
         this.setting("setupPending", false);
       // Remember the imported export so Svara can offer an update when Rekordbox writes it again.
-      if (xml.length) this.setting("rekordboxXml", xml.at(-1));
+      if (xml.length) this.setting("rekordboxXml", { ...xml.at(-1), needsReview: partial });
     });
   }
   async rekordboxStatus() {
@@ -874,7 +970,7 @@ export class Library {
       return {
         ...status,
         modified: mtimeMs,
-        changed: mtimeMs > linked.modified + 1 || size !== linked.size,
+        changed: !!linked.needsReview || mtimeMs > linked.modified + 1 || size !== linked.size,
       };
     } catch {
       return { ...status, missing: true, changed: false };
@@ -919,8 +1015,6 @@ export class Library {
     const ext = extname(filename).toLowerCase(),
       temp = join(this.dir, "audio", uid() + ".part");
     const hash = createHash("sha256");
-    const { pipeline } = await import("node:stream/promises");
-    const { createWriteStream } = await import("node:fs");
     let received = 0;
     // Hash and count in the pipeline so an oversized or aborted upload stops the write.
     async function* measure(source) {
@@ -932,7 +1026,7 @@ export class Library {
       }
     }
     try {
-      await pipeline(stream, measure, createWriteStream(temp));
+      await writeUpload(temp, [stream, measure]);
       if (!received) throw Error("The file is empty.");
       const path = join(this.dir, "audio", hash.digest("hex") + ext);
       if (existsSync(path)) unlinkSync(temp);
