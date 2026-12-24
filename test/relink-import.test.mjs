@@ -103,3 +103,16 @@ test("A failed edit rolls back so the next write still commits", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Finding sound vectors does not replace a paused import", () => {
+  const dir = mkdtempSync(join(tmpdir(), "svara-paused-"));
+  try {
+    const lib = new Library(dir);
+    lib.job = { busy: false, paused: true, kind: "import", done: 1, total: 2 };
+    assert.throws(() => lib.backfillSound(), /active library job/);
+    assert.equal(lib.job.paused, true);
+    lib.db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

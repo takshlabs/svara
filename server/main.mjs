@@ -453,7 +453,11 @@ const server = http.createServer(async (req, res) => {
           : undefined;
         learning = true;
         try {
-          const result = await learnInWorker(library.dir, skip);
+          // Stop learning when the page goes away or the pilot ends, instead of running for minutes.
+          const closed = new AbortController();
+          res.once("close", () => closed.abort());
+          const result = await learnInWorker(library.dir, skip, undefined,
+            AbortSignal.any([pilotWork.signal, closed.signal]));
           for (const [k, v] of learnSettings(result)) library.setting(k, v);
           return send({ result, text: describeLearn(result) });
         } finally {

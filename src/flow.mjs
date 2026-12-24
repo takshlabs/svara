@@ -8,6 +8,7 @@ export const cardHeight = 68;
 export const stepX = 360; // leaves room for the label on a link
 export const stepY = 96;
 const maxNodes = 2000;
+const maxLinks = 4 * maxNodes;
 
 const newKey = () => crypto.randomUUID().slice(0, 13);
 export const nextOf = (flow, key) =>
@@ -248,6 +249,8 @@ export function cleanFlow(flow, valid) {
     throw Error("Invalid flow");
   if (flow.nodes.length > maxNodes)
     throw Error(`A flow can have up to ${maxNodes} tracks`);
+  // Removal and routing walk the links for each place, so bound them like the places.
+  if (flow.links.length > maxLinks) throw Error("Invalid flow");
   const keys = new Set();
   const nodes = flow.nodes.map((n) => {
     if (

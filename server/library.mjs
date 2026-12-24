@@ -34,7 +34,7 @@ import {
   available as soundAvailable,
   soundVector,
 } from "../ml/clap.mjs";
-import { alikePairs } from "../src/copies.mjs";
+import { alikeCandidates, pairsFrom } from "../src/copies.mjs";
 import { encodeVector, soundModel, trackVector } from "../src/sound.mjs";
 import { cleanFlow, remove as removePlaces, withFlow } from "../src/flow.mjs";
 import { validateTransition } from "./transition.mjs";
@@ -481,15 +481,20 @@ export class Library {
         if (!t.demo || retained.has(t.id))
           tracks.push(summary(t));
       }
-      // Comparing sounds takes a moment, and most edits don't touch what it depends on.
+      // Comparing sounds takes seconds on a large library. It depends only on vectors and lengths,
+      // so title edits reuse it. While sound vectors are being found, each reload would start it
+      // over, so the previous comparison stands until that job ends.
       const key = heard
-        .map((t) => [t.id, t.title, t.duration, t.sound.v.slice(0, 24)].join("\t"))
+        .map((t) => [t.id, t.duration, t.sound.v.slice(0, 24)].join("\t"))
         .join("\n");
-      if (this.alike?.key !== key)
+      const finding = this.job.busy && this.job.kind === "sound" && this.alike;
+      if (this.alike?.key !== key && !finding)
         this.alike = {
           key,
-          pairs: alikePairs(heard.map((t) => ({ ...t, vector: trackVector(t) }))),
+          candidates: alikeCandidates(heard.map((t) => ({ ...t, vector: trackVector(t) }))),
         };
+      const titles = new Map(heard.map((t) => [t.id, t.title]));
+      this.alike.pairs = pairsFrom(this.alike.candidates, (id) => titles.get(id));
       this.cache = { revision, tracks, pendingProfiles, soundCount, soundPending };
     }
     const { tracks, pendingProfiles, soundCount, soundPending } = this.cache;
@@ -751,7 +756,8 @@ export class Library {
   // Work out sound vectors for tracks without one (ml/clap.mjs). Two tracks at a time,
   // so one decodes while the other runs through the model.
   backfillSound() {
-    if (this.job.busy)
+    // A paused import keeps its job so it can resume. Starting another job would replace it.
+    if (this.job.busy || this.job.paused)
       throw Error("Wait for the active library job to finish.");
     if (!soundAvailable())
       throw Error("The sound model is not installed. See ml/README.md.");
@@ -783,8 +789,15 @@ export class Library {
           const track = this.get(id);
           name = job.name = track.title || basename(track.path);
           if (!existsSync(track.path)) throw Error("Audio file unavailable");
-          const { vector } = await soundVector(track.path, track.duration);
+          const result = await soundVector(track.path, track.duration);
           signal.throwIfAborted();
+          if (!result?.vector) {
+            // The model went away during the run. Every later track would fail the same way.
+            job.errors.push("The sound model is no longer available. See ml/README.md.");
+            this.jobController.abort();
+            break;
+          }
+          const { vector } = result;
           this.save({
             ...this.get(id),
             sound: { model: soundModel, v: encodeVector(vector) },

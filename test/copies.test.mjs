@@ -106,3 +106,19 @@ test("A ranked list keeps the best copy and drops the song it follows", () => {
     ["b2", "c"],
   );
 });
+
+test("Sound comparisons are reused across title edits", async () => {
+  const { alikeCandidates, pairsFrom } = await import("../src/copies.mjs");
+  const close = [Math.sqrt(0.99), Math.sqrt(0.01)];
+  const items = [
+    { id: "a", title: "Song", duration: 200, vector: [1, 0] },
+    { id: "b", title: "Song", duration: 200.5, vector: close },
+  ];
+  const candidates = alikeCandidates(items);
+  assert.equal(candidates.length, 1);
+  const titles = new Map(items.map((t) => [t.id, t.title]));
+  assert.deepEqual(pairsFrom(candidates, (id) => titles.get(id)), alikePairs(items));
+  // Renaming one to a remix separates close but not identical audio, without comparing again.
+  titles.set("b", "Song (Remix)");
+  assert.deepEqual(pairsFrom(candidates, (id) => titles.get(id)), []);
+});

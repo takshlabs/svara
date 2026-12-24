@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { totalmem } from "node:os";
 import { alikePairs } from "../src/copies.mjs";
 import { prepare } from "../src/rules.mjs";
 import { learn } from "../src/learn.mjs";
@@ -85,19 +86,41 @@ export function learnSettings(result) {
   return out;
 }
 
+// Learning caches scores per source track, so a large library can need gigabytes.
+// Bound the worker so running out of memory ends learning, not the library service.
+const learnHeap = Math.max(512, Math.min(4096, Math.floor(totalmem() / 2 ** 20 / 2)));
+
 // Run learn off the main thread. onProgress(done, total); resolves to the result.
-export function learnInWorker(dir, skip, onProgress) {
+// Aborting the signal (trial expiry, the request closing) terminates the worker.
+export function learnInWorker(dir, skip, onProgress, signal) {
   return new Promise((done, fail) => {
+    signal?.throwIfAborted();
     // A separate entry point in the packaged app too (desktop/stage.mjs).
     const worker = new Worker(new URL("./learn.mjs", import.meta.url), {
       workerData: { dir, skip },
+      resourceLimits: { maxOldGenerationSizeMb: learnHeap },
     });
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener("abort", stop);
+      fn(value);
+    };
+    const stop = () => {
+      finish(fail, Error("Learning was stopped."));
+      void worker.terminate();
+    };
+    signal?.addEventListener("abort", stop, { once: true });
     worker.on("message", (m) =>
-      m.result ? done(m.result) : onProgress?.(m.done, m.total),
+      m.result ? finish(done, m.result) : onProgress?.(m.done, m.total),
     );
-    worker.on("error", fail);
+    worker.on("error", (error) =>
+      finish(fail, error?.code === "ERR_WORKER_OUT_OF_MEMORY"
+        ? Error("This library is too large to learn from in one pass.")
+        : error));
     worker.on("exit", (code) => {
-      if (code) fail(Error("Learning stopped unexpectedly."));
+      if (code) finish(fail, Error("Learning stopped unexpectedly."));
     });
   });
 }

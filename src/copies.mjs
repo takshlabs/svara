@@ -74,14 +74,14 @@ const shortest = 30; // samples and tools can sound alike without being copies
 const soundsAlike = 0.985;
 const soundsSame = 0.9995; // the same audio, whatever the names say
 
-// Pairs of tracks that are the same recording by ear: near-identical sound vectors
-// and the same length. items: [{ id, title, duration, vector }].
-export function alikePairs(items) {
+// Track pairs whose sound vectors are close enough to be copies: [idA, idB, similarity].
+// This is the slow part and depends only on vectors and durations, so callers can keep it
+// across title edits. items: [{ id, duration, vector }].
+export function alikeCandidates(items) {
   const list = items
     .filter((t) => t.vector && t.duration >= shortest)
     .sort((a, b) => a.duration - b.duration);
-  const kinds = list.map((t) => version(t.title));
-  const pairs = [];
+  const found = [];
   for (let i = 0; i < list.length; i++) {
     const v = list[i].vector;
     for (
@@ -92,11 +92,23 @@ export function alikePairs(items) {
       const u = list[j].vector;
       let s = 0;
       for (let k = 0; k < v.length; k++) s += v[k] * u[k];
-      if (s >= soundsSame || (s >= soundsAlike && kinds[i] === kinds[j]))
-        pairs.push([list[i].id, list[j].id]);
+      if (s >= soundsAlike) found.push([list[i].id, list[j].id, s]);
     }
   }
-  return pairs;
+  return found;
+}
+// Identical audio is a copy whatever the names say. Close audio is a copy only when the
+// titles name the same version (both remixes, both radio edits, or neither).
+export function pairsFrom(candidates, titleOf) {
+  return candidates
+    .filter(([a, b, s]) => s >= soundsSame || version(titleOf(a)) === version(titleOf(b)))
+    .map(([a, b]) => [a, b]);
+}
+// Pairs of tracks that are the same recording by ear: near-identical sound vectors
+// and the same length. items: [{ id, title, duration, vector }].
+export function alikePairs(items) {
+  const titles = new Map(items.map((t) => [t.id, t.title]));
+  return pairsFrom(alikeCandidates(items), (id) => titles.get(id));
 }
 
 // A song number for every track: { group, groups }. Links form chains: A has B's

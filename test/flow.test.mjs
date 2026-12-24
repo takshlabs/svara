@@ -147,3 +147,12 @@ test("A saved flow follows its main path and survives removed tracks", () => {
   bad({ nodes: "x" });
   lib.db.close();
 });
+
+test("A flow with too many links is refused before any routing work", () => {
+  const nodes = [
+    { key: "a", id: "t1", x: 0, y: 0 },
+    { key: "b", id: "t2", x: 1, y: 0 },
+  ];
+  const links = Array.from({ length: 8001 }, () => ["a", "b"]);
+  assert.throws(() => F.cleanFlow({ nodes, links }, new Set(["t1", "t2"])), /Invalid flow/);
+});

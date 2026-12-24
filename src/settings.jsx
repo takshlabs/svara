@@ -84,7 +84,7 @@ function SoundVectors() {
               : `All ${sound.count} tracks have a sound vector.`}
       </p>
       {sound.available && sound.pending > 0 && (
-        <Button disabled={job.busy} onClick={() => findSound()}>
+        <Button disabled={job.busy || job.paused} onClick={() => findSound()}>
           Find sound vectors
         </Button>
       )}
@@ -144,7 +144,7 @@ function NextTrackRules() {
           </div>
         </>
       )}
-      <Button disabled={learning || job.busy} onClick={run}>
+      <Button disabled={learning || job.busy || job.paused} onClick={run}>
         {learning ? "Learning from your playlists…" : "Learn from my playlists"}
       </Button>
       {text && (
