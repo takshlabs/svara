@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { setImmediate } from "node:timers/promises";
-import { join, basename, extname, isAbsolute, win32 } from "node:path";
+import { join, basename, extname, win32 } from "node:path";
 import {
   mkdirSync,
   existsSync,
@@ -15,16 +15,17 @@ import {
   rmSync,
   createWriteStream,
 } from "node:fs";
-import { stat, readdir, readFile } from "node:fs/promises";
+import { stat, readdir } from "node:fs/promises";
 import { render } from "./demo.mjs";
 import {
-  parseLibrary,
   audioFile,
   manifest,
   serialize,
   trackPathKey,
   rootKeyPrefix,
+  nativePath,
 } from "./formats.mjs";
+import { readLibrary } from "./parse-library.mjs";
 import { appearance } from "../src/appearance.mjs";
 import { keys, clamp, camelot } from "../src/music.mjs";
 import { applyXml, decode, saveSourceLists, sync } from "./source.mjs";
@@ -142,7 +143,10 @@ function migrate(db) {
       db.exec(`PRAGMA user_version=${v + 1}`);
       db.exec("COMMIT");
     } catch (error) {
-      if (db.isTransaction) db.exec("ROLLBACK");
+      // isTransaction needs Node 22.16. SQLite may already have rolled back after an I/O error.
+      try {
+        db.exec("ROLLBACK");
+      } catch {}
       throw error;
     }
   }
@@ -319,6 +323,24 @@ export class Library {
     } catch (error) {
       console.error("Cleanup skipped: " + error.message);
     }
+    this.autoSnapshot();
+  }
+  // Damage recovery in openDatabase restores from these snapshots, so keep a recent one without user action.
+  autoSnapshot(maxAge = 24 * 3600e3) {
+    try {
+      const newest = readdirSync(join(this.dir, "backups"))
+        .filter((name) => snapshotName.test(name))
+        .sort()
+        .at(-1);
+      const taken = newest
+        ? Date.parse(newest.slice(0, -".sqlite".length).replace(/T(\d\d)-(\d\d)-(\d\d)/, "T$1:$2:$3"))
+        : NaN;
+      if (Date.now() - taken < maxAge) return;
+      if (!this.db.prepare("SELECT 1 FROM tracks LIMIT 1").get()) return;
+      this.snapshot();
+    } catch (error) {
+      console.error("Backup skipped: " + error.message);
+    }
   }
   atomic(fn) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -328,7 +350,10 @@ export class Library {
       return result;
     } catch (e) {
       // SQLite can roll back by itself after I/O errors. Keep the original error.
-      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      // isTransaction needs Node 22.16, and the shells accept 22.13.
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {}
       throw e;
     }
   }
@@ -379,11 +404,19 @@ export class Library {
   // Delete files that belong only to removed tracks: covers, transcodes and uploaded copies.
   discard(tracks) {
     const own = rootKeyPrefix(join(this.dir, "audio"));
+    // The tracks are already deleted. A file held open (EBUSY on Windows) is left for the next sweep.
+    const remove = (file) => {
+      try {
+        rmSync(file, { force: true });
+      } catch (error) {
+        console.error("Cleanup skipped: " + error.message);
+      }
+    };
     for (const { id, path } of tracks) {
-      rmSync(this.cover(id), { force: true });
-      rmSync(join(this.dir, "audio", id + ".m4a"), { force: true });
+      remove(this.cover(id));
+      remove(join(this.dir, "audio", id + ".m4a"));
       if (path && managedCopy.test(basename(path)) && trackPathKey(path) === own + basename(path))
-        rmSync(path, { force: true });
+        remove(path);
     }
   }
   get(id) {
@@ -565,6 +598,7 @@ export class Library {
   mutate({ action, list, id, ids, value }) {
     if (action === "remove" && (this.job.busy || this.job.paused))
       throw Error("Finish the current library job before removing tracks.");
+    if (action === "remove") this.autoSnapshot(3600e3);
     let removedFiles = [];
     this.atomic(() => {
       if (action === "complete-setup") this.setting("setupPending", false);
@@ -829,7 +863,7 @@ export class Library {
     for (const { path, filename, role } of manifests) {
       try {
         const info = await stat(path);
-        const lib = parseLibrary(path, await readFile(path));
+        const lib = await readLibrary(path);
         const rekordbox = lib.format === "rekordbox";
         if (role === "xml" && !rekordbox)
           throw Error("Select a Rekordbox collection XML file.");
@@ -844,7 +878,7 @@ export class Library {
           const key = trackPathKey(p);
           const entry = tracks.get(key);
           const present = entry?.present ??
-            (isAbsolute(p) && await stat(p).then((s) => s.isFile(), () => false));
+            (nativePath(p) && await stat(p).then((s) => s.isFile(), () => false));
           if (!present && rekordbox) {
             moved.push([p, meta]);
             continue;
@@ -866,6 +900,8 @@ export class Library {
             if (!found.has(match)) {
               const entry = tracks.get(match);
               entry.meta = { ...entry.meta, ...meta };
+              // Remember the old location so a track already in the library moves instead of duplicating.
+              entry.from = key;
               found.add(match);
             }
           } else if (!tracks.has(key)) tracks.set(key, { path: p, meta, present: false });
@@ -896,11 +932,12 @@ export class Library {
       this.db.prepare("SELECT path,id FROM tracks WHERE path IS NOT NULL").all()
         .map(({ path, id }) => [trackPathKey(path), id]),
     );
-    for (const [key, { path, meta, present }] of tracks) {
-      entries.push({ path, meta, old: known.get(key), missing: !present });
+    for (const [key, { path, meta, present, from }] of tracks) {
+      const old = known.get(key) ?? (from ? known.get(from) : undefined);
+      entries.push({ path, meta, old, missing: !present, ...(from && { from }) });
     }
     const token = uid();
-    this.pending.set(token, { entries, lists, xml, incomplete: errors.length > 0 });
+    this.pending.set(token, { entries, lists, xml, incomplete: errors.length > 0, created: Date.now() });
     if (this.pending.size > 5)
       this.pending.delete(this.pending.keys().next().value);
     return {
@@ -925,7 +962,10 @@ export class Library {
     if (this.job.busy) throw Error("Wait for the current library job to finish, then try again.");
     const paths = this.committedPaths();
     const entries = selectedItems(batch.entries, selection).filter((track) => !track.missing)
-      .map((track) => ({ ...track, old: paths.get(trackPathKey(track.path)) }));
+      .map((track) => ({
+        ...track,
+        old: paths.get(trackPathKey(track.path)) ?? (track.from ? paths.get(track.from) : undefined),
+      }));
     if (!entries.length) throw Error("Select tracks to import.");
     // Validate everything before changing state so a bad request cannot leave the job busy.
     const lists = selectedItems(batch.lists, playlists);
@@ -994,12 +1034,14 @@ export class Library {
       const key = trackPathKey(path);
       if (prior.has(key)) known.set(key, prior.get(key));
     }
-    for (const { path, meta } of entries.slice(job.done)) {
+    for (const { path, meta, from } of entries.slice(job.done)) {
       // Give status and close requests time to run when the tracks already exist.
       if (job.done && job.done % 64 === 0) await setImmediate();
       signal.throwIfAborted();
       const key = trackPathKey(path);
-      const old = prior.get(key);
+      // A relinked file keeps the id, cues and edits of the track at its old location.
+      const moved = !prior.has(key) && from ? prior.get(from) : undefined;
+      const old = prior.get(key) ?? moved;
       const id = old || uid();
       job.name = meta.filename || basename(path);
       const next = {
@@ -1015,13 +1057,12 @@ export class Library {
       try {
         if (old) {
           if (!(await stat(path)).isFile()) throw Error("Audio file unavailable.");
-          if (meta.rekordbox) {
-            const before = this.get(old);
-            const after = applyXml(before, meta);
-            if (JSON.stringify(after) !== JSON.stringify(before)) {
-              track = after;
-              next.updated++;
-            }
+          const before = this.get(old);
+          const after = meta.rekordbox ? applyXml(before, meta) : before;
+          if (moved) after.path = path;
+          if (moved || JSON.stringify(after) !== JSON.stringify(before)) {
+            track = after;
+            next.updated++;
           }
         } else {
           const result = await decode({

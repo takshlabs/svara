@@ -1,11 +1,13 @@
 import { rmSync } from "node:fs";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { join, relative, basename, dirname } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
+import { availableParallelism } from "node:os";
+import { forgetWorkerChildren, trackWorkerChild } from "./processes.mjs";
+import { readLibrary } from "./parse-library.mjs";
 import {
   audioFile,
-  parseLibrary,
   rootKeyPrefix,
   trackPathKey as pathKey,
 } from "./formats.mjs";
@@ -72,7 +74,7 @@ export async function inventory(root, xml) {
   }
   await visit(root);
   const rb = xml
-    ? parseLibrary(xml, await readFile(xml))
+    ? await readLibrary(xml)
     : { tracks: new Map(), lists: [] };
   let matched = 0,
     external = 0,
@@ -125,13 +127,31 @@ export async function inventory(root, xml) {
     },
   };
 }
+// Live analysis workers. Their FFmpeg processes are invisible to killChildren in the main thread.
+const decoders = new Set();
+export function stopDecoders() {
+  for (const stop of decoders) stop();
+}
 export function decode(data, signal) {
   return new Promise((ok, fail) => {
     signal?.throwIfAborted();
     const w = new Worker(new URL("./analyze.mjs", import.meta.url), {
       workerData: data,
     });
-    const cancel = () => w.postMessage("stop");
+    let killer;
+    // The worker aborts its FFmpeg on "stop". A worker that does not exit soon after is terminated.
+    const cancel = () => {
+      w.postMessage("stop");
+      killer ??= setTimeout(() => void w.terminate(), 5000);
+      killer.unref?.();
+    };
+    decoders.add(cancel);
+    const pids = new Set();
+    w.once("exit", () => {
+      decoders.delete(cancel);
+      clearTimeout(killer);
+      forgetWorkerChildren(pids);
+    });
     signal?.addEventListener("abort", cancel, { once: true });
     const timer = setTimeout(() => {
       fail(Error("Audio analysis timed out"));
@@ -142,11 +162,21 @@ export function decode(data, signal) {
       signal?.removeEventListener("abort", cancel);
       done(value);
     };
-    w.once("message", settle(({ track, error }) => {
+    const finish = settle(({ track, error }) => {
       if (signal?.aborted) fail(signal.reason);
       else if (error) fail(Error(error));
       else ok(track);
-    }))
+    });
+    w.on("message", (message) => {
+      // The worker reports its FFmpeg processes so shutdown can end them.
+      if (message?.child || message?.childExit) {
+        trackWorkerChild(message);
+        if (message.child) pids.add(message.child);
+        else pids.delete(message.childExit);
+        return;
+      }
+      finish(message);
+    })
       .once("error", settle(fail))
       .once("exit", settle(() => fail(Error("Audio worker stopped"))));
   });
@@ -215,7 +245,8 @@ export async function sync(
   lib,
   config,
   job,
-  concurrency = 3,
+  // Each job runs a worker and an FFmpeg with several filters. Leave a core for playback and the UI.
+  concurrency = Math.max(1, Math.min(3, availableParallelism() - 1)),
   progress = () => {},
   signal,
 ) {

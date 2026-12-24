@@ -1,11 +1,19 @@
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
+import {dirname,join} from 'node:path';
 import {digest} from './access.mjs';
+// Windows cannot run npx.cmd without a shell, and a shell would split the SQL argument.
+// Run npm's npx script with this Node instead.
+const npxCli=join(dirname(process.execPath),'node_modules','npm','bin','npx-cli.js');
+const npx=(args,options)=>process.platform==='win32'&&existsSync(npxCli)
+ ? execFileSync(process.execPath,[npxCli,...args],options)
+ : execFileSync('npx',args,options);
 const [target,action,arg]=process.argv.slice(2);
 if(!['--remote','--local'].includes(target))throw Error('Specify --local or --remote');
 function sql(command){
  const args = ['-y','wrangler@4.176.0','d1','execute','DB','-c','licensing/wrangler.toml',target,'--json','--command',command];
- const run = () => execFileSync('npx', args, {encoding:'utf8'});
+ const run = () => npx(args, {encoding:'utf8'});
  let output;
  try {
   output = run();

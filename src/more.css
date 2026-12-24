@@ -134,6 +134,13 @@ input[type="checkbox"] {
   padding: 12px 18px;
   max-width: 90%;
 }
+/* Undo the popover UA centring so the toast keeps its position in the top layer. */
+.toast[popover] {
+  inset: auto auto 108px 50%;
+  margin: 0;
+  color: inherit;
+  overflow: visible;
+}
 .busy {
   inset: 0;
   display: flex;

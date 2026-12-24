@@ -33,6 +33,11 @@ function location(raw, base) {
 const windowsDrive = /^[a-z]:[\\/]/i;
 const uncPath = /^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+/;
 const windowsAbsolute = (path) => windowsDrive.test(path) || uncPath.test(path);
+// A library path this system can open directly. On Windows, a Mac path such as /Users/me/x.mp3
+// counts as absolute but resolves against the current drive, so it must go through relinking.
+export const nativePath = (path, platform = process.platform) =>
+  typeof path === "string" &&
+  (platform === "win32" ? windowsAbsolute(path) : path.startsWith("/") && !windowsAbsolute(path));
 export function trackPathKey(path) {
   return (windowsAbsolute(path) ? win32.normalize(path).toLowerCase() : path)
     .normalize("NFC");

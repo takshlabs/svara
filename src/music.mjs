@@ -30,7 +30,17 @@ export const major = [
 export const keys = minor.flatMap((_, i) => [i + 1 + "A", i + 1 + "B"]);
 export const pitch = (n) =>
   ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"].indexOf(
-    { Db: "C#", Gb: "F#", "D#": "Eb", "G#": "Ab", "A#": "Bb" }[n] || n,
+    {
+      Db: "C#",
+      Gb: "F#",
+      "D#": "Eb",
+      "G#": "Ab",
+      "A#": "Bb",
+      Cb: "B",
+      Fb: "E",
+      "E#": "F",
+      "B#": "C",
+    }[n] || n,
   );
 export function note(k) {
   return k
@@ -46,7 +56,12 @@ export function camelot(source = "") {
     .replace(/♭/g, "b")
     .replace(/♯/g, "#");
   if (keys.includes(v.toUpperCase())) return v.toUpperCase();
-  const match = v.match(/^([a-gA-G])([#b]?)\s*(maj(?:or)?|min(?:or)?|m)?$/i);
+  // Open Key notation from Traktor: 1d is C major (8B), 1m is A minor (8A).
+  const open = v.match(/^(\d{1,2})([dm])$/i);
+  if (open && +open[1] >= 1 && +open[1] <= 12)
+    return ((+open[1] + 6) % 12) + 1 + (open[2].toLowerCase() === "m" ? "A" : "B");
+  // The flat sign is a lowercase b, so "EB" is not read as E flat.
+  const match = v.match(/^([a-gA-G])([#b]?)\s*([Mm][Aa][Jj](?:[Oo][Rr])?|[Mm][Ii][Nn](?:[Oo][Rr])?|[Mm])?$/);
   if (!match) return "";
   const m = match[3] && match[3] !== "M" && !/^maj/i.test(match[3]);
   const idx = (m ? minor : major).findIndex(

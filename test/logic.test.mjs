@@ -24,6 +24,14 @@ test("Camelot spelling, wraparound and relative keys", () => {
   assert.equal(camelot("A minor"), "8A");
   assert.equal(camelot("G#m"), "1A");
   assert.equal(camelot("C major"), "8B");
+  // Enharmonic spellings, Open Key, and an uppercase B that is not a flat sign.
+  assert.equal(camelot("Cb"), "1B");
+  assert.equal(camelot("E#"), "7B");
+  assert.equal(camelot("B#m"), "5A");
+  assert.equal(camelot("1d"), "8B");
+  assert.equal(camelot("1m"), "8A");
+  assert.equal(camelot("12m"), "7A");
+  assert.equal(camelot("EBM"), "");
   assert.equal(harmony("1A", "12A")[0], 0.9);
   assert.equal(harmony("7A", "7B")[0], 0.94);
   assert.ok(harmony("1A", "8B")[0] < 0.2);

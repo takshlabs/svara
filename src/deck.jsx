@@ -292,7 +292,7 @@ export function Inspector({ trigger }) {
   const patch = (cues) => edit([t.id], { cues });
   const grid = gridAt(t, 0);
   const suggestions =
-    t.suggested ?? cuesFor(t.duration, t.bpm, t.phase, t.drop);
+    t.suggested ?? cuesFor(t.duration, t.bpm, t.phase, t.drop || undefined);
   return (
     <motion.aside
       id="track-details"
