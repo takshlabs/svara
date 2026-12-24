@@ -27,13 +27,16 @@ import {
   useApp,
   Button,
   Fav,
+  BasketButton,
+  dragTracks,
   KeyTag,
   time,
   Track,
   Empty,
   api,
 } from "./common";
-import { note, rank, describe, match, cuesFor } from "./music.mjs";
+import { note, describe, match, cuesFor } from "./music.mjs";
+import { MatchRulesSwitch, useRankedMatches } from "./match-rules";
 import { gridAt, positionOnGrid } from "./grid.mjs";
 import { matchesText, searchTerms } from "./track-search.mjs";
 import { AudioMeasurements, CatalogCheck } from "./audio-profile";
@@ -270,15 +273,10 @@ export function Inspector({ trigger }) {
     setMatchSearch("");
     setMatchLimit(12);
   }, [t?.id]);
-  const matches = useMemo(
-    () =>
-      t && (tab === "Matches" || tab === "Overview")
-        ? rank(
-            tracks.filter((x) => x.id !== t.id),
-            t,
-          )
-        : [],
-    [tracks, t, tab],
+  const matches = useRankedMatches(
+    t,
+    tracks,
+    tab === "Matches" || tab === "Overview",
   );
   const matchTerms = useMemo(() => searchTerms(matchSearch), [matchSearch]);
   const visibleMatches = useMemo(
@@ -719,6 +717,7 @@ export function Inspector({ trigger }) {
                 />
               )}
             </div>
+            <MatchRulesSwitch />
             <p className="pick-status" role="status">
               Showing {Math.min(visibleMatches.length, matchLimit)} of{" "}
               {visibleMatches.length} matches
@@ -728,10 +727,13 @@ export function Inspector({ trigger }) {
                 className="mini"
                 key={m.id}
                 title={describe(t, m)}
+                draggable
+                onDragStart={(e) => dragTracks(e, [m.id])}
                 onClick={() => select(m)}
               >
                 <Track t={m} />
                 <em>{match(t, m).score}/100</em>
+                <BasketButton t={m} size={13} />
                 <Button
                   icon={Play}
                   size={13}

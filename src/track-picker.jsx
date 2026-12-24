@@ -10,7 +10,8 @@ import {
   X,
 } from "lucide-react";
 import { Art } from "./art";
-import { Button, KeyTag, useApp } from "./common";
+import { BasketButton, Button, KeyTag, dragTracks, useApp } from "./common";
+import { onePerSong } from "./copies.mjs";
 import { describe, match } from "./music.mjs";
 import { relevance } from "./track-search.mjs";
 
@@ -28,7 +29,7 @@ function PickRow({ track, score, before, adding, add }) {
     <div
       className="set-pick"
       draggable
-      onDragStart={(e) => e.dataTransfer.setData("track", track.id)}
+      onDragStart={(e) => dragTracks(e, [track.id])}
     >
       <div className="pick-cover">
         <Art t={track} />
@@ -61,6 +62,7 @@ function PickRow({ track, score, before, adding, add }) {
           onClick={() => setModal({ type: "preview", a: before, b: track })}
         />
       )}
+      <BasketButton t={track} size={15} />
       <Button
         className="pick-add"
         icon={Plus}
@@ -84,6 +86,7 @@ export function TrackPicker({
 }) {
   const {
     tracks,
+    songOf,
     trackIndex,
     terms,
     query,
@@ -116,7 +119,7 @@ export function TrackPicker({
     const used = new Set(ids);
     return tracks.filter((t) => !used.has(t.id));
   }, [tracks, ids]);
-  const choices = useMemo(
+  const ranked = useMemo(
     () =>
       available
         .filter((track) => (!favorites || track.fav) && query(track))
@@ -168,6 +171,20 @@ export function TrackPicker({
       trackIndex,
       terms,
     ],
+  );
+  // Suggestions show each song once and leave out songs already here. A search or
+  // another order still lists every copy, so a particular one can be found.
+  const choices = useMemo(
+    () =>
+      sort === "match"
+        ? onePerSong(
+            ranked,
+            songOf,
+            [...ids, before?.id, after?.id].filter(Boolean),
+            (c) => c.track.id,
+          )
+        : ranked,
+    [ranked, sort, songOf, ids, before?.id, after?.id],
   );
   useLayoutEffect(() => {
     setPage(1);

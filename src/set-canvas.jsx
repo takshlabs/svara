@@ -17,7 +17,7 @@ import {
   AudioLines,
   ListPlus,
 } from "lucide-react";
-import { Button, useApp, KeyTag } from "./common";
+import { Button, useApp, KeyTag, droppedTracks } from "./common";
 import { Art } from "./art";
 import { describe } from "./music.mjs";
 import { TrackPicker } from "./track-picker";
@@ -169,6 +169,14 @@ export function SetCanvas({ list, open, setOpen }) {
       setCamera({ ...node, z: Math.max(0.65, z) });
     return commit(ids, slots);
   }
+  // One track goes in at the insert point; several go on the end in order.
+  function drop(ids) {
+    if (ids.length < 2) return add(ids[0]);
+    const fresh = ids.filter((id) => byId.has(id) && !chapter.ids.includes(id));
+    if (!fresh.length) return false;
+    setCamera(null);
+    return commit([...chapter.ids, ...fresh], points.slice(0, count));
+  }
   function remove(i) {
     const slots = points.slice(0, count);
     slots.splice(i, 1);
@@ -277,7 +285,7 @@ export function SetCanvas({ list, open, setOpen }) {
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          add(e.dataTransfer.getData("track"));
+          drop(droppedTracks(e));
         }}
         style={{
           backgroundSize:

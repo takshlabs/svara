@@ -1,0 +1,182 @@
+.basket {
+  --basket-height: 128px;
+  flex: none;
+  height: var(--basket-height);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--base);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.basket.over,
+.basket-toggle.over {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.basket header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.basket h2 {
+  margin: 0;
+  font: 600 15px var(--title-font);
+}
+.basket header small,
+.basket p {
+  color: var(--muted);
+}
+.basket header .spacer {
+  flex: 1;
+}
+.basket-order {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+}
+.basket-order b {
+  color: var(--white);
+}
+.basket .match-rules {
+  flex: none;
+  margin: 0;
+}
+.basket li > .basket-next {
+  color: var(--accent);
+}
+.basket p {
+  margin: auto;
+}
+.basket ul {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.basket li {
+  flex: 0 0 218px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 4px 5px 6px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: var(--control);
+  cursor: grab;
+}
+.basket li.picked {
+  border-color: var(--accent);
+  background: var(--active);
+}
+.basket li.used:not(.picked) {
+  opacity: 0.6;
+}
+.basket-cover {
+  position: relative;
+  flex: none;
+}
+.basket-cover .art {
+  display: block;
+  width: 42px;
+  height: 42px;
+}
+.basket-cover .icon {
+  position: absolute;
+  inset: 7px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #08090ddb;
+  color: #fff;
+}
+.basket .basket-track {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+}
+.basket-track > * {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.basket-track strong {
+  font-size: 12px;
+}
+.basket-track small,
+.basket-track span {
+  font-size: 10px;
+  color: var(--muted);
+}
+.basket-track .key {
+  display: inline;
+}
+.basket-track em {
+  margin-left: 4px;
+  font-style: normal;
+  color: var(--accent);
+}
+.basket li > .icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.basket-toggle {
+  flex: none;
+}
+.trackcell .names {
+  flex: 1;
+}
+.basket-add {
+  flex: none;
+}
+.basket-add[aria-pressed="true"] {
+  color: var(--accent);
+}
+/* Shown over the title on hover, so it takes no room from titles until used. */
+@media (hover: hover) {
+  .trackcell .basket-add:not([aria-pressed="true"]) {
+    position: absolute;
+    right: 4px;
+    opacity: 0;
+    background: var(--control);
+  }
+  .trackrow:hover .trackcell .basket-add,
+  .trackcell .basket-add:focus-visible {
+    opacity: 1;
+  }
+  .basket li:not(:hover) .basket-cover .icon:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+/* The set canvas's focus view covers the window; keep the basket beside it. */
+.workspace:has(> .set-board.expanded) > .basket {
+  position: fixed;
+  inset: auto 0 var(--bottom);
+  z-index: 51;
+}
+.workspace:has(> .basket) > .set-board.expanded {
+  bottom: calc(var(--bottom) + 128px);
+}
+/* Messages would otherwise cover the basket and block dragging from it. */
+.toast {
+  pointer-events: none;
+}
+.shell:has(.basket) .toast {
+  bottom: calc(var(--bottom) + 140px);
+}

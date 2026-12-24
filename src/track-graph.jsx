@@ -15,6 +15,7 @@ import {
   SmallArt,
   useSize,
 } from "./explore-ui";
+import { onePerSong } from "./copies.mjs";
 import { compareTracks, relation, signed, tempoNote } from "./discovery.mjs";
 
 const colors = {
@@ -79,7 +80,7 @@ function drawNetwork(c, width, height, nodes, active, hover) {
 }
 
 export function TrackGraph({ rows }) {
-  const { look, selected, byId, graphSeed, setModal } = useApp();
+  const { look, selected, byId, songOf, graphSeed, setModal } = useApp();
   const starting = byId.get(graphSeed) || selected || rows[0];
   const [anchors, setAnchors] = useState(() => [starting.id]);
   const [candidateId, setCandidate] = useState(null),
@@ -88,8 +89,14 @@ export function TrackGraph({ rows }) {
     [energy, setEnergy] = useState("any");
   const anchor = byId.get(anchors.at(-1)) || starting;
   const matches = useMemo(
-    () => compareTracks(rows, anchor, fit, energy),
-    [rows, anchor, fit, energy],
+    () =>
+      onePerSong(
+        compareTracks(rows, anchor, fit, energy),
+        songOf,
+        [anchor.id],
+        (m) => m.track.id,
+      ),
+    [rows, anchor, fit, energy, songOf],
   );
   const [matchPage, setMatchPage] = useState(0);
   const [frame, { width, height }] = useSize();

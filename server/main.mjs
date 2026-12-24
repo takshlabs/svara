@@ -12,6 +12,7 @@ import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
 import { manifest, trackPathKey } from "./formats.mjs";
 import { killChildren, limiter, run } from "./processes.mjs";
 import { canRestoreLibrary, exportLibrary, restoreLibrary } from "./library-transfer.mjs";
+import { describe as describeLearn, learnInWorker, learnSettings } from "./learning.mjs";
 const conversions = new Map();
 const pilotWork = new AbortController();
 // Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
@@ -85,7 +86,7 @@ const library = new Library(root),
   uploads = new Map(),
   sources = new Map(),
   sourceTokens = new Map();
-let backup, preparingBackup = false, restoring = false, reviewing = 0;
+let backup, preparingBackup = false, restoring = false, reviewing = 0, learning = false;
 function releaseBackup(item) {
   if (!item) return;
   item.expired = true;
@@ -420,8 +421,26 @@ const server = http.createServer(async (req, res) => {
         return send(library.refreshCollection());
       case "/audio-profiles":
         return send(library.backfillProfiles(b.id));
+      case "/sound":
+        return send(library.backfillSound());
+      case "/sound-vectors":
+        return send(library.soundVectors());
       case "/backup":
         return send({ path: library.snapshot() });
+      case "/learn": {
+        if (learning) throw Error("Svara is already learning from your playlists.");
+        const skip = Array.isArray(b.skip)
+          ? b.skip.filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim())
+          : undefined;
+        learning = true;
+        try {
+          const result = await learnInWorker(library.dir, skip);
+          for (const [k, v] of learnSettings(result)) library.setting(k, v);
+          return send({ result, text: describeLearn(result) });
+        } finally {
+          learning = false;
+        }
+      }
       case "/wave":
         return send(library.get(b.id).wave);
       case "/status":

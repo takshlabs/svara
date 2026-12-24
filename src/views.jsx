@@ -24,6 +24,9 @@ import {
   Button,
   KeyTag,
   Fav,
+  BasketButton,
+  dragTracks,
+  droppedTracks,
   Track,
   Empty,
   time,
@@ -31,6 +34,7 @@ import {
 } from "./common";
 import { Art } from "./art";
 import { useSize } from "./explore-ui";
+import { onePerSong } from "./copies.mjs";
 import { match, describe } from "./music.mjs";
 import { TrackPicker } from "./track-picker";
 const signalWidth = 288;
@@ -163,18 +167,15 @@ function VinylTelemetry({ track }) {
 }
 
 function VinylMeta({ track }) {
-  const { tracks } = useApp();
+  const { tracks, songOf } = useApp();
   const matches = useMemo(
     () =>
-      tracks.reduce(
-        (count, candidate) =>
-          candidate.id !== track.id &&
-          match(track, candidate).score >= strongMatch
-            ? count + 1
-            : count,
-        0,
-      ),
-    [tracks, track],
+      onePerSong(
+        tracks.filter((other) => match(track, other).score >= strongMatch),
+        songOf,
+        [track.id],
+      ).length,
+    [tracks, track, songOf],
   );
   return (
     <div className="cover-meta">
@@ -406,7 +407,9 @@ export function Rows({ rows }) {
                 position: grid ? "relative" : "absolute",
               }}
               draggable
-              onDragStart={(e) => e.dataTransfer.setData("track", t.id)}
+              onDragStart={(e) =>
+                dragTracks(e, checked.has(t.id) ? checks : [t.id])
+              }
               onClick={(e) => choose(e, i, t)}
               onDoubleClick={(e) => {
                 if (!e.target.closest("button")) toggle(t);
@@ -431,6 +434,7 @@ export function Rows({ rows }) {
                     </button>
                     <div className="cover-actions">
                       {number}
+                      <BasketButton t={t} />
                       <Fav t={t} />
                       {actions}
                     </div>
@@ -464,6 +468,7 @@ export function Rows({ rows }) {
                     >
                       {active && playing ? <Pause /> : <Play />}
                     </button>
+                    <BasketButton t={t} size={15} />
                   </div>
                   <Signal t={t} />
                   <span className="col-bpm">{t.bpm || "—"}</span>
@@ -654,9 +659,10 @@ export function SetView({ list }) {
     ids.splice(to, 0, ...ids.splice(from, 1));
     update({ ids });
   }
-  function add(id) {
-    if (!byId.has(id) || used.has(id)) return false;
-    return update({ ids: [...c.ids, id] });
+  function add(...added) {
+    const fresh = added.filter((id) => byId.has(id) && !used.has(id));
+    if (!fresh.length) return false;
+    return update({ ids: [...c.ids, ...fresh] });
   }
   const sequence = ids.map((id) => byId.get(id)).filter(Boolean);
   return (
@@ -720,7 +726,7 @@ export function SetView({ list }) {
         <div
           className="sequence"
           onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => add(e.dataTransfer.getData("track"))}
+          onDrop={(e) => add(...droppedTracks(e))}
         >
           {!c.ids.length && (
             <Empty>

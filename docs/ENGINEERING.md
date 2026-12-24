@@ -50,6 +50,28 @@ The track list renders a window of rows. Waveforms load separately for the selec
 
 The [Camelot wheel guide](https://mixedinkey.com/workflows/how-to-use-the-camelot-wheel/) supports the basic key relationships. The weights, thresholds, and penalties are engineering choices. A score of 90 means a high rank under these rules. It has no calibrated probability of success.
 
+#### Two forks: Classic and Learned
+
+`src/rules.mjs` holds two sets of next-track rules, ported from Setgraph. **Classic** is the table above, unchanged, and stays the default. **Learned** scores `classic × match score/100 + sound × similarity + key × key score + tempo × tempo score`:
+
+- Key: same key, one step around the Camelot wheel or the relative key score 1. A +2 boost or a one-semitone move (seven steps) scores 0.5. Anything else scores 0, and an unknown key scores 0.5.
+- Tempo: the best of straight, double and half time scores 1 within 3% and falls to 0 at 8%. Triplet ratios (3:2, 2:3, 4:3, 3:4) are capped by a separate weight, which can be 0.
+- Sound: similarity of two tracks' CLAP sound vectors (`ml/clap.mjs`, see `ml/README.md`), as a z-score over the library for each source track. Tracks without a vector score 0 here. Settings → Library → Find sound vectors (or `server/sound-vectors.mjs`) fills them in; learn again afterwards so the weights include sound.
+
+The starting weights (sound 0.2, key 0.05, tempo 0.15, triplets off) are the rules Setgraph learned from one DJ's ordered playlists. On that DJ's bass music, key agreement predicted the next track about as well as chance, and tempo was the strongest signal.
+
+Learning (`src/learn.mjs`, run from Settings → Library or `server/learn.mjs`) tunes these weights on the DJ's ordered playlists. It splits the playlists into two halves of similar size, picks the weights that do best on one half and checks them on the other, then the other way round. The score is the share of moves in the top 10 plus the share in the top 100. Svara keeps the learned weights only if, on playlists they were not tuned on, they beat Classic; it then saves the weights that do best on all playlists. With fewer than 30 moves in either half it learns nothing. The search covers 73 weight sets, or 289 once tracks have sound vectors, including Classic's own order. Each source track's match score, key score, tempo differences and sound are worked out once, so a 4,400-song library with 900 moves takes about 15 seconds. It runs in a worker thread. The run is saved as the `learnLast` setting, accepted rules as `learnedRules`, the skipped playlist names as `learnSkip` and the chosen fork as `matchFork`. Learned can be chosen in the Matches tab and in Settings once rules have been learned; until then Classic is used.
+
+Suggestions show each song once (`src/copies.mjs`): the Matches tab, the up-next list, the Track Graph, the basket's order, the track picker's best matches and the match count under a track. The best-scoring copy stands for the song, and copies of the song being mixed from are left out. The library, searches and other sort orders still list every copy, and stored records are not changed. Two tracks are copies when any of these holds, followed through chains:
+
+- They share a normalised artist and title (a leading "Artist - ", featuring credits, "(Original Mix)" and bracketed release tags removed) or an audio fingerprint.
+- Their lengths are within two seconds, their artists share a name (or one is unknown), and their titles match once a leading track number, a trailing copy number such as "(1)" or "-1", "(Master 02)" and a site name after a bar are also removed.
+- Their lengths are within two seconds, both last at least 30 seconds, and their sound vectors have a similarity of at least 0.985. If only one title names a version (remix, VIP, instrumental and so on), 0.9995 is needed. Tracks without a sound vector are matched by name alone.
+
+For Learned, a copy whose tempo or key comes from Svara's analysis takes the value that Rekordbox, a file tag or a manual edit gave another copy.
+
+The playlist check (`src/playlist-check.mjs`, run with `server/playlist-check.mjs`) measures either fork against the DJ's own choices. Each pair of neighbouring tracks in an ordered list is a move. It ranks the track played next among every song in the library as the next track after the one before it, with ties counted as half. It reports the share of moves in the top 10 and top 100 and the median position, with what random picks would get.
+
 A chapter target deducts ten points per level of energy difference when ranking suggestions. The score shown for a pair excludes this preference. Smooth sorting preserves the first track. The rise and arc modes use a target curve. The arc peaks at 72% of the sequence. The greedy search penalizes immediate artist repeats. It is quadratic and has a 1,500-track UI limit. Simple field sorts remain available.
 
 The transition player seeks to the candidate cue points and applies an equal-power crossfade. A tempo adjustment of up to 12% is available when both tempos are known. Playback uses two independent media elements. Scheduling and decoder delay can cause timing differences. Check the overlap on the actual decks before a performance.

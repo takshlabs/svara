@@ -359,6 +359,12 @@ try {
   }
   const titles = page.locator(".set-record strong");
   const [first, second, third] = await titles.allTextContents();
+  // The cards slide to make room for a new one. Let them settle before dragging.
+  await page.locator(".set-stage").evaluate((stage) =>
+    Promise.all(
+      stage.getAnimations({ subtree: true }).map((slide) => slide.finished),
+    ),
+  );
   const record = await records.first().boundingBox();
   await page.mouse.move(record.x + 30, record.y + 62);
   await page.mouse.down();

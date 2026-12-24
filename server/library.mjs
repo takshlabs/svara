@@ -29,11 +29,19 @@ import { appearance } from "../src/appearance.mjs";
 import { keys, clamp, camelot } from "../src/music.mjs";
 import { applyXml, decode, saveSourceLists, sync } from "./source.mjs";
 import { classify, available } from "../ml/tagger.mjs";
+import {
+  available as soundAvailable,
+  soundVector,
+} from "../ml/clap.mjs";
+import { alikePairs } from "../src/copies.mjs";
+import { encodeVector, soundModel, trackVector } from "../src/sound.mjs";
+import { cleanFlow, remove as removePlaces, withFlow } from "../src/flow.mjs";
 import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
 const uid = () => randomUUID();
 const needsProfile = (t) =>
   t.path && !t.demo && t.audioProfile?.version !== audioProfileVersion;
+const hasSound = (t) => t.sound?.model === soundModel;
 function catalogReference({ link, bpm, key, genre, length }) {
   const url = URL.parse(typeof link === "string" ? link.trim() : "");
   let id;
@@ -84,6 +92,8 @@ function catalogReference({ link, bpm, key, genre, length }) {
 // Compact overview for the browser. Keep the original waveform on disk.
 function summary(t) {
   if (needsProfile(t)) t.audioProfilePending = true;
+  // Sound vectors load separately (soundVectors()), only when Learned needs them.
+  delete t.sound;
   if (t.wave?.length) {
     const bins = Buffer.alloc(96);
     for (let i = 0; i < bins.length; i++) {
@@ -262,7 +272,11 @@ function cleanList(list, stored, valid) {
     if (stored && key in stored) record[key] = stored[key];
     else delete record[key];
   }
-  return record;
+  if (list.flow == null) {
+    delete record.flow;
+    return record;
+  }
+  return withFlow(record, cleanFlow(list.flow, valid));
 }
 
 function selectedItems(items, indexes) {
@@ -414,8 +428,11 @@ export class Library {
       const retained = new Set(
         lists.flatMap((l) => l.chapters.flatMap((c) => c?.ids || [])),
       );
-      const tracks = [];
-      let pendingProfiles = 0;
+      const tracks = [],
+        heard = [];
+      let pendingProfiles = 0,
+        soundCount = 0,
+        soundPending = 0;
       for (const row of this.db
         .prepare("SELECT data,path FROM tracks ORDER BY rowid")
         .iterate()) {
@@ -423,17 +440,32 @@ export class Library {
         if (!data) continue;
         const t = { ...data, path: row.path };
         if (needsProfile(t)) pendingProfiles++;
+        if (hasSound(t)) {
+          soundCount++;
+          heard.push({ id: t.id, title: t.title, duration: t.duration, sound: t.sound });
+        }
+        else if (t.path && !t.demo) soundPending++;
         if (!t.demo || retained.has(t.id))
           tracks.push(summary(t));
       }
-      this.cache = { revision, tracks, pendingProfiles };
+      // Comparing sounds takes a moment, and most edits don't touch what it depends on.
+      const key = heard
+        .map((t) => [t.id, t.title, t.duration, t.sound.v.slice(0, 24)].join("\t"))
+        .join("\n");
+      if (this.alike?.key !== key)
+        this.alike = {
+          key,
+          pairs: alikePairs(heard.map((t) => ({ ...t, vector: trackVector(t) }))),
+        };
+      this.cache = { revision, tracks, pendingProfiles, soundCount, soundPending };
     }
-    const { tracks, pendingProfiles } = this.cache;
+    const { tracks, pendingProfiles, soundCount, soundPending } = this.cache;
     return {
       tracks,
       pendingProfiles,
       lists,
       recent: this.setting("recent") || [],
+      basket: this.setting("basket") || [],
       dir: this.dir,
       collection: this.setting("collection"),
       appearance: appearance(this.setting("appearance")),
@@ -441,6 +473,14 @@ export class Library {
       setupPending: this.setting("setupPending") === true,
       recovery: this.setting("recovery"),
       mixes: this.setting("mixes") || {},
+      alike: this.alike.pairs,
+      sound: { available: soundAvailable(), count: soundCount, pending: soundPending },
+      matchRules: {
+        fork: this.setting("matchFork") === "learned" ? "learned" : "classic",
+        learned: this.setting("learnedRules"),
+        last: this.setting("learnLast"),
+        skip: this.setting("learnSkip") || [],
+      },
     };
   }
   edit({ ids, patch }) {
@@ -541,7 +581,17 @@ export class Library {
         this.setting("appearance", appearance(value));
       else if (action === "layout" && ["list", "dense", "grid"].includes(value))
         this.setting("layout", value);
-      else if (action === "save") {
+      else if (action === "match-fork" && ["classic", "learned"].includes(value))
+        this.setting("matchFork", value);
+      else if (action === "basket" && ["add", "remove"].includes(value)) {
+        if (!Array.isArray(ids)) throw Error("Invalid basket");
+        const known = this.db.prepare("SELECT 1 FROM tracks WHERE id=?");
+        const basket = new Set(this.setting("basket") || []);
+        for (const id of ids)
+          if (value === "remove") basket.delete(id);
+          else if (typeof id === "string" && known.get(id)) basket.add(id);
+        this.setting("basket", [...basket]);
+      } else if (action === "save") {
         const valid = new Set(
           this.db
             .prepare("SELECT id FROM tracks")
@@ -564,12 +614,21 @@ export class Library {
         for (const key of Object.keys(mixes))
           if (JSON.parse(key).some((id) => removed.has(id))) delete mixes[key];
         this.setting("mixes", mixes);
+        this.setting(
+          "basket",
+          (this.setting("basket") || []).filter((id) => !removed.has(id)),
+        );
         for (const id of removed)
           this.db.prepare("DELETE FROM tracks WHERE id=?").run(id);
         for (const l of this.lists()) {
           for (const c of l.chapters)
             c.ids = c.ids.filter((x) => !removed.has(x));
-          this.saveList(l);
+          const lost = l.flow?.nodes
+            .filter((n) => removed.has(n.id))
+            .map((n) => n.key);
+          this.saveList(
+            lost?.length ? withFlow(l, removePlaces(l.flow, lost)) : l,
+          );
         }
       } else throw Error("Unknown operation");
     });
@@ -639,6 +698,73 @@ export class Library {
       }
       job.busy = false;
     })();
+    return job;
+  }
+  // Every stored sound vector, for the Learned rules in the browser.
+  soundVectors() {
+    const ids = [],
+      vectors = [];
+    for (const row of this.db
+      .prepare(
+        "SELECT json_extract(data,'$.id') AS id, json_extract(data,'$.sound.v') AS v FROM tracks WHERE json_extract(data,'$.sound.model') = ?",
+      )
+      .iterate(soundModel)) {
+      ids.push(row.id);
+      vectors.push(row.v);
+    }
+    return { model: soundModel, ids, vectors };
+  }
+  // Work out sound vectors for tracks without one (ml/clap.mjs). Two tracks at a time,
+  // so one decodes while the other runs through the model.
+  backfillSound() {
+    if (this.job.busy)
+      throw Error("Wait for the active library job to finish.");
+    if (!soundAvailable())
+      throw Error("The sound model is not installed. See ml/README.md.");
+    const ids = this.db
+      .prepare(
+        `SELECT id FROM tracks WHERE path IS NOT NULL
+          AND json_extract(data, '$.demo') IS NOT 1
+          AND json_extract(data, '$.sound.model') IS NOT ? ORDER BY rowid`,
+      )
+      .all(soundModel);
+    const job = (this.job = {
+      busy: !!ids.length,
+      kind: "sound",
+      stage: "Finding sound vectors",
+      name: "",
+      total: ids.length,
+      done: 0,
+      updated: 0,
+      added: 0,
+      errors: [],
+    });
+    const { signal } = (this.jobController = new AbortController());
+    let next = 0;
+    const work = async () => {
+      while (next < ids.length && !signal.aborted) {
+        const { id } = ids[next++];
+        let name = id;
+        try {
+          const track = this.get(id);
+          name = job.name = track.title || basename(track.path);
+          if (!existsSync(track.path)) throw Error("Audio file unavailable");
+          const { vector } = await soundVector(track.path, track.duration);
+          signal.throwIfAborted();
+          this.save({
+            ...this.get(id),
+            sound: { model: soundModel, v: encodeVector(vector) },
+          });
+          job.updated++;
+        } catch (error) {
+          if (!signal.aborted)
+            job.errors.push(name + " — " + error.message.slice(0, 200));
+        } finally {
+          job.done++;
+        }
+      }
+    };
+    void Promise.all([work(), work()]).finally(() => (job.busy = false));
     return job;
   }
   snapshot() {

@@ -41,8 +41,18 @@ import {
   ChevronDown,
   PanelLeft,
   RefreshCw,
+  ShoppingBasket,
 } from "lucide-react";
-import { Context, api, Button, total, Empty, modKey } from "./common";
+import {
+  Context,
+  api,
+  Button,
+  total,
+  Empty,
+  modKey,
+  droppedTracks,
+} from "./common";
+import { BasketToggle, BasketTray } from "./basket";
 import { Rows, SetView, Groups } from "./views";
 import { ScatterMap } from "./scatter";
 import { TrackGraph } from "./track-graph";
@@ -51,6 +61,7 @@ import { Collection, PlaylistTree } from "./collection";
 import { Dialogs } from "./dialogs";
 import { LibrarySetup } from "./library-setup";
 import { harmony } from "./music.mjs";
+import { songGroups } from "./copies.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
 import "./style.css";
 import "./more.css";
@@ -59,11 +70,15 @@ import "./explore.css";
 import "./studio.css";
 import { SetCanvas } from "./set-canvas";
 import "./set-canvas.css";
+import { FlowView } from "./flow";
+import { addToFlow, withFlow } from "./flow.mjs";
+import "./flow.css";
 import "./glass.css";
 import "./appearance.css";
 import "./layout.css";
 import "./track-picker.css";
 import "./library-setup.css";
+import "./basket.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -127,6 +142,10 @@ function App() {
     [manualNav, setCollapsed] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(true);
   const pickerField = useRef(null);
+  const [basketOpen, setBasketOpen] = useState(false);
+  // The track selected in an open flow, and how to add another after it.
+  const [flowNext, setFlowNext] = useState(null);
+  const addNext = useRef(null);
   const collapsed = manualNav ?? narrow;
   useEffect(() => {
     setCollapsed(null);
@@ -144,6 +163,7 @@ function App() {
   const importControlPending = useRef(false);
   const [rekordbox, setRekordbox] = useState(null);
   const reload = async () => {
+    await pendingSaves.current;
     const lib = await api("library");
     setLibrary(lib);
     setRekordbox(lib.rekordboxXml);
@@ -222,11 +242,17 @@ function App() {
   }, []);
   const { tracks, lists, recent } = library;
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  // Copies of one song share a number, so lists of suggestions show each song once.
+  const songOf = useMemo(() => {
+    const { group } = songGroups(tracks, library.alike);
+    return new Map(tracks.map((t, i) => [t.id, group[i]]));
+  }, [tracks, library.alike]);
   const list = lists.find((l) => l.id === page);
   const view = nav.find((n) => n[0] === page);
   const title = list?.name || view?.[1] || "All Tracks";
   const exploring = page === "map" || page === "graph";
-  const canvas = list?.kind === "set" && list.canvas;
+  const flow = list?.kind === "set" ? list.flow : undefined;
+  const canvas = list?.kind === "set" && (list.canvas || !!flow);
   const usesPicker = list && !list.origin;
   const trackIndex = useMemo(
     () => new Map(tracks.map((t) => [t.id, indexTrack(t)])),
@@ -359,10 +385,46 @@ function App() {
     }));
   };
   const change = async (payload) => {
+    await pendingSaves.current;
     await api("change", payload);
     await reload();
     setChecks([]);
   };
+  const basket = library.basket ?? [];
+  const basketIds = useMemo(() => new Set(basket), [basket]);
+  // Show the change at once and save the edits one after another.
+  const pendingSaves = useRef(Promise.resolve());
+  function queueSave(payload, problem) {
+    pendingSaves.current = pendingSaves.current
+      .then(() => api("change", payload))
+      .catch(() => {
+        notify(problem);
+        // Not awaited: reload waits for this queue to finish.
+        void reload();
+      });
+  }
+  function changeBasket(value, ids, update) {
+    setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
+    queueSave(
+      { action: "basket", value, ids },
+      "Could not save the basket. Try again.",
+    );
+  }
+  function saveFlow(list, flow) {
+    const next = withFlow(list, flow);
+    setLibrary((lib) => ({
+      ...lib,
+      lists: lib.lists.map((l) => (l.id === next.id ? next : l)),
+    }));
+    queueSave(
+      { action: "save", list: next },
+      "Could not save the flow. Your last change was undone.",
+    );
+  }
+  const addToBasket = (ids) =>
+    changeBasket("add", ids, (old) => [...new Set([...old, ...ids])]);
+  const removeFromBasket = (ids) =>
+    changeBasket("remove", ids, (old) => old.filter((id) => !ids.includes(id)));
   const saveList = async (next) => {
     await change({ action: "save", list: next });
     setUndo(list && list.id === next.id ? list : null);
@@ -510,6 +572,8 @@ function App() {
           const title =
             j.kind === "profiles"
               ? `${j.updated} ${j.updated === 1 ? "track measured" : "tracks measured"}`
+              : j.kind === "sound"
+                ? `${j.updated} ${j.updated === 1 ? "sound vector" : "sound vectors"} found`
               : !j.added && j.updated
                 ? `${j.updated} ${j.updated === 1 ? "track" : "tracks"} updated from Rekordbox`
                 : `${j.added ?? 0} ${j.added === 1 ? "track" : "tracks"} imported` +
@@ -576,6 +640,29 @@ function App() {
       const mixes = await api("save-mix", data);
       setLibrary((lib) => ({ ...lib, mixes }));
     },
+    setMatchFork: (fork) => {
+      setLibrary((lib) => ({
+        ...lib,
+        matchRules: { ...lib.matchRules, fork },
+      }));
+      api("change", { action: "match-fork", value: fork }).catch(() =>
+        notify("Could not save the next-track rules. Try again."),
+      );
+    },
+    learnRules: async (skip) => {
+      const { result, text } = await api("learn", { skip });
+      setLibrary((lib) => ({
+        ...lib,
+        matchRules: {
+          ...lib.matchRules,
+          last: result,
+          skip: result.skipped,
+          learned: result.accepted ? result : lib.matchRules?.learned,
+        },
+      }));
+      return text;
+    },
+    findSound: async () => setJob(await api("sound")),
     refresh: async () => setJob(await api("refresh-collection")),
     measureAudio: async (id) => {
       const next = await api("audio-profiles", { id });
@@ -594,6 +681,7 @@ function App() {
     job,
     tracks,
     byId,
+    songOf,
     rows,
     list,
     selected,
@@ -615,6 +703,14 @@ function App() {
     go,
     change,
     saveList,
+    saveFlow,
+    flowNext,
+    setFlowNext,
+    addNext,
+    basket,
+    basketIds,
+    addToBasket,
+    removeFromBasket,
     query,
     trackIndex,
     terms,
@@ -784,6 +880,7 @@ function App() {
                 <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
               </>
             )}
+            <BasketToggle open={basketOpen} setOpen={setBasketOpen} />
             <Button
               icon={Upload}
               label="Import Music"
@@ -828,12 +925,20 @@ function App() {
                       onClick={() => go(l.id)}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
-                        const id = e.dataTransfer.getData("track");
-                        if (id && !l.chapters.some((c) => c.ids.includes(id))) {
+                        const ids = droppedTracks(e).filter(
+                          (id) =>
+                            !(l.flow
+                              ? l.flow.nodes.some((n) => n.id === id)
+                              : l.chapters.some((c) => c.ids.includes(id))),
+                        );
+                        if (ids.length && l.flow) {
+                          saveList(withFlow(l, addToFlow(l.flow, ids)));
+                          notify("Added to " + l.name);
+                        } else if (ids.length) {
                           saveList({
                             ...l,
                             chapters: l.chapters.map((c, i) =>
-                              i ? c : { ...c, ids: c.ids.concat(id) },
+                              i ? c : { ...c, ids: c.ids.concat(ids) },
                             ),
                           });
                           notify("Added to " + l.name);
@@ -888,9 +993,10 @@ function App() {
                 {!exploring && page !== "collection" && (
                   <p className="library-summary">
                     <span>
-                      {rows.length.toLocaleString()}{" "}
-                      {rows.length === 1 ? "track" : "tracks"}
+                      {(flow?.nodes ?? rows).length.toLocaleString()}{" "}
+                      {(flow?.nodes ?? rows).length === 1 ? "track" : "tracks"}
                     </span>
+                    {flow && <span>{rows.length} on the main path</span>}
                     <span>{total(rows)}</span>
                     {tempo && <span>{tempo}</span>}
                   </p>
@@ -909,6 +1015,14 @@ function App() {
                       >
                         Add to
                       </Button>
+                      <Button
+                        icon={ShoppingBasket}
+                        label="Add selected to basket"
+                        onClick={() => {
+                          addToBasket(checks);
+                          setChecks([]);
+                        }}
+                      />
                       <Button
                         icon={Trash2}
                         label="Remove tracks"
@@ -947,7 +1061,7 @@ function App() {
                           ))}
                         </div>
                       )}
-                      {undo && list && undo.id === list.id && (
+                      {undo && list && !flow && undo.id === list.id && (
                         <Button
                           onClick={async () => {
                             await change({ action: "save", list: undo });
@@ -988,7 +1102,7 @@ function App() {
                         <span>Filters</span>
                         {numFilters ? " (" + numFilters + ")" : ""}
                       </Button>
-                      {(table || list) && (
+                      {(table || list) && !flow && (
                         <Button
                           label="Smart Sort"
                           icon={Sparkles}
@@ -1076,6 +1190,13 @@ function App() {
             )}
             {page === "collection" ? (
               <Collection search={search} />
+            ) : flow ? (
+              <FlowView
+                key={page}
+                list={list}
+                open={pickerOpen}
+                setOpen={setPickerOpen}
+              />
             ) : canvas ? (
               <SetCanvas
                 key={page}
@@ -1136,6 +1257,7 @@ function App() {
                 <Rows key={page + layout} rows={rows} />
               </>
             )}
+            {basketOpen && <BasketTray close={() => setBasketOpen(false)} />}
           </div>
           <AnimatePresence initial={false}>
             {details && <Inspector key="inspector" trigger={detailsButton} />}

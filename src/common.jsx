@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from "react";
-import { Heart, X, Music2 } from "lucide-react";
+import { Heart, X, Music2, ShoppingBasket } from "lucide-react";
 import { Art } from "./art";
 import { note } from "./music.mjs";
 // Shortcut label for the platform's command key. Handlers accept both Ctrl and ⌘.
@@ -81,6 +81,37 @@ export function Fav({ t }) {
       onClick={(e) => {
         e.stopPropagation();
         edit([t.id], { fav: !t.fav });
+      }}
+    />
+  );
+}
+// The ids being dragged are held here, not only in the drag data: some WebKit
+// builds drop custom drag types.
+let dragging = [];
+const endDrag = () => (dragging = []);
+window.addEventListener("dragstart", endDrag, true);
+window.addEventListener("dragend", endDrag);
+window.addEventListener("drop", endDrag);
+export function dragTracks(e, ids) {
+  dragging = ids;
+  e.dataTransfer.setData("track", ids[0]);
+}
+export const droppedTracks = (e) =>
+  e.dataTransfer.types.includes("Files") ? [] : dragging;
+export const hasTracks = (e) => droppedTracks(e).length > 0;
+export function BasketButton({ t, size }) {
+  const { basketIds, addToBasket, removeFromBasket } = useApp();
+  const inside = basketIds.has(t.id);
+  return (
+    <Button
+      icon={ShoppingBasket}
+      size={size}
+      className="basket-add"
+      label={inside ? `Take ${t.title} out of basket` : `Put ${t.title} in basket`}
+      aria-pressed={inside}
+      onClick={(e) => {
+        e.stopPropagation();
+        (inside ? removeFromBasket : addToBasket)([t.id]);
       }}
     />
   );
