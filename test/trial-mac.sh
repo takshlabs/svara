@@ -69,7 +69,7 @@ done
 for notice in node-LICENSE.txt FFmpeg-LGPL.txt FFmpeg-build.txt ffmpeg-9.0.2.tar.xz; do
   [[ -s "$res/Notices/$notice" ]] || { echo "Missing notice: $notice" >&2; exit 1; }
 done
-[[ -s "$res/dist/index.html" && -s "$res/server/main.mjs" && -s "$res/server/analyze.mjs" && ! -e "$res/dist/app.js" ]]
+[[ -s "$res/dist/index.html" && -s "$res/server/main.mjs" && -s "$res/server/analyze.mjs" && -s "$res/server/parse-library.mjs" && ! -e "$res/dist/app.js" ]]
 if [[ -f "$res/ml/yamnet.onnx" ]]; then
   (cd "$res/ml" && "$bin/node" -e 'require("onnxruntime-node")')
 fi

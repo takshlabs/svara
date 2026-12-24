@@ -4,7 +4,7 @@ import { analyzer, pcm } from "./dsp.mjs";
 import { audioProfileVersion, spectrumMeter } from "./spectrum.mjs";
 import { camelot, cuesFor } from "../src/music.mjs";
 import { parentPort, workerData } from "node:worker_threads";
-import { run } from "./processes.mjs";
+import { run, track } from "./processes.mjs";
 const formats = "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf";
 // Stop a decode when FFmpeg delivers no audio for this long.
 const STALL_MS = Number(process.env.TAAL_DECODE_STALL_MS) || 60000;
@@ -63,7 +63,7 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
         "error",
         ...input,
         "-show_entries",
-        "format_tags=title,artist,album,genre,bpm,tbpm,tempo,initialkey,initial key,key,key_scale,tkey,date:stream=codec_type,codec_name,sample_rate,channels:stream_tags=title,artist,album,genre,bpm,tbpm,tempo,initialkey,initial key,key,key_scale,tkey,date",
+        "format_tags=title,artist,album,genre,bpm,tbpm,tempo,tmpo,initialkey,initial key,key,key_scale,tkey,date:stream=codec_type,codec_name,sample_rate,channels:stream_tags=title,artist,album,genre,bpm,tbpm,tempo,tmpo,initialkey,initial key,key,key_scale,tkey,date",
         "-of",
         "json",
       ],
@@ -107,7 +107,7 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
   if (!Number.isInteger(channels) || channels < 1 || !(spectralRate > 0))
     throw Error("Unknown audio channel count or sample rate");
   const spectral = spectrumMeter(spectralRate, channels);
-  const child = spawn(
+  const child = track(spawn(
     "ffmpeg",
     [
       "-nostdin",
@@ -129,6 +129,9 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
       "pipe:1",
       "-map",
       "[bands]",
+      // readPCM frames by the probed channel count. Pin it so a stream that changes layout stays aligned.
+      "-ac",
+      String(channels),
       "-ar",
       String(spectralRate),
       "-f",
@@ -141,7 +144,7 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
       "-",
     ],
     { stdio: ["ignore", "pipe", "pipe", "pipe"], windowsHide: true, signal },
-  );
+  ));
   let log = "";
   child.stderr.setEncoding("utf8").on("data", (chunk) => {
     log = (log + chunk).slice(-8192);
@@ -186,7 +189,7 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
   const chunks = basename(filename || path, extname(filename || path)).split(
     " - ",
   );
-  const tempo = parseFloat(meta.bpm || tags.bpm || tags.tbpm || tags.tempo);
+  const tempo = parseFloat(meta.bpm || tags.bpm || tags.tbpm || tags.tempo || tags.tmpo);
   const bpm = tempo >= 30 && tempo <= 320 ? tempo : analysis.bpm;
   const rawKey =
     tags.initialkey || tags["initial key"] || tags.key || tags.tkey || "";
@@ -205,7 +208,7 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
     ? []
     : bpm === analysis.bpm
       ? analysis.cues
-      : cuesFor(analysis.duration, bpm, analysis.phase, analysis.drop);
+      : cuesFor(analysis.duration, bpm, analysis.phase, analysis.drop || undefined);
   return {
     ...analysis,
     audioProfile: {

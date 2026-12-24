@@ -55,6 +55,11 @@ internal sealed class TrialWindow : Form
                 args.Cancel = true;
                 if (args.IsUserInitiated) OpenCatalog(args.Uri);
             };
+            // Frames are blocked by the page CSP today. Keep them on the app origin even if that changes.
+            core.FrameNavigationStarting += (_, args) =>
+            {
+                if (!IsAppPage(args.Uri)) args.Cancel = true;
+            };
             core.NewWindowRequested += (_, args) =>
             {
                 args.Handled = true;

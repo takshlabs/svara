@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useId, useRef } from "react";
 import { Heart, X, Music2 } from "lucide-react";
 import { Art } from "./art";
 import { note } from "./music.mjs";
@@ -17,14 +17,31 @@ export async function api(path, data = {}, signal) {
     if (result.error) throw Error(result.error);
     return result;
   }
-  const res = await fetch("/" + path, {
-    method: "POST",
-    headers: { "X-Taal": "1" },
-    body: data instanceof File ? data : JSON.stringify(data),
-    signal,
-  });
-  const result = await res.json();
-  if (!res.ok) throw Error(result.error);
+  let res;
+  try {
+    res = await fetch("/" + path, {
+      method: "POST",
+      headers: { "X-Taal": "1" },
+      body: data instanceof File ? data : JSON.stringify(data),
+      signal,
+    });
+  } catch (error) {
+    // Callers distinguish timeouts and cancellation by name.
+    if (error?.name === "AbortError" || error?.name === "TimeoutError") throw error;
+    throw Error("Svara is not responding. Try again.");
+  }
+  // Empty or non-JSON bodies (a stopped service, a destroyed stream) must not surface parser errors.
+  const text = await res.text().catch(() => "");
+  let result = null;
+  try {
+    result = text ? JSON.parse(text) : null;
+  } catch {}
+  if (!res.ok)
+    throw Error(
+      (typeof result?.error === "string" && result.error) ||
+        `Svara could not finish this request (${res.status}). Try again.`,
+    );
+  if (result === null) throw Error("Svara sent an unreadable reply. Try again.");
   return result;
 }
 // Canvas drawing uses six-digit palette values with optional alpha suffixes.
@@ -97,8 +114,8 @@ export function Track({ t, children }) {
     <>
       <Art t={t} />
       <div className="names">
-        <strong title={t.title}>{t.title}</strong>
-        <small title={t.artist}>{t.artist}</small>
+        <strong dir="auto" title={t.title}>{t.title}</strong>
+        <small dir="auto" title={t.artist}>{t.artist}</small>
       </div>
       {children}
     </>
@@ -107,6 +124,8 @@ export function Track({ t, children }) {
 export function Modal({ title, children, wide = false, error }) {
   const { setModal } = useApp();
   const ref = useRef();
+  const pressed = useRef(null);
+  const heading = useId();
   useEffect(() => {
     ref.current.showModal();
     return () => ref.current?.close();
@@ -115,14 +134,21 @@ export function Modal({ title, children, wide = false, error }) {
     <dialog
       className={wide ? "wide" : ""}
       ref={ref}
+      aria-labelledby={heading}
       onCancel={() => setModal(null)}
+      onPointerDown={(e) => {
+        pressed.current = e.target;
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) setModal(null);
+        // A text selection that starts in a field and ends on the backdrop is not a dismissal.
+        const backdrop = e.target === ref.current && pressed.current === ref.current;
+        pressed.current = null;
+        if (backdrop) setModal(null);
       }}
     >
       <section>
         <header>
-          <h2>{title}</h2>
+          <h2 id={heading}>{title}</h2>
           <Button label="Close" icon={X} onClick={() => setModal(null)} />
         </header>
         {error && <p role="alert">{error}</p>}

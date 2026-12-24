@@ -31,7 +31,7 @@ import {
 } from "./common";
 import { Art } from "./art";
 import { useSize } from "./explore-ui";
-import { match, describe } from "./music.mjs";
+import { match, describe, harmony } from "./music.mjs";
 import { TrackPicker } from "./track-picker";
 const signalWidth = 288;
 const strongMatch = 85;
@@ -162,20 +162,35 @@ function VinylTelemetry({ track }) {
   );
 }
 
+// Harmony depends only on the two keys, so bucket the library by key once per library revision.
+const keyBuckets = new WeakMap();
+function bucketsFor(tracks) {
+  let buckets = keyBuckets.get(tracks);
+  if (!buckets) {
+    buckets = new Map();
+    for (const t of tracks) {
+      const k = t.key || "";
+      if (!buckets.has(k)) buckets.set(k, []);
+      buckets.get(k).push(t);
+    }
+    keyBuckets.set(tracks, buckets);
+  }
+  return buckets;
+}
+// Every other match term is at most 1 and carries 0.66 of the weight. A key bucket that cannot
+// reach the strong score even with perfect tempo, energy and texture is skipped without scoring.
+function strongMatches(track, tracks) {
+  let count = 0;
+  for (const [k, group] of bucketsFor(tracks)) {
+    if (100 * (0.34 * harmony(track.key, k)[0] + 0.66) < strongMatch - 0.5) continue;
+    for (const candidate of group)
+      if (candidate.id !== track.id && match(track, candidate).score >= strongMatch) count++;
+  }
+  return count;
+}
 function VinylMeta({ track }) {
   const { tracks } = useApp();
-  const matches = useMemo(
-    () =>
-      tracks.reduce(
-        (count, candidate) =>
-          candidate.id !== track.id &&
-          match(track, candidate).score >= strongMatch
-            ? count + 1
-            : count,
-        0,
-      ),
-    [tracks, track],
-  );
+  const matches = useMemo(() => strongMatches(track, tracks), [tracks, track]);
   return (
     <div className="cover-meta">
       <span>{track.bpm ? track.bpm + " BPM" : "— BPM"}</span>
@@ -500,9 +515,12 @@ export function Rows({ rows }) {
     </div>
   );
 }
+const GROUP_PAGE = 200;
 export function Groups({ rows }) {
   const { setModal, select } = useApp();
   const [field, setField] = useState("energy");
+  // Rows shown per open group, keyed by group label.
+  const [open, setOpen] = useState(() => new Map());
   const groups = new Map();
   for (const t of rows) {
     const v =
@@ -530,7 +548,10 @@ export function Groups({ rows }) {
         <select
           aria-label="Group by"
           value={field}
-          onChange={(e) => setField(e.target.value)}
+          onChange={(e) => {
+            setField(e.target.value);
+            setOpen(new Map());
+          }}
         >
           {["energy", "bpm", "mood", "genre", "key", "artist"].map((k) => (
             <option key={k}>{k}</option>
@@ -538,7 +559,18 @@ export function Groups({ rows }) {
         </select>
       </div>
       {[...groups].map(([v, ts]) => (
-        <details key={v}>
+        <details
+          key={field + "\0" + v}
+          onToggle={(e) => {
+            const isOpen = e.currentTarget.open;
+            setOpen((current) => {
+              const next = new Map(current);
+              if (isOpen) next.set(v, next.get(v) || GROUP_PAGE);
+              else next.delete(v);
+              return next;
+            });
+          }}
+        >
           <summary>
             <ChevronRight size={16} />
             <strong>{v}</strong>
@@ -558,13 +590,24 @@ export function Groups({ rows }) {
               Playlist
             </Button>
           </summary>
-          {ts.map((t) => (
+          {/* Closed groups stay empty. Each cover renders on a canvas, so large libraries page in. */}
+          {ts.slice(0, open.get(v) || 0).map((t) => (
             <button className="mini" key={t.id} onClick={() => select(t)}>
               <Track t={t} />
               <KeyTag t={t} />
               {t.bpm} BPM
             </button>
           ))}
+          {open.has(v) && ts.length > open.get(v) && (
+            <Button
+              className="menu"
+              onClick={() =>
+                setOpen((current) => new Map(current).set(v, current.get(v) + GROUP_PAGE))
+              }
+            >
+              Show {Math.min(GROUP_PAGE, ts.length - open.get(v))} more
+            </Button>
+          )}
         </details>
       ))}
     </div>

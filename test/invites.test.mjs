@@ -8,7 +8,15 @@ test('one installation, immutable seven-day deadline per invite, revocable', asy
  const {authorize,canDownload,digest}=await import('../licensing/access.mjs');
  const db=new DatabaseSync(':memory:');
  db.exec(readFileSync('licensing/schema.sql','utf8'));
- const DB={prepare(sql){return {bind(...args){return {first:()=>db.prepare(sql).get(...args)}}}}};
+ // D1 binds ?1-style parameters by position. Node 22's node:sqlite only binds them by name.
+ const DB={prepare(sql){
+  const named=sql.replace(/\?(\d+)/g,':p$1');
+  const used=new Set([...sql.matchAll(/\?(\d+)/g)].map(m=>+m[1]));
+  return {bind(...args){
+   const values=Object.fromEntries(args.map((v,i)=>['p'+(i+1),v]).filter((_,i)=>used.has(i+1)));
+   return {first:()=>used.size?db.prepare(named).get(values):db.prepare(sql).get(...args)};
+  }};
+ }};
  const code=randomUUID(),device=randomUUID(),other=randomUUID();
  for(const id of [code,other]) db.prepare('INSERT INTO invites(id) VALUES(?)').run(await digest(id));
  const check=(t,c=code,d=device)=>authorize(DB,c,d,t);

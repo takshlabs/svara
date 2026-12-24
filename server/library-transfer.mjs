@@ -1,10 +1,22 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, link, mkdtemp, open, rm, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, lstat, link, mkdtemp, open, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, win32 } from "node:path";
 import { audioFile, trackPathKey } from "./formats.mjs";
 
+// Hard links keep restore fast. FAT and exFAT volumes and some network shares do not support them.
+async function install(temp, dest) {
+  try {
+    await link(temp, dest);
+  } catch (error) {
+    if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"].includes(error.code)) throw error;
+    await copyFile(temp, dest, constants.COPYFILE_EXCL);
+  }
+}
+// SQLite result codes about the live library, not the archive: busy, locked, read-only, I/O, full.
+const liveDatabaseError = new Set([5, 6, 8, 10, 13]);
 const applicationId = 0x53564152;
 const formatVersion = 1;
 const chunkSize = 1024 * 1024;
@@ -139,7 +151,7 @@ export async function restoreLibrary(library, path, signal) {
       if (hash && hash.digest("hex") !== checksum.get(kind, name)?.digest) throw invalid();
       const dest = join(library.dir, kind, name);
       try {
-        await link(temp, dest);
+        await install(temp, dest);
         installed.push(dest);
       } catch (error) {
         if (error.code !== "EEXIST") throw error;
@@ -206,6 +218,7 @@ export async function restoreLibrary(library, path, signal) {
     library.pending.clear();
     return { restored: true, missing };
   } catch (error) {
+    if (error.code === "ERR_SQLITE_ERROR" && liveDatabaseError.has(error.errcode & 0xff)) throw error;
     if (error.code === "ERR_SQLITE_ERROR" || error instanceof SyntaxError) throw invalid();
     throw error;
   } finally {

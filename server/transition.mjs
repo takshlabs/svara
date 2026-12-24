@@ -35,7 +35,8 @@ async function decode(path, start, length, signal) {
       "f32le",
       "pipe:1",
     ],
-    { encoding: "buffer", signal, timeout: 30000, maxBuffer: 52 * 1024 * 1024, windowsHide: true },
+    // Output seeking decodes everything before the cue, so late cues in long mixes need more time.
+    { encoding: "buffer", signal, timeout: 30000 + Math.ceil(start * 20), maxBuffer: 52 * 1024 * 1024, windowsHide: true },
   );
   return pcm(stdout);
 }

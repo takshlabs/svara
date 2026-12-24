@@ -20,7 +20,9 @@ For earlier pilot releases, open the ZIP file and move Svara Pilot to Applicatio
 2. Keep audio files from linked folders in their original locations. The backup includes tracks copied into Svara, artwork, sets, playlists, cues, edits, transitions, and library preferences.
 3. When you first open the next version, select **Restore library backup** during library setup. Select the saved file before you add music or skip setup.
 
-The studio locks seven days after you activate it. You can still save a backup from the expiry screen. Then you can remove the pilot.
+The studio locks seven days after you activate it. You can still save a backup from the expiry screen. Then you can remove the pilot. If you receive a new access code for a later pilot round, enter it on the expiry screen.
+
+Svara checks the access code about every 30 seconds. A short connection problem does not close the studio. If the connection stays down for about a minute, Svara shows the activation screen and reconnects by itself when the connection returns.
 
 ## Prepare a candidate
 

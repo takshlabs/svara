@@ -213,6 +213,54 @@ function phaseEstimate(onsets, bpm) {
   if (phase > period - 1.5) phase = 0;
   return rounded(Math.max(0, phase / fps));
 }
+// Where the beat falls within one period over a window, as a fraction of a beat, and how far the
+// strongest bin stands above the average. Uses absolute frame positions so windows compare directly.
+function windowPhase(onsets, bpm, start, end) {
+  const period = beatsPerMinute / bpm;
+  const n = Math.max(8, Math.round(period));
+  const bins = new Float64Array(n);
+  for (let i = start; i < end; i++)
+    bins[Math.floor(((i % period) / period) * n) % n] += Math.sqrt(onsets[i]);
+  let best = 0;
+  for (let j = 1; j < n; j++) if (bins[j] > bins[best]) best = j;
+  const mean = bins.reduce((s, x) => s + x, 0) / n;
+  return { at: (best + 0.5) / n, clarity: mean > 0 ? bins[best] / mean : 0 };
+}
+// How far the beat wanders from a steady grid over the track, in beats. The grid phase is measured in
+// short windows and unwrapped from window to window, so a drift of several beats is measured in full.
+// A straight-line trend only means the BPM is slightly off, so the spread is taken around the best
+// line. Windows without a clear pulse (breakdowns, intros) are skipped. Tracks under a minute return 0.
+const maxGridDrift = 0.3;
+function gridDrift(onsets, bpm) {
+  const size = Math.round(8 * fps);
+  if (!bpm || onsets.length < 60 * fps) return 0;
+  const points = [];
+  let previous, offset = 0;
+  for (let start = 0; start + size <= onsets.length; start += size) {
+    const { at, clarity } = windowPhase(onsets, bpm, start, start + size);
+    if (clarity < 1.8) continue;
+    if (previous !== undefined) {
+      let step = at - previous;
+      step -= Math.round(step);
+      offset += step;
+    }
+    previous = at;
+    points.push([start, offset]);
+  }
+  if (points.length < 4) return 0;
+  const n = points.length;
+  const mx = points.reduce((s, [x]) => s + x, 0) / n;
+  const my = points.reduce((s, [, y]) => s + y, 0) / n;
+  const sxx = points.reduce((s, [x]) => s + (x - mx) ** 2, 0);
+  const slope = sxx ? points.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / sxx : 0;
+  let low = Infinity, high = -Infinity;
+  for (const [x, y] of points) {
+    const residual = y - my - slope * (x - mx);
+    low = Math.min(low, residual);
+    high = Math.max(high, residual);
+  }
+  return high - low;
+}
 // A 10 ms frame can bias a one-bar estimate by tenths of a BPM.
 // Re-estimate the period from successively more distant bar repetitions,
 // using the previous estimate to keep each search near its true lag.
@@ -300,10 +348,13 @@ function tempo(onsets, levels) {
     Math.min(...[0.5, 1, 2].map((r) => Math.abs(t * bpm ** -1 * r - 1))) <
     0.018;
   const disagreement = votes.filter((v) => !agrees(v.bpm) && v.strength > 0.18);
-  const tempoVariable =
+  let tempoVariable =
     disagreement.length >= Math.max(1, Math.ceil(votes.length * 0.27));
   const coverage = votes.length / count;
   if (!tempoVariable) bpm = refine(onsets, bpm);
+  // Slow drift (live drums, older records) passes the vote test, but a fixed grid then slides
+  // off the beat. Treat a grid that no longer lines up at the end as variable tempo.
+  if (!tempoVariable && gridDrift(onsets, bpm) > maxGridDrift) tempoVariable = true;
   const alternateBpm =
     bpm >= 144 ? rounded(bpm / 2) : bpm <= 100 ? rounded(bpm * 2) : 0;
   const tempoConfidence = rounded(

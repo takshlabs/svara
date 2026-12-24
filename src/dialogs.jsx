@@ -482,18 +482,16 @@ export function Dialogs() {
       );
     case "remove":
       return (
-        <Modal title="Remove from library?">
+        <Modal title="Remove from library?" error={error}>
           <p>
-            This removes {ids.length} tracks from the library and all sets.
+            This removes {ids.length} {ids.length === 1 ? "track" : "tracks"} from the library and all sets.
             Audio files stay on disk.
           </p>
           <Actions>
             <Button
               className="primary"
-              onClick={async () => {
-                await change({ action: "remove", ids });
-                close();
-              }}
+              disabled={busy}
+              onClick={() => run(() => change({ action: "remove", ids }))}
             >
               Remove
             </Button>
@@ -901,7 +899,7 @@ export function Dialogs() {
       );
     case "export":
       return (
-        <Modal title="Export tracks">
+        <Modal title="Export tracks" error={error}>
           <p>
             {m.name} · {ids.length} tracks in playback order
           </p>
@@ -923,7 +921,8 @@ export function Dialogs() {
               key={type}
               className="menu"
               icon={Download}
-              onClick={() => doExport(ids, m.name, type, m.listId)}
+              disabled={busy}
+              onClick={() => run(() => doExport(ids, m.name, type, m.listId))}
             >
               {label}
             </Button>

@@ -81,6 +81,25 @@ const colors = [
   "var(--success)",
   "var(--error)",
 ];
+// The status region stays mounted so screen readers announce each message. As a manual popover it is
+// shown in the top layer, above any open modal dialog, so background errors stay visible.
+const popovers = "showPopover" in HTMLElement.prototype;
+function Toast({ notice }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el?.showPopover) return;
+    try {
+      if (el.matches(":popover-open")) el.hidePopover();
+      if (notice) el.showPopover();
+    } catch {}
+  }, [notice]);
+  return (
+    <div ref={ref} className="toast" role="status" popover="manual" hidden={!popovers && !notice}>
+      {notice}
+    </div>
+  );
+}
 function App() {
   const detailsButton = useRef(null);
   const [look, setLook] = useState(appearance);
@@ -181,7 +200,13 @@ function App() {
     };
   }, []);
   async function readImport(message, work) {
-    if (reviewPending.current || job.busy || job.paused) return;
+    if (reviewPending.current) return;
+    if (job.busy || job.paused) {
+      notify(job.paused
+        ? "Resume or discard the paused import first."
+        : "Wait for the current import to finish.");
+      return;
+    }
     reviewPending.current = true;
     const from = modal;
     let view = from;
@@ -211,9 +236,8 @@ function App() {
   useEffect(() => {
     const error = (e) => {
       const msg = e.reason?.message || "Operation failed";
-      if (document.querySelector("dialog[open]"))
-        setModal({ type: "report", title: "Operation failed", msg: [msg] });
-      else notify(msg);
+      // A background failure must not replace a form the user is working in.
+      notify(msg);
       e.preventDefault();
     };
     window.addEventListener("unhandledrejection", error);
@@ -340,7 +364,8 @@ function App() {
   useEffect(() => {
     if (loaded && !list && !view) go("all");
   }, [list, view, loaded]);
-  useEffect(() => setChecks([]), [query]);
+  // Clear checks only when the search changes. Edits rebuild the index and must keep the selection.
+  useEffect(() => setChecks([]), [filters, terms]);
   const sortBy = (k) => {
     setManual(null);
     setSorting({ k, desc: sorting.k === k && !sorting.desc });
@@ -420,7 +445,8 @@ function App() {
   useEffect(() => {
     const key = (e) => {
       if (!loaded || library.setupPending || modal || e.defaultPrevented) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      // e.code keeps the shortcut working with Caps Lock and non-Latin layouts.
+      if ((e.metaKey || e.ctrlKey) && e.code === "KeyK") {
         e.preventDefault();
         if (usesPicker) {
           if (canvas && !pickerOpen) setPickerOpen(true);
@@ -433,13 +459,14 @@ function App() {
       if (
         e.target instanceof Element &&
         e.target.closest(
-          "input,select,textarea,button,a,summary,[tabindex],[contenteditable=true]",
+          // Focusable scroll regions (the track list) still take track shortcuts.
+          "input,select,textarea,button,a,summary,[contenteditable=true],[role=slider]",
         )
       )
         return;
       if (e.code === "Space") {
         e.preventDefault();
-        toggle();
+        if (!e.repeat) toggle();
       }
       if (["ArrowDown", "ArrowUp"].includes(e.key)) {
         e.preventDefault();
@@ -503,7 +530,9 @@ function App() {
             if (j.errors?.length) notify(j.errors.at(-1));
             return;
           }
-          if (j.added && !j.setup) {
+          // Show the new imports, unless that would stop the track that is playing.
+          const idle = !audio.current || audio.current.paused;
+          if (j.added && !j.setup && idle) {
             go("recent");
             setActive(l.recent[0]);
           }
@@ -1153,11 +1182,7 @@ function App() {
         />
         <Player />
         <Dialogs />
-        {notice && (
-          <div className="toast" role="status">
-            {notice}
-          </div>
-        )}
+        <Toast notice={notice} />
         {busy && (
           <div className="busy">
             <LoaderCircle />

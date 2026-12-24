@@ -64,11 +64,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      # This job holds a write token. Keep it out of .git/config and do not run dependency install scripts.
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '24.24.0'
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Install the pilot build
         shell: pwsh
         env:

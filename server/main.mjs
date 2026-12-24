@@ -9,11 +9,13 @@ import { existsSync, rmSync } from "node:fs";
 import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
 import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
+import { stopDecoders } from "./source.mjs";
 import { manifest, trackPathKey } from "./formats.mjs";
 import { killChildren, limiter, run } from "./processes.mjs";
 import { canRestoreLibrary, exportLibrary, restoreLibrary } from "./library-transfer.mjs";
 const conversions = new Map();
-const pilotWork = new AbortController();
+// Replaced after each stop so work can resume if the pilot is activated again.
+let pilotWork = new AbortController();
 // Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
 const conversionSlot = limiter(2);
 async function fallback(t) {
@@ -94,7 +96,9 @@ function releaseBackup(item) {
   if (!item.readers) void rm(item.dir, { recursive: true, force: true }).catch(console.error);
 }
 function stopPilotWork() {
+  stopDecoders();
   pilotWork.abort();
+  pilotWork = new AbortController();
   library.jobController?.abort();
   killChildren();
 }
@@ -119,19 +123,34 @@ const uploadLimit = (name) =>
   manifest.test(name) ? 128 * 1024 * 1024 : 4 * 1024 * 1024 * 1024;
 const uploadLifetime = 3600e3;
 // Uploads that were never reviewed expire, and their copies go unless a track uses them.
+// Expired copies wait here while a job runs, so they are removed on a later pass.
+const expiredUploads = new Set();
 function expireUploads() {
   const cutoff = Date.now() - uploadLifetime;
-  const expired = new Set();
   for (const [token, file] of uploads) {
     if (file.created > cutoff) continue;
     uploads.delete(token);
-    expired.add(file.path);
+    expiredUploads.add(file.path);
   }
+  // A review the user abandoned must not block cleanup until the next launch.
+  for (const [token, batch] of library.pending)
+    if (batch.created && batch.created <= cutoff) library.pending.delete(token);
+  if (!expiredUploads.size) return;
   if (library.job.busy || library.job.paused || library.pending.size || reviewing || restoring) return;
-  for (const file of uploads.values()) expired.delete(file.path);
-  const used = library.db.prepare("SELECT 1 FROM tracks WHERE path=?");
-  for (const path of expired)
-    if (!used.get(path)) rmSync(path, { force: true });
+  for (const file of uploads.values()) expiredUploads.delete(file.path);
+  // Stored paths can differ in case or Unicode form, so compare normalized keys.
+  const used = new Set(
+    library.db.prepare("SELECT path FROM tracks").all().map((row) => trackPathKey(row.path)),
+  );
+  for (const path of expiredUploads) {
+    expiredUploads.delete(path);
+    if (used.has(trackPathKey(path))) continue;
+    try {
+      rmSync(path, { force: true });
+    } catch (error) {
+      console.error("Cleanup skipped: " + error.message);
+    }
+  }
 }
 const mime = {
   ".mp3": "audio/mpeg",
