@@ -34,11 +34,14 @@ The default Mac build uses ad hoc signing and needs no Apple developer account. 
 
 ## Publish
 
-1. Use the same version tag in GitHub and in the release keys in R2. Switch both downloads together by deploying the Worker with the matching `PILOT_RELEASE` value.
-2. Verify the download page with a fresh QA code. Download both packages and compare their checksums with the GitHub release assets. Revoke the QA codes after the tests. Remove the temporary Actions secret.
-3. Publish the GitHub prerelease. Share the pilot download link. Testers need an access code and can download without GitHub access.
+Keep `main` at the level of the distributed app. Use feature and release branches for work before distribution.
 
-Use the previous `PILOT_RELEASE` value to restore an earlier pair of downloads. Existing installations fetch the interface for their own build. Keep that interface object available while those installations are in use.
+1. When the candidate passes validation, bring the tested app commit and the matching download service changes into `main`. Fetch `origin/main`. Verify that it contains the release tag commit with `git merge-base --is-ancestor <tag> origin/main`. Check that its app source matches the source used to build both installers.
+2. Use the same version tag in GitHub and in the release keys in R2. Switch both downloads together by deploying the Worker with the matching `PILOT_RELEASE` value.
+3. Verify the download page with a fresh QA code. Download both packages and compare their checksums with the GitHub release assets. Revoke the QA codes after the tests. Remove the temporary Actions secret.
+4. Publish the GitHub prerelease. Share the pilot download link. Testers need an access code and can download without GitHub access.
+
+Use the previous `PILOT_RELEASE` value to restore an earlier pair of downloads. Restore the matching source on `main` with a revert commit. Existing installations fetch the interface for their own build. Keep that interface object available while those installations are in use.
 
 ## Access codes
 
