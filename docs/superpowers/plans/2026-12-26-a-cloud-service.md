@@ -32,6 +32,7 @@
 - JSON responses carry `Cache-Control: no-store`.
 - Commits: on branch `release/0.8.0`. Every commit message ends with a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Use the repo's configured identity (`takshlabs`).
 - Node on this machine is `$HOME/.local/bin/node` (v22.16). Run tests as `$HOME/.local/bin/node --test <files>`. There is no npm.
+- Format every new or changed `.mjs` file with `$HOME/.local/bin/node node_modules/prettier/bin/prettier.cjs --write <files>` before committing (Prettier defaults: 2 spaces, double quotes).
 - A test file is named `test/cloud-*.test.mjs`. Shared helpers live in `test/helpers/`. `npm test` runs `node --test test/*.test.mjs` and must stay green.
 
 ## Review Focus
