@@ -493,7 +493,7 @@ Defaults for every state:
   - `period_end = periodEnd ?? old?.period_end ?? null`
   - `updated = now`
   - fields passed as `undefined` keep their old values
-- Produces (`cloud/plans.mjs`): `plans(env) → [{id:"monthly", name:"Svara", period:"month", currency:"INR", price: env.PLAN_MONTHLY_PRICE || null, trialDays: TRIAL_DAYS}]`
+- Produces (`cloud/plans.mjs`): `plans(env) → [{id:"monthly", name:"Svara", period:"month", currency:"INR", price, trialDays: TRIAL_DAYS}]`, where `price = Number(env.PLAN_MONTHLY_PRICE)` (whole rupees, e.g. `"499"`) when that is a finite number above 0, else `null`
 - Produces (`cloud/billing/index.mjs`):
   - `billing(env) → provider | null`. The Razorpay adapter is returned only when all of these are set:
     - `env.BILLING_PROVIDER === "razorpay"`
@@ -608,7 +608,7 @@ Defaults for every state:
     - `/download` itself is a page, served by assets in Plan D
 - Produces (`cloud/wrangler.toml`):
   - `name = "svara-cloud"`, `main = "worker.mjs"`, `compatibility_date = "2026-12-01"`, `workers_dev = true`
-  - `[assets] directory = "../site/dist"`, `binding = "ASSETS"`, `run_worker_first = ["/api/*", "/webhooks/*", "/download/*"]`
+  - `[assets] directory = "../site/dist"`, `binding = "ASSETS"`, `run_worker_first = true` (every request reaches the worker, so Plan D can add page headers and fill prices)
   - `[[d1_databases]] binding = "DB"`, `database_name = "svara-cloud"`, `migrations_dir = "migrations"`, with `database_id = "REPLACE_WITH_D1_ID"`
   - `[[durable_objects.bindings]] name = "VAULT"`, `class_name = "SyncVault"`
   - `[[migrations]] tag = "v1"`, `new_sqlite_classes = ["SyncVault"]`
