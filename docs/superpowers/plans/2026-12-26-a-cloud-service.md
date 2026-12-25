@@ -588,6 +588,7 @@ Defaults for every state:
 - Create:
   - `cloud/wrangler.toml`
   - `cloud/admin.mjs`
+  - `cloud/cleanup.mjs`
   - `cloud/README.md`
   - `cloud/download.mjs`
 - Modify: `cloud/worker.mjs`
@@ -617,6 +618,11 @@ Defaults for every state:
   - `[vars] MAIL_PROVIDER = "cloudflare"`, `MAIL_FROM = "Svara <signin@REPLACE_WITH_DOMAIN>"`, `BILLING_PROVIDER = ""`, `RELEASE = ""`, `PLAN_MONTHLY_PRICE = ""`
   - comments listing the secrets: `AUTH_SECRET`, `PASS_PRIVATE_KEY`, `RESEND_API_KEY` (if Resend), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_MONTHLY`
   - a commented `send_email` binding named `EMAIL` for the Cloudflare Email Service
+- Produces (`cloud/cleanup.mjs`): `cleanup(env, now) → Promise<{codes, limits, sessions}>` (row counts deleted). It deletes:
+  - `codes` with `expires < now - DAY`
+  - `limits` with `window_start < now - 2*DAY` (the longest window is 24 h)
+  - `sessions` with `revoked = 1 AND last_seen < now - 30*DAY`, or `last_seen < now - (SESSION_IDLE + 30)*DAY`
+  - The worker exports `scheduled(event, env, ctx)`, which calls `ctx.waitUntil(cleanup(env, Date.now()))`. `wrangler.toml` gets `[triggers] crons = ["17 3 * * *"]`.
 - Produces (`cloud/admin.mjs`): a CLI in the style of `licensing/invite.mjs`.
   - Runs `npx wrangler@4.176.0 d1 execute DB -c cloud/wrangler.toml --local|--remote --json --command <sql>`. On Windows it uses Node with npx-cli.js, like `licensing/invite.mjs`.
   - Commands:
@@ -657,6 +663,7 @@ Defaults for every state:
     - `PACKAGES` is a fake `{get(key)}` returning `{body: ReadableStream, size, httpMetadata:{}}` for `releases/v0.8.0/Svara-Mac.dmg`, with `RELEASE = "v0.8.0"`
     - 200, the attachment header is present, and the body bytes match
   - `download: not ready` → no `RELEASE` → 404
+  - `cleanup: removes stale rows only`: seed one fresh and one stale row in each of codes, limits and sessions; after `cleanup(env, now)` only the fresh rows remain
   - `assets: other paths go to ASSETS`
     - `env.ASSETS = {fetch: () => new Response("page")}`
     - `GET /pricing` → body `"page"`
