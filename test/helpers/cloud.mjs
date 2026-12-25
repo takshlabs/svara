@@ -1,0 +1,162 @@
+// An in-process Svara Cloud: the Worker over an in-memory D1, a memory mailbox and a movable clock.
+
+import { readFileSync, readdirSync } from "node:fs";
+import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { generatePassKeys } from "../../cloud/crypto.mjs";
+import worker from "../../cloud/worker.mjs";
+import { d1 } from "./d1.mjs";
+
+const MIGRATIONS = new URL("../../cloud/migrations/", import.meta.url);
+const ORIGIN = "https://svara.test";
+const START = Date.UTC(2026, 11, 26, 12, 0, 0);
+
+// Placeholder until Task 5 replaces it with a namespace over real vault storage.
+const fakeVault = {
+  idFromName: (name) => name,
+  get: () => ({ fetch: async () => new Response(null, { status: 501 }) }),
+};
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export async function createCloud(overrides = {}) {
+  const db = new DatabaseSync(":memory:");
+  for (const file of readdirSync(MIGRATIONS).sort())
+    if (file.endsWith(".sql"))
+      db.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
+
+  const keys = await generatePassKeys();
+  let time = START;
+  const mailbox = [];
+  const env = {
+    DB: d1(db),
+    AUTH_SECRET: "test-secret",
+    MAIL_PROVIDER: "memory",
+    MAILBOX: mailbox,
+    CLOCK: () => time,
+    PASS_PRIVATE_KEY: keys.privateKey,
+    VAULT: fakeVault,
+    ...overrides,
+  };
+  const ctx = { waitUntil: (promise) => promise.catch(() => {}) };
+
+  async function call(
+    method,
+    path,
+    { body, token, cookie, headers = {} } = {},
+  ) {
+    const sent = new Headers();
+    if (body !== undefined) sent.set("Content-Type", "application/json");
+    if (token) sent.set("Authorization", `Bearer ${token}`);
+    if (cookie !== undefined) sent.set("Cookie", `svara_session=${cookie}`);
+    if (headers["X-Svara"] !== null) sent.set("X-Svara", "1");
+    for (const [name, value] of Object.entries(headers))
+      if (value === null) sent.delete(name);
+      else sent.set(name, value);
+
+    const response = await worker.fetch(
+      new Request(ORIGIN + path, {
+        method,
+        headers: sent,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+      env,
+      ctx,
+    );
+    return {
+      status: response.status,
+      json: parseJson(await response.text()),
+      headers: response.headers,
+    };
+  }
+
+  function lastCode(email) {
+    const to = email.trim().toLowerCase();
+    const mail = mailbox.findLast((message) => message.to === to);
+    if (!mail) throw new Error(`No sign-in email was sent to ${to}`);
+    return mail.text.split("\n")[0];
+  }
+
+  // Asking for a code twice for one email needs advance(60_000) in between: the resend limit applies here too.
+  async function signIn(email, { device } = {}) {
+    const started = await call("POST", "/api/auth/start", { body: { email } });
+    if (started.status !== 200)
+      throw new Error(
+        `Sign-in start failed: ${started.status} ${JSON.stringify(started.json)}`,
+      );
+    const verified = await call("POST", "/api/auth/verify", {
+      body: { email, code: lastCode(email), ...(device ? { device } : {}) },
+    });
+    if (verified.status !== 200)
+      throw new Error(
+        `Sign-in verify failed: ${verified.status} ${JSON.stringify(verified.json)}`,
+      );
+    if (device) return { token: verified.json.token, user: verified.json.user };
+    const cookie = /svara_session=([^;]+)/.exec(
+      verified.headers.get("set-cookie") ?? "",
+    )?.[1];
+    return { cookie, user: verified.json.user };
+  }
+
+  // Puts the Worker behind a real HTTP port on 127.0.0.1, for clients that use fetch.
+  async function serve() {
+    const server = createServer(async (incoming, outgoing) => {
+      try {
+        const chunks = [];
+        for await (const chunk of incoming) chunks.push(chunk);
+        const body = Buffer.concat(chunks);
+        const response = await worker.fetch(
+          new Request(`http://${incoming.headers.host}${incoming.url}`, {
+            method: incoming.method,
+            headers: incoming.headers,
+            body: body.length ? body : undefined,
+          }),
+          env,
+          ctx,
+        );
+        outgoing.statusCode = response.status;
+        for (const [name, value] of response.headers)
+          if (name !== "set-cookie") outgoing.setHeader(name, value);
+        const cookies = response.headers.getSetCookie();
+        if (cookies.length) outgoing.setHeader("set-cookie", cookies);
+        outgoing.end(Buffer.from(await response.arrayBuffer()));
+      } catch (error) {
+        outgoing.statusCode = 500;
+        outgoing.end(String(error));
+      }
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return {
+      url: `http://127.0.0.1:${server.address().port}`,
+      close: () =>
+        new Promise((resolve) => {
+          server.close(resolve);
+          server.closeAllConnections();
+        }),
+    };
+  }
+
+  return {
+    env,
+    db,
+    mailbox,
+    publicKey: keys.publicKey,
+    now: () => env.CLOCK(),
+    setNow(ms) {
+      time = ms;
+    },
+    advance(ms) {
+      time += ms;
+    },
+    call,
+    lastCode,
+    signIn,
+    serve,
+  };
+}
