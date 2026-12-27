@@ -7,7 +7,7 @@
   padding: 0;
 }
 .track-picker.set-picks {
-  width: clamp(310px, 31%, 390px);
+  width: clamp(310px, 27%, 520px);
   flex: 0 0 auto;
 }
 .track-picker.suggestions {

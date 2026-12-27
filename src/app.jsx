@@ -175,6 +175,23 @@ function App() {
   }, []);
   const [account, setAccount] = useState({ enabled: false });
   const readOnly = account.enabled && !account.entitlement?.entitled;
+  const waveformQueue = useRef(Promise.resolve());
+  const requestedWaveforms = useRef(new Map());
+  const requestWaveform = useCallback((track) => {
+    if (readOnly || job.busy || !track?.path || track.away || track.rgbOverview) return;
+    const previous = requestedWaveforms.current.get(track.id);
+    if (previous && Date.now() - previous < 30000) return;
+    requestedWaveforms.current.set(track.id, Date.now());
+    waveformQueue.current = waveformQueue.current.then(async () => {
+      const data = await api("waveform-colors", { id: track.id });
+      if (data?.overview) setLibrary(current => ({
+        ...current,
+        tracks: current.tracks.map(t => t.id === track.id && t.path === track.path && !t.rgbOverview
+          ? { ...t, rgbOverview: data.overview } : t),
+      }));
+    }).catch(() => {});
+  }, [readOnly, job.busy]);
+
   const refreshAccount = () => api("account").then(setAccount).catch(() => {});
   useEffect(() => {
     refreshAccount();
@@ -686,7 +703,7 @@ function App() {
     }
   }
   const store = {
-    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload,
+    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform,
     openSettings: section => setModal({ type: "settings", section }),
     finishRestore: async ({ missing }) => {
       const restored = await reload();

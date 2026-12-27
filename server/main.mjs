@@ -18,6 +18,8 @@ import { killChildren, limiter, run } from "./processes.mjs";
 import { canRestoreLibrary, exportLibrary, restoreLibrary } from "./library-transfer.mjs";
 import { describe as describeLearn, learnInWorker, learnSettings } from "./learning.mjs";
 const conversions = new Map();
+const waveJobs = new Map();
+const measureWave = limiter(1);
 // Replaced after each stop so work can resume if the pilot is activated again.
 let pilotWork = new AbortController();
 // Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
@@ -518,8 +520,20 @@ const server = http.createServer(async (req, res) => {
           learning = false;
         }
       }
-      case "/wave":
-        return send(library.get(b.id).wave);
+      case "/wave": {
+        const t = library.get(b.id);
+        return send(b.rgb ? { wave: t.wave, rgb: t.waveColors?.full } : t.wave);
+      }
+      case "/waveform-colors": {
+        if (typeof b.id !== "string") throw Error("Select a track.");
+        if (waveJobs.has(b.id)) return send(await waveJobs.get(b.id));
+        if (waveJobs.size >= 8 || restoring) return send(null);
+        const signal = pilotWork.signal;
+        const job = measureWave(() => library.measureWaveform(b.id, signal))
+          .finally(() => waveJobs.delete(b.id));
+        waveJobs.set(b.id, job);
+        return send(await job);
+      }
       case "/status":
         return send(library.job);
       case "/edit":

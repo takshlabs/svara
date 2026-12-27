@@ -115,6 +115,8 @@ function summary(t) {
     }
     t.overview = bins.toString("base64");
   }
+  t.rgbOverview = t.waveColors?.overview;
+  delete t.waveColors;
   delete t.wave;
   return t;
 }
@@ -838,6 +840,21 @@ export class Library {
       .finally(() => (job.busy = false));
     return job;
   }
+  async measureWaveform(id, signal) {
+    const t = this.get(id);
+    if (t.waveColors?.full) return t.waveColors;
+    if (t.away || !t.path || this.job.busy) return null;
+    const before = await stat(t.path);
+    const { waveColors } = await decode({ path: t.path, waveformOnly: true }, signal);
+    signal?.throwIfAborted();
+    const after = await stat(t.path);
+    const current = this.get(id);
+    if (!waveColors.full || current.path !== t.path ||
+      after.size !== before.size || after.mtimeMs !== before.mtimeMs) return null;
+    if (current.waveColors?.full) return current.waveColors;
+    this.save({ ...current, waveColors });
+    return waveColors;
+  }
   backfillProfiles(id) {
     if (this.job.busy || this.job.paused)
       throw Error("Wait for the active library job to finish.");
@@ -870,9 +887,9 @@ export class Library {
           const track = this.get(id);
           job.name = track.title;
           if (!existsSync(track.path)) throw Error("Audio file unavailable");
-          const { audioProfile } = await decode({ path: track.path }, signal);
+          const { audioProfile, waveColors } = await decode({ path: track.path }, signal);
           signal.throwIfAborted();
-          this.save({ ...this.get(id), audioProfile });
+          this.save({ ...this.get(id), audioProfile, waveColors });
           job.updated++;
         } catch (error) {
           job.errors.push(job.name + " — " + error.message.slice(0, 200));

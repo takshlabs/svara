@@ -1,3 +1,4 @@
+import { spectrumMeter } from "./spectrum.mjs";
 import { parentPort, workerData } from "node:worker_threads";
 export const rate = 44100;
 const samples = (x) => Math.round(x * rate);
@@ -94,7 +95,7 @@ function powerBetween(buffer, start, stop) {
   }
   return sum / Math.ceil((stop - start) / 16);
 }
-export function mix(a, b, plan, late) {
+export function mix(a, b, plan, late, includeColors = false) {
   const { lead, duration, total, speed, gb, skip } = plan;
   const count = samples(total),
     start = samples(lead),
@@ -131,6 +132,9 @@ export function mix(a, b, plan, late) {
     if (bassB < bassA * 0.25) bassSwap = 0.77;
     else if (bassA < bassB * 0.25) bassSwap = 0.37;
   }
+  const meters = includeColors ? [spectrumMeter(rate, 2), spectrumMeter(rate, 2)] : null;
+  const chunk = meters && [new Float32Array(8192), new Float32Array(8192)];
+  let delivered = 0;
   const spliceRamp = samples(0.012);
   let peak = 1;
   for (let i = 0; i < count; i++) {
@@ -161,7 +165,15 @@ export function mix(a, b, plan, late) {
       power[bucket] += u * u;
       power[320 + bucket] += v * v;
       output[j] = y;
+      if (chunk) {
+        chunk[0][delivered] = u * ramp;
+        chunk[1][delivered++] = v * ramp;
+      }
       peak = Math.max(peak, Math.abs(y));
+    }
+    if (chunk && (delivered === chunk[0].length || i === count - 1)) {
+      meters.forEach((meter, index) => meter.push(chunk[index].subarray(0, delivered)));
+      delivered = 0;
     }
   }
   // One constant gain for the entire preview prevents clipping without pumping.
@@ -171,10 +183,10 @@ export function mix(a, b, plan, late) {
     const rms = Math.sqrt((power[i] * 160) / count);
     levels[i] = Math.min(255, Math.round(450 * rms));
   }
-  return { output, levels };
+  return { output, levels, colors: meters?.map(meter => meter.waveforms().overview) };
 }
 if (parentPort && workerData?.plan) {
   const { a, b, plan, late } = workerData;
-  const result = mix(a, b, plan, late);
+  const result = mix(a, b, plan, late, true);
   parentPort.postMessage(result, [result.output.buffer]);
 }

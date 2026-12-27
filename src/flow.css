@@ -238,3 +238,18 @@
     transition: d 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
+
+.flow-hint.empty-flow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  top: 50%;
+  bottom: auto;
+  max-width: min(90%, 360px);
+  transform: translate(-50%, -50%);
+  white-space: normal;
+  color: var(--muted);
+}
+.empty-flow > svg { color: var(--accent); }
+.empty-flow strong { color: var(--white); font-size: 17px; }
+.empty-flow p { margin-top: 4px; }

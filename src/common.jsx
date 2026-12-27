@@ -89,7 +89,7 @@ export function Button({
       {...props}
       className={(children ? "btn " : "icon ") + className}
     >
-      {Icon && <Icon size={size} />}
+      {Icon && <i className="button-icon" aria-hidden="true"><Icon size={size} /></i>}
       {children}
     </button>
   );

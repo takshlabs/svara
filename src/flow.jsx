@@ -808,10 +808,11 @@ export function FlowView({ list, open, setOpen }) {
             onClick={() => setCamera(null)}
           />
         </div>
-        <div className="board-hint flow-hint" role="status">
+        <div className={"board-hint flow-hint" + (!flow.nodes.length ? " empty-flow" : "")} role="status">
           {hint && (
             <>
-              <Spline size={14} aria-hidden="true" /> {hint}
+              <Spline size={!flow.nodes.length ? 28 : 14} aria-hidden="true" />
+              {!flow.nodes.length ? <div><strong>Start your set</strong><p><span>{hint}</span>{open ? " or select a track in Add tracks." : "."}</p></div> : hint}
             </>
           )}
         </div>

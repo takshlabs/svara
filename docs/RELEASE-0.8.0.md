@@ -17,6 +17,12 @@ Use a test library. Keep a backup of your current library and the previous insta
 
 The test service listens on this computer only. Each test computer has its own local service. Use one shared staging service to test physical computers together. The local preview has no live billing, email, plan management or device portal.
 
+## Srāva interface
+
+The workspace grows with the window. Track cards use the available width. The Srāva theme uses Outfit for labels and headings, and Geist Mono for numbers.
+
+RGB shows bass in red, mids in green, and highs in blue. The app measures new imports as part of audio analysis. It measures older tracks as you view them if it can read the audio file. Tracks without measured colors use the amplitude waveform if available.
+
 ## Account rules
 
 - A new email account gets 14 days. A valid pilot code adds 30 days. Each account can use three computers.

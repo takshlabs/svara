@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import {
   BookmarkCheck,
   Check,
@@ -35,6 +35,7 @@ import { useSize } from "./explore-ui";
 import { onePerSong } from "./copies.mjs";
 import { match, describe, harmony } from "./music.mjs";
 import { TrackPicker } from "./track-picker";
+import { WaveBars, lightWaveform } from "./waveform";
 const signalWidth = 288;
 const strongMatch = 85;
 
@@ -64,25 +65,20 @@ function VinylPlayhead({ track, scale }) {
 }
 
 function Signal({ t, vinyl = false }) {
-  const { seek, selected } = useApp();
-  const d = useMemo(
-    () =>
-      Array.from(atob(t.overview || ""), (s, i) => {
-        const v = Math.max(1, 13 * Math.pow(s.charCodeAt(0) / 100, 1.45));
-        return (
-          "M" +
-          (i * 3 + 1) +
-          " " +
-          (14 - v).toFixed(1) +
-          "v" +
-          (2 * v).toFixed(1)
-        );
-      }).join(""),
-    [t.overview],
-  );
+  const { seek, selected, look, requestWaveform } = useApp();
+  const ref = useRef();
+  useEffect(() => {
+    if (!ref.current || t.rgbOverview || !t.path || t.away) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) requestWaveform(t);
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [t.id, t.path, t.rgbOverview, t.away, requestWaveform]);
   const scale = t.duration ? signalWidth / t.duration : 0;
   return (
     <button
+      ref={ref}
       className={vinyl ? "vinyl-signal" : "col-signal"}
       type="button"
       title="Play from waveform"
@@ -121,7 +117,8 @@ function Signal({ t, vinyl = false }) {
             )}
           </>
         )}
-        <path d={d} stroke="currentColor" strokeWidth={2} />
+        <WaveBars colors={t.rgbOverview} levels={t.rgbOverview ? undefined : t.overview}
+          width={signalWidth} height={28} light={lightWaveform(look.style)} />
         {t.cues.map((c, i) => (
           <line
             key={i}
@@ -248,7 +245,7 @@ export function Rows({ rows }) {
   }, []);
   const gap = grid ? 16 : 0;
   // A vinyl card needs room for the waveform and the transport controls.
-  const columns = !grid || width < 576 ? 1 : width < 1152 ? 2 : 4;
+  const columns = grid ? Math.max(1, Math.floor((width + gap) / (272 + gap))) : 1;
   const size = grid ? 264 + gap : dense ? (touch ? 48 : 40) : 56;
   const anchor = useRef(null);
   useEffect(() => {
@@ -256,6 +253,17 @@ export function Rows({ rows }) {
     setTop(0);
     anchor.current = null;
   }, [sorting, terms, filters]);
+  // Preserve the top track when the gallery reflows after a resize or panel toggle.
+  const lastColumns = useRef(columns);
+  useLayoutEffect(() => {
+    const current = ref.current;
+    if (current && lastColumns.current !== columns) {
+      const index = Math.floor(current.scrollTop / size) * lastColumns.current;
+      current.scrollTop = Math.floor(index / columns) * size;
+      setTop(current.scrollTop);
+    }
+    lastColumns.current = columns;
+  }, [columns, size, ref]);
   const offset = Math.max(0, Math.floor(top / size) - 5) * columns;
   const count = Math.max(24, (Math.ceil(height / size) + 11) * columns);
   const checked = new Set(checks);
@@ -625,6 +633,8 @@ export function Groups({ rows }) {
 }
 // Width follows file duration. Height shows the energy estimate.
 function SetTimeline({ tracks, chapters, selectChapter }) {
+  const { look } = useApp();
+  const isLight = lightWaveform(look.style);
   const { selected, select, library } = useApp();
   const [hover, setHover] = useState(null);
   const positions = chapters.flatMap((c, i) => c.ids.map(() => i));
@@ -661,14 +671,8 @@ function SetTimeline({ tracks, chapters, selectChapter }) {
               preserveAspectRatio="none"
               aria-hidden="true"
             >
-              <path
-                stroke="currentColor"
-                strokeWidth="2"
-                d={Array.from(atob(t.overview || ""), (s, j) => {
-                  const h = Math.max(1, s.charCodeAt(0) * 0.47);
-                  return "M" + (j * 3 + 1) + " 48v-" + h.toFixed(1);
-                }).join("")}
-              />
+              <WaveBars colors={t.rgbOverview} levels={t.rgbOverview ? undefined : t.overview}
+                width={288} height={48} baseline={48} light={isLight} />
             </svg>
           </button>
         ))}

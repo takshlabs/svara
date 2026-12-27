@@ -117,7 +117,7 @@ export async function transition(library, { from, to, options }, res) {
         ),
     ]);
     controller.signal.throwIfAborted();
-    const { levels, output } = await new Promise((resolve, reject) => {
+    const { levels, output, colors } = await new Promise((resolve, reject) => {
       worker = new Worker(new URL("./mix.mjs", import.meta.url), {
         workerData: { a: x, b: y, late, plan },
         transferList: [x.buffer, y.buffer, ...(late ? [late.buffer] : [])],
@@ -129,6 +129,7 @@ export async function transition(library, { from, to, options }, res) {
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("X-Sample-Rate", rate);
     res.setHeader("X-Levels", Buffer.from(levels).toString("base64"));
+    if (colors?.length === 2) res.setHeader("X-Wave-Colors", colors.join(","));
     res.end(Buffer.from(output.buffer));
   } catch (error) {
     if (!res.destroyed)

@@ -90,7 +90,9 @@ test("backfill reads existing files without changing metadata, edits or grids", 
   assert.equal(job.done, 2);
   assert.equal(job.updated, 1);
   assert.equal(job.errors.length, 1);
-  const { audioProfile, ...unchanged } = lib.get(existing.id);
+  const { audioProfile, waveColors, ...unchanged } = lib.get(existing.id);
+  assert.ok(waveColors.full);
+  assert.equal(lib.library().tracks.find(t => t.id === existing.id).rgbOverview, waveColors.overview);
   assert.deepEqual(unchanged, existing);
   assert.ok(Number.isFinite(audioProfile.integratedLufs));
   assert.equal(lib.library().pendingProfiles, 1);

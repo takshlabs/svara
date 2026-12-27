@@ -32,21 +32,25 @@ import { MatchRulesSwitch, useRankedMatches } from "./match-rules";
 import { gridAt, positionOnGrid } from "./grid.mjs";
 import { matchesText, searchTerms } from "./track-search.mjs";
 import { AudioMeasurements, CatalogCheck } from "./audio-profile";
+import { bandColor, lightWaveform, readWave } from "./waveform";
 export function Wave({ t, progress = 0, seek }) {
-  const { look } = useApp();
+  const { look, requestWaveform } = useApp();
   const ref = useRef();
-  const [wave, setWave] = useState([]);
+  const [wave, setWave] = useState(null);
+  const bands = useMemo(() => readWave(wave?.rgb || t.rgbOverview), [wave?.rgb, t.rgbOverview]);
+  const light = lightWaveform(look.style);
+  useEffect(() => requestWaveform(t), [t.id, t.path, t.rgbOverview, requestWaveform]);
   useEffect(() => {
     let stale = false;
-    setWave([]);
+    setWave(null);
     if (t.away) return;
-    api("wave", { id: t.id }).then((data) => {
+    api("wave", { id: t.id, rgb: true }).then((data) => {
       if (!stale) setWave(data);
-    });
+    }).catch(() => {});
     return () => {
       stale = true;
     };
-  }, [t.id, t.away]);
+  }, [t.id, t.away, t.rgbOverview]);
   useEffect(() => {
     const el = ref.current,
       ctx = el.getContext("2d");
@@ -58,20 +62,25 @@ export function Wave({ t, progress = 0, seek }) {
       el.width = w * 2;
       el.height = h * 2;
       ctx.scale(2, 2);
-      const n = Math.floor(w / 2.7),
-        data = wave;
-      if (!data.length) return;
+      const count = bands.length / 4 || wave?.wave?.length || 0;
+      const n = Math.min(count, Math.max(1, Math.floor(w / 2)));
       for (let i = 0; i < n; i++) {
-        const v = data[Math.floor((i / n) * data.length)] / 100;
-        const height = Math.max(2, h * v * 0.98);
-        ctx.fillStyle =
-          i / n <= progress
-            ? accent
-            : secondary + Math.round(82 + v * 122).toString(16);
-        ctx.fillRect((i * w) / n, h / 2 - height / 2, 1.65, height);
+        const start = Math.floor(i * count / n);
+        const stop = Math.floor((i + 1) * count / n);
+        let peak = 0, bin = start;
+        for (let j = start; j < stop; j++) {
+          const value = bands.length ? bands[j * 4] / 255 : wave.wave[j] / 100;
+          if (value >= peak) { peak = value; bin = j; }
+        }
+        if (!peak) continue;
+        const height = Math.max(1, (h - 2) * peak);
+        ctx.fillStyle = bands.length ? bandColor(bands, bin * 4, light) : secondary;
+        ctx.globalAlpha = i / n <= progress ? .78 : 1;
+        ctx.fillRect((i * w) / n, (h - height) / 2, Math.max(1, w / n - .7), height);
       }
+      ctx.globalAlpha = 1;
       ctx.fillStyle = accent;
-      ctx.fillRect(w * progress, 2, 1.5, h - 4);
+      ctx.fillRect(Math.min(w - 2, w * progress), 2, 2, h - 4);
       for (const cue of t.cues) {
         const x = (w * cue.time) / t.duration;
         ctx.fillStyle = secondary;
@@ -86,11 +95,12 @@ export function Wave({ t, progress = 0, seek }) {
     ro.observe(el);
     draw();
     return () => ro.disconnect();
-  }, [t, progress, wave, look]);
+  }, [t, progress, wave, look, bands, light]);
   return (
     <canvas
       ref={ref}
       className="wave"
+      data-waveform={bands.length ? "rgb" : "amplitude"}
       tabIndex={0}
       role="slider"
       aria-label="Track position"
@@ -111,7 +121,7 @@ export function Wave({ t, progress = 0, seek }) {
           );
         }
       }}
-      title="Seek"
+      title={bands.length ? "Seek · Red: bass · Green: mids · Blue: highs" : "Seek · Amplitude waveform"}
       onClick={(e) =>
         seek(
           ((e.clientX - e.currentTarget.getBoundingClientRect().left) /
@@ -188,7 +198,7 @@ export function Player() {
           </div>
           <div className="scrub">
             <span>{time(pos)}</span>
-            <Wave t={t} progress={pos / t.duration} seek={seek} />
+            <Wave t={t} progress={t.duration ? Math.min(1, pos / t.duration) : 0} seek={seek} />
             <span>{time(t.duration)}</span>
           </div>
           <div className="now-metrics">

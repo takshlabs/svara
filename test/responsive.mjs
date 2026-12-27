@@ -48,6 +48,7 @@ try {
     [1663, 1439],
     [1664, 1440],
     [1920, 1696],
+    [3272, 3048],
   ];
   const failures = [];
   for (const mode of [
@@ -113,10 +114,8 @@ try {
           ),
         };
       }, target);
-      const expected = Math.min(
-        1280,
-        workspace - (workspace < 768 ? 32 : workspace < 1280 ? 64 : 128),
-      );
+      const margin = workspace < 768 ? 16 : workspace < 1280 ? 20 : workspace < 1440 ? 24 : 32;
+      const expected = workspace - 2 * margin;
       if (
         result.width !== expected ||
         !result.aligned ||
@@ -126,7 +125,7 @@ try {
           (result.bar !== workspace < 1280 ||
             Math.abs(
               result.map -
-                (workspace < 1280 ? expected : ((expected + 24) * 2) / 3 - 24),
+                (workspace < 1280 ? expected : expected - Math.max(320, Math.min(520, expected * .28)) - 24),
             ) > 1))
       )
         failures.push({ mode, width, result });
@@ -136,7 +135,7 @@ try {
           .evaluateAll((items) =>
             items.map((item) => item.getBoundingClientRect()),
           );
-        const cols = expected < 576 ? 1 : expected < 1152 ? 2 : 4;
+        const cols = Math.max(1, Math.floor((expected + 16) / 288));
         assert.equal(cards.filter((c) => c.y === cards[0].y).length, cols);
         assert.equal(cards[cols].y - cards[0].y, 280);
       }
@@ -145,7 +144,7 @@ try {
           (await page.locator(".trackrow").first().boundingBox()).height,
           40,
         );
-      if ([320, 832, 1504, 1664].includes(width))
+      if ([320, 832, 1504, 1664, 3272].includes(width))
         await page.screenshot({
           path: join(temp, mode + width + ".png"),
           animations: "disabled",

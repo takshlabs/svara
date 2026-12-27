@@ -91,7 +91,7 @@ try {
   assert.equal(await inspector.count(), 1);
   for (const [width, columns] of [
     [1920, 4],
-    [1440, 2],
+    [1440, 3],
     [390, 1],
     [320, 1],
   ]) {
@@ -306,6 +306,7 @@ try {
     () => document.querySelector("progress").value > 0,
   );
   await btn("Pause preview");
+  assert.equal(await modal.locator('.mix-wave [data-waveform="rgb"]').count(), 2);
   await btn("Jump to target");
   await btn("Resume");
   await page.waitForFunction(

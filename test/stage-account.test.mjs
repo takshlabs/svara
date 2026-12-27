@@ -90,6 +90,7 @@ test("staged app enforces account policy from sign-in through expiry and backup"
     assert.equal(await audio(), 402);
     assert.equal((await fetch(url + "/preview?id=" + id)).status, 402);
     assert.equal((await post("library")).status, 200);
+    assert.equal((await post("waveform-colors", { id })).status, 402);
     assert.equal(
       (await post("change", { action: "layout", value: "grid" })).status,
       200,

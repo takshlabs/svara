@@ -12,7 +12,10 @@ import { Button, Modal, Track, useApp, KeyTag, time } from "./common";
 import { match, clamp } from "./music.mjs";
 import { transitionPlan, dropTarget } from "./grid.mjs";
 
+import { WaveBars, lightWaveform } from "./waveform";
+
 function Tape({ levels, plan, position, seek, error }) {
+  const { look } = useApp();
   const { lead, duration, total, barA, dropAt, drop, skip } = plan;
   const at = (x) => (100 * x) / Math.max(total, 0.001) + "%";
   const target = dropAt === null ? null : lead + dropAt;
@@ -41,7 +44,8 @@ function Tape({ levels, plan, position, seek, error }) {
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <path stroke="currentColor" strokeWidth="2" d={levels?.[k] || ""} />
+            <WaveBars colors={levels?.colors?.[k]} levels={levels?.peaks?.[k]}
+              width={960} height={60} light={lightWaveform(look.style)} />
           </svg>
         ))}
         {target !== null && target >= lead && target < total && (
@@ -95,20 +99,12 @@ function Tape({ levels, plan, position, seek, error }) {
   );
 }
 function peaks(encoded) {
-  const data = atob(encoded);
-  return [0, 320].map((start) =>
-    Array.from({ length: 320 }, (_, i) => {
-      const h = 29 * Math.sqrt(data.charCodeAt(start + i) / 255);
-      return h
-        ? "M" +
-            (i * 3 + 1) +
-            " " +
-            (30 - h).toFixed(1) +
-            "v" +
-            (2 * h).toFixed(1)
-        : "";
-    }).join(""),
-  );
+  const data = atob(encoded || "");
+  return [0, 320].map(start => btoa(
+    Array.from(data.slice(start, start + 320),
+      char => String.fromCharCode(Math.round(100 * Math.sqrt(char.charCodeAt(0) / 255))))
+      .join("")
+  ));
 }
 export function Preview({ a, b }) {
   const { audio, library, saveMix } = useApp();
@@ -247,7 +243,7 @@ export function Preview({ a, b }) {
           for (let i = 0; i < channel.length; i++) channel[i] = pcm[2 * i + k];
         }
         buffer.current = rendered;
-        setLevels(peaks(res.headers.get("X-Levels")));
+        setLevels({ peaks: peaks(res.headers.get("X-Levels")), colors: res.headers.get("X-Wave-Colors")?.split(",") });
         if (intent.current !== null) play(intent.current);
       })
       .catch((e) => {
