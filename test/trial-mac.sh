@@ -69,7 +69,14 @@ done
 for notice in node-LICENSE.txt FFmpeg-LGPL.txt FFmpeg-build.txt ffmpeg-9.0.2.tar.xz; do
   [[ -s "$res/Notices/$notice" ]] || { echo "Missing notice: $notice" >&2; exit 1; }
 done
-[[ -s "$res/dist/index.html" && -s "$res/server/main.mjs" && -s "$res/server/analyze.mjs" && -s "$res/server/parse-library.mjs" && -s "$res/server/learn.mjs" && ! -e "$res/dist/app.js" ]]
+[[ -s "$res/dist/index.html" && -s "$res/server/main.mjs" && -s "$res/server/analyze.mjs" && -s "$res/server/parse-library.mjs" && -s "$res/server/learn.mjs" ]]
+expected="Native WebKit loaded trial invite"
+if [[ -n ${SVARA_CLOUD_URL:-} ]]; then
+  [[ -s "$res/dist/app.js" ]]
+  expected="Native WebKit loaded account sign-in"
+else
+  [[ ! -e "$res/dist/app.js" ]]
+fi
 if [[ -f "$res/ml/yamnet.onnx" ]]; then
   (cd "$res/ml" && "$bin/node" -e 'require("onnxruntime-node")')
 fi
@@ -80,7 +87,7 @@ ffmpeg -v error -f s16le -ar 48000 -i "$work/audio.raw" -c:a aac "$work/audio.m4
 ffmpeg -v error -i "$work/audio.m4a" -af ebur128=peak=true -f f32le pipe:1 > "$work/result.raw"
 [[ -s "$work/result.raw" ]]
 PATH=/usr/bin:/bin
-TAAL_HOME="$work/forbidden" NODE_OPTIONS=--invalid-trial-option "$bin/Svara" --smoke-test | grep 'Native WebKit loaded trial invite'
+TAAL_HOME="$work/forbidden" NODE_OPTIONS=--invalid-trial-option "$bin/Svara" --smoke-test | grep "$expected"
 [[ ! -e "$work/forbidden" ]]
 if [[ -n ${SVARA_MAC_PILOT_QA:-} ]]; then
   # Exercise the shipping resources and native code with the fixture driver enabled only in this copy.

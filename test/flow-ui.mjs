@@ -73,12 +73,15 @@ try {
   // By title: the basket's order follows the selected card.
   const item = (l) => page.locator(".basket li", { has: titled(l) });
   const card = (l) => page.locator(".flow-card", { has: titled(l) });
+  // WebKit reports the previous frame's rectangle just after a camera change.
+  const settle = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const centre = async (locator) => {
-    const b = await locator.boundingBox();
+    const b = await locator.evaluate(el=>el.getBoundingClientRect().toJSON());
     return [b.x + b.width / 2, b.y + b.height / 2];
   };
   const wireAt = async (l) => {
-    const [a, b] = await Promise.all([...l].map((k) => card(k).boundingBox()));
+    const [a, b] = await Promise.all([...l].map((k) => card(k).evaluate(el=>el.getBoundingClientRect().toJSON())));
     return [(a.x + a.width + b.x) / 2, (a.y + b.y + a.height) / 2];
   };
   const dragMouse = async (from, to) => {
@@ -107,6 +110,7 @@ try {
   await item("c").dragTo(card("b"));
   await card("c").waitFor();
   await page.getByRole("button", { name: "Fit flow" }).click();
+  await settle();
   await item("d").dragTo(card("a"));
   await expect("ab bc ad", "abc", "branches from drops");
   await page.getByText("3 on the main path").waitFor();
@@ -131,6 +135,7 @@ try {
   await page.mouse.up();
   await expect("ab be ec ad dc", "abec", "insert by drop");
   await page.getByRole("button", { name: "Fit flow" }).click();
+  await settle();
   await dragMouse(await centre(card("e")), await wireAt("ad"));
   await expect("ab bc ae ed dc", "abc", "move into a link");
   await page.keyboard.press("ControlOrMeta+z");
@@ -142,6 +147,7 @@ try {
 
   // Arrange, then delete a link and a track.
   await page.getByRole("button", { name: "Arrange tracks" }).click();
+  await settle();
   const start = await card("a").boundingBox();
   // A little way along the wire, clear of the label in the middle.
   await page.mouse.click(
@@ -174,6 +180,7 @@ try {
 
   // Keyboard: link with the handle and Enter, and nudge with the arrows.
   await page.getByRole("button", { name: "Fit flow" }).click();
+  await settle();
   await card("a").locator(".flow-handle").focus();
   await page.keyboard.press("Enter");
   await card("d").focus();
@@ -204,6 +211,7 @@ try {
 
   // A link's label shows the change and previews the transition.
   await page.getByRole("button", { name: "Fit flow" }).click();
+  await settle();
   const [one, two] = ["a", "e"].map((l) => tracks["abcdefg".indexOf(l)]);
   const label = page.getByRole("button", {
     name: `Preview ${one.title} into ${two.title}`,

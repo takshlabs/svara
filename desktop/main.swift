@@ -249,9 +249,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         if smoke {
             DispatchQueue.main.asyncAfter(deadline:.now()+1.5) {
                 #if TAAL_TRIAL
-                webView.evaluateJavaScript("!!document.querySelector('input#invite')?.getClientRects().length") { value,error in
-                    guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Trial invite did not load.")}
-                    print("Native WebKit loaded trial invite")
+                webView.evaluateJavaScript("document.querySelector('.signin-card input[type=email]') ? 'account' : document.querySelector('input#invite') ? 'trial' : ''") { value,error in
+                    guard let mode = value as? String, !mode.isEmpty else {return self.fail(error?.localizedDescription ?? "Sign-in did not load.")}
+                    print(mode == "trial" ? "Native WebKit loaded trial invite" : "Native WebKit loaded account sign-in")
                     NSApp.terminate(nil)
                 }
                 #else

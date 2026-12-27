@@ -51,13 +51,14 @@ export function useRekordboxExports(enabled = true) {
   return { found, scanning, failed, scanAgain: () => setScan((value) => value + 1) };
 }
 
+import { SignInCard } from "./account";
 export function LibrarySetup() {
-  const { library, change, job, setModal, finishRestore, controlImport } = useApp();
+  const { readOnly, library, change, job, setModal, finishRestore, controlImport } = useApp();
   const [sources, setSources] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const working = useRef(false);
-  const blocked = !!status || job.busy || job.paused;
+  const blocked = readOnly || !!status || job.busy || job.paused;
   const { found, scanning, failed, scanAgain } = useRekordboxExports();
   const selected = Object.values(sources).filter(Boolean);
 
@@ -127,6 +128,7 @@ export function LibrarySetup() {
           <span>Svara</span>
         </div>
         <h1 id="setup-title">Set up your library</h1>
+        {readOnly && <SignInCard />}
         <p className="library-setup-intro">
           Add music, a Rekordbox collection, or both.
         </p>

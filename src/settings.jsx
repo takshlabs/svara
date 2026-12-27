@@ -156,9 +156,11 @@ function NextTrackRules() {
   );
 }
 
+import { AccountSettings } from "./account";
+import { UserRound } from "lucide-react";
 export function SettingsDialog() {
-  const { library, job, measureAudio } = useApp();
-  const [section, setSection] = useState("Appearance");
+  const { library, job, measureAudio, account, modal } = useApp();
+  const [section, setSection] = useState(modal?.section || "Appearance");
   const [saving, setSaving] = useState(false);
   const [backupError, setBackupError] = useState("");
   const preparing = useRef(false);
@@ -189,6 +191,7 @@ export function SettingsDialog() {
         aria-label="Settings sections"
       >
         {[
+          ...(account.enabled ? [["Account", UserRound]] : []),
           ["Appearance", Palette],
           ["Library", Database],
           ["Shortcuts", Keyboard],
@@ -203,7 +206,7 @@ export function SettingsDialog() {
           </button>
         ))}
       </div>
-      {section === "Appearance" ? (
+      {section === "Account" ? <AccountSettings /> : section === "Appearance" ? (
         <Appearance />
       ) : section === "Library" ? (
         <>

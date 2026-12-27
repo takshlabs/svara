@@ -1,21 +1,50 @@
 // An in-process Svara Cloud: the Worker over an in-memory D1, a memory mailbox and a movable clock.
 
 import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { generatePassKeys } from "../../cloud/crypto.mjs";
 import worker from "../../cloud/worker.mjs";
+import { SyncVault } from "../../cloud/vault.mjs";
+import { doStorage } from "./do-sql.mjs";
 import { d1 } from "./d1.mjs";
 
 const MIGRATIONS = new URL("../../cloud/migrations/", import.meta.url);
 const ORIGIN = "https://svara.test";
 const START = Date.UTC(2026, 11, 26, 12, 0, 0);
 
-// Placeholder until Task 5 replaces it with a namespace over real vault storage.
-const fakeVault = {
-  idFromName: (name) => name,
-  get: () => ({ fetch: async () => new Response(null, { status: 501 }) }),
-};
+function vaultNamespace(dir) {
+  const instances = new Map();
+  return {
+    idFromName: String,
+    get(id) {
+      return {
+        fetch(request) {
+          if (!instances.has(id))
+            instances.set(
+              id,
+              new SyncVault({
+                storage: doStorage(
+                  new DatabaseSync(
+                    dir
+                      ? join(
+                          dir,
+                          createHash("sha256").update(id).digest("hex") +
+                            ".sqlite",
+                        )
+                      : ":memory:",
+                  ),
+                ),
+              }),
+            );
+          return instances.get(id).fetch(request);
+        },
+      };
+    },
+  };
+}
 
 function parseJson(text) {
   try {
@@ -25,8 +54,8 @@ function parseJson(text) {
   }
 }
 
-export async function createCloud(overrides = {}) {
-  const db = new DatabaseSync(":memory:");
+export async function createCloud(overrides = {}, dir) {
+  const db = new DatabaseSync(dir ? join(dir, "accounts.sqlite") : ":memory:");
   for (const file of readdirSync(MIGRATIONS).sort())
     if (file.endsWith(".sql"))
       db.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
@@ -41,7 +70,7 @@ export async function createCloud(overrides = {}) {
     MAILBOX: mailbox,
     CLOCK: () => time,
     PASS_PRIVATE_KEY: keys.privateKey,
-    VAULT: fakeVault,
+    VAULT: vaultNamespace(dir),
     ...overrides,
   };
   const ctx = { waitUntil: (promise) => promise.catch(() => {}) };
@@ -105,9 +134,19 @@ export async function createCloud(overrides = {}) {
   }
 
   // Puts the Worker behind a real HTTP port on 127.0.0.1, for clients that use fetch.
-  async function serve() {
+  async function serve({ port = 0 } = {}) {
     const server = createServer(async (incoming, outgoing) => {
       try {
+        const host = "127.0.0.1:" + server.address().port;
+        if (
+          incoming.headers.host !== host ||
+          (incoming.headers.origin &&
+            incoming.headers.origin !== "http://" + host)
+        ) {
+          outgoing.writeHead(403);
+          outgoing.end();
+          return;
+        }
         const chunks = [];
         for await (const chunk of incoming) chunks.push(chunk);
         const body = Buffer.concat(chunks);
@@ -131,7 +170,7 @@ export async function createCloud(overrides = {}) {
         outgoing.end(String(error));
       }
     });
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
     return {
       url: `http://127.0.0.1:${server.address().port}`,
       close: () =>

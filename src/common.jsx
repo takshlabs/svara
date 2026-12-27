@@ -36,6 +36,7 @@ export async function api(path, data = {}, signal) {
   try {
     result = text ? JSON.parse(text) : null;
   } catch {}
+  if (res.status === 402 && result?.code === "plan") window.dispatchEvent(new Event("svara:plan"));
   if (!res.ok)
     throw Error(
       (typeof result?.error === "string" && result.error) ||
@@ -146,7 +147,7 @@ export function Track({ t, children }) {
       <Art t={t} />
       <div className="names">
         <strong dir="auto" title={t.title}>{t.title}</strong>
-        <small dir="auto" title={t.artist}>{t.artist}</small>
+        <small dir="auto" title={t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
       </div>
       {children}
     </>

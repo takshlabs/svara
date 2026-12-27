@@ -452,7 +452,7 @@ export function Rows({ rows }) {
                       }}
                     >
                       <strong title={t.title}>{t.title}</strong>
-                      <small title={t.artist}>{t.artist}</small>
+                      <small title={t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
                     </button>
                     <div className="cover-actions">
                       {number}

@@ -36,5 +36,6 @@ for relative in (
 
 for path in app.rglob('*'):
     assert not path.name.endswith(('.cmd', '.bat', '.sqlite', '.env')), path
-assert not (app / 'resources' / 'dist' / 'app.js').exists()
-print('Windows GUI installer, runtime, trial payload, and notices verified')
+import os
+assert (app / 'resources' / 'dist' / 'app.js').exists() == bool(os.getenv("SVARA_CLOUD_URL"))
+print('Windows GUI installer, runtime, desktop payload, and notices verified')

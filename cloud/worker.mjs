@@ -17,6 +17,12 @@ import {
 } from "./http.mjs";
 import { accountEntitlement } from "./subscriptions.mjs";
 
+import { publicRoutes, accountRoutes } from "./billing.mjs";
+import { download } from "./download.mjs";
+import { cleanup } from "./cleanup.mjs";
+import { issuePass } from "./pass.mjs";
+
+import { vaultRequest } from "./vault.mjs";
 export { SyncVault } from "./vault.mjs";
 
 const SERVICE_PREFIXES = ["/api/", "/webhooks/", "/download/"];
@@ -27,6 +33,9 @@ function publicUser(user) {
 
 // Routes that run without a session.
 const open = {
+  ...publicRoutes,
+  "GET /download/mac": ({ env }) => download(env, true),
+  "GET /download/windows": ({ env }) => download(env, false),
   async "POST /api/auth/start"({ request, env, now }) {
     const body = await readJson(request);
     const ip = request.headers.get("cf-connecting-ip") || "local";
@@ -47,8 +56,55 @@ const open = {
   },
 };
 
+function requireApp({ session, via }) {
+  if (session.kind !== "app" || via !== "bearer")
+    throw new HttpError(403, "Sign in from the Svara app.", "app");
+}
+
 // Routes that need a session. Each handler also receives `session`, `user` and `via`.
 const secured = {
+  ...accountRoutes,
+  async "GET /api/sync"(context) {
+    requireApp(context);
+    const { url, env, user } = context;
+    const since = Number(url.searchParams.get("since"));
+    const limit = Number(url.searchParams.get("limit") ?? 500);
+    const params = new URLSearchParams({
+      since: Number.isSafeInteger(since) && since >= 0 ? since : 0,
+      limit: Number.isInteger(limit) ? Math.max(1, Math.min(500, limit)) : 500,
+    });
+    return vaultRequest(env, user.id, "/pull?" + params, "GET");
+  },
+  async "POST /api/sync"(context) {
+    requireApp(context);
+    const { env, user, session, request, now } = context;
+    if (!(await accountEntitlement(env, user, now)).entitled)
+      throw new HttpError(
+        402,
+        "Your Svara plan has ended. Renew to sync changes.",
+        "plan",
+      );
+    const { records } = await readJson(request, 1048576);
+    if (Array.isArray(records) && records.length > 200)
+      throw new HttpError(413, "This request is too large.", "size");
+    return vaultRequest(env, user.id, "/push", "POST", {
+      records,
+      device: session.device,
+      now,
+    });
+  },
+  async "POST /api/sync/export"({ env, user }) {
+    return vaultRequest(env, user.id, "/export");
+  },
+  async "POST /api/pass"(context) {
+    requireApp(context);
+    const { env, user, now } = context;
+    const entitlement = await accountEntitlement(env, user, now);
+    return json({
+      pass: await issuePass(env, context, entitlement, now),
+      entitlement,
+    });
+  },
   async "POST /api/auth/signout"({ env, url, session, user, via }) {
     await revokeSession(env, user.id, session.id);
     return json(
@@ -107,14 +163,20 @@ async function route(request, env, ctx, url, now) {
 }
 
 export default {
+  scheduled(event, env, ctx) {
+    ctx.waitUntil(cleanup(env, Date.now()));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (!SERVICE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)))
-      return env.ASSETS
-        ? env.ASSETS.fetch(request)
-        : json({ error: "Not found.", code: "not_found" }, 404);
-
     try {
+      if (
+        url.pathname === "/download/" ||
+        !SERVICE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
+      )
+        return env.ASSETS
+          ? await env.ASSETS.fetch(request)
+          : json({ error: "Not found.", code: "not_found" }, 404);
+
       const now = env.CLOCK ? env.CLOCK() : Date.now();
       return await route(request, env, ctx, url, now);
     } catch (error) {

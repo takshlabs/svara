@@ -1,7 +1,7 @@
 {
   "name": "svara",
   "private": true,
-  "version": "0.5.0-alpha.6",
+  "version": "0.8.0",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -18,7 +18,12 @@
     "test:analysis-ui": "npm run build && node test/audio-profile-ui.mjs",
     "test:rules-ui": "npm run build && node test/match-rules-ui.mjs",
     "test:basket-ui": "npm run build && node test/basket-ui.mjs",
-    "test:flow-ui": "npm run build && node test/flow-ui.mjs"
+    "test:flow-ui": "npm run build && node test/flow-ui.mjs",
+    "test:account-ui": "npm run build && node test/account-ui.mjs",
+    "cloud:keys": "node cloud/keys.mjs",
+    "cloud:admin": "node cloud/admin.mjs",
+    "preview": "npm run build && node desktop/preview.mjs",
+    "test:preview": "npm run build && node test/preview.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

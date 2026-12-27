@@ -59,6 +59,8 @@ import { TrackGraph } from "./track-graph";
 import { Inspector, Player } from "./deck";
 import { Collection, PlaylistTree } from "./collection";
 import { Dialogs } from "./dialogs";
+import { PlanBar } from "./account";
+import { planBar } from "./account.mjs";
 import { LibrarySetup } from "./library-setup";
 import { harmony } from "./music.mjs";
 import { songGroups } from "./copies.mjs";
@@ -178,6 +180,29 @@ function App() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 4800);
   }, []);
+  const [account, setAccount] = useState({ enabled: false });
+  const readOnly = account.enabled && !account.entitlement?.entitled;
+  const refreshAccount = () => api("account").then(setAccount).catch(() => {});
+  useEffect(() => {
+    refreshAccount();
+    const timer = setInterval(refreshAccount, 30000);
+    window.addEventListener("focus", refreshAccount);
+    window.addEventListener("svara:plan", refreshAccount);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refreshAccount);
+      window.removeEventListener("svara:plan", refreshAccount);
+    };
+  }, []);
+  useEffect(() => {
+    if (account.sync?.last) void reload();
+  }, [account.sync?.last]);
+  function denied(t) {
+    if (readOnly) notify(planBar(account)?.text || "Svara is read-only.");
+    else if (t?.away) notify("This track is not on this computer. Add the file to play it.");
+    else return false;
+    return true;
+  }
   const reviewPending = useRef(false);
   const importControlPending = useRef(false);
   const [rekordbox, setRekordbox] = useState(null);
@@ -192,6 +217,7 @@ function App() {
   async function openLibrary() {
     setStartupError(false);
     try {
+      await refreshAccount();
       const lib = await reload();
       setLook(lib.appearance);
       setLayout(lib.layout);
@@ -220,6 +246,7 @@ function App() {
     };
   }, []);
   async function readImport(message, work) {
+    if (readOnly) return denied();
     if (reviewPending.current) return;
     if (job.busy || job.paused) {
       notify(job.paused
@@ -332,7 +359,7 @@ function App() {
                   .slice(0, 50)
               : tracks;
     }
-    items = items.filter(query);
+    items = items.filter(t => (list || (!t.hidden && !(library.localOnly && t.away))) && query(t));
     if (order) {
       const pos = new Map(order.map((id, i) => [id, i]));
       items.sort(
@@ -352,7 +379,7 @@ function App() {
       );
     }
     return items;
-  }, [page, list, tracks, byId, recent, query, order, sorting]);
+  }, [page, list, tracks, byId, recent, query, order, sorting, library.localOnly]);
   const selected = byId.get(active) || rows[0] || tracks[0];
   const cursor = useRef(-1);
   function position(q) {
@@ -401,6 +428,7 @@ function App() {
     setSorting({});
   };
   const edit = async (ids, patch) => {
+    if (readOnly) return denied();
     const updated = new Map(
       (await api("edit", { ids, patch })).map((t) => [t.id, t]),
     );
@@ -410,6 +438,7 @@ function App() {
     }));
   };
   const change = async (payload) => {
+    if (readOnly && !["appearance", "layout"].includes(payload.action)) throw Error(planBar(account)?.text || "Svara is read-only.");
     await pendingSaves.current;
     await api("change", payload);
     await reload();
@@ -429,6 +458,7 @@ function App() {
       });
   }
   function changeBasket(value, ids, update) {
+    if (readOnly) return denied();
     setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
     queueSave(
       { action: "basket", value, ids },
@@ -436,6 +466,7 @@ function App() {
     );
   }
   function saveFlow(list, flow) {
+    if (readOnly) return denied();
     const next = withFlow(list, flow);
     setLibrary((lib) => ({
       ...lib,
@@ -456,6 +487,14 @@ function App() {
   };
   function load(t) {
     const a = audio.current;
+    if (readOnly || t?.away) {
+      if (!a.paused && a.dataset.id === t?.id && account.signedIn) return;
+      a.pause();
+      a.removeAttribute("src");
+      a.dataset.id = "";
+      a.load();
+      return;
+    }
     if (a.dataset.id === t?.id) return;
     a.pause();
     a.dataset.id = t?.id || "";
@@ -468,8 +507,9 @@ function App() {
     if (library.setupPending) return;
     load(selected);
     setActive(selected?.id || null);
-  }, [selected?.id, library.setupPending]);
-  const play = () => {
+  }, [selected?.id, selected?.away, library.setupPending, readOnly, account.signedIn]);
+  const play = (t) => {
+    if (denied(t)) return;
     const a = audio.current;
     a.dataset.auto = "true";
     a.play().catch((e) => {
@@ -478,11 +518,12 @@ function App() {
   };
   function select(t, auto = false, index) {
     if (!t) return;
+    if (auto === true && denied(t)) return;
     cursor.current =
       index ?? (t === selected ? position(rows) : rows.indexOf(t));
     setActive(t.id);
     load(t);
-    if (auto === true) play();
+    if (auto === true) play(t);
   }
   function toggle(track) {
     const t = track?.id ? track : selected;
@@ -498,11 +539,11 @@ function App() {
     select(q[j], auto, j);
   }
   function seek(n, auto = false, track = selected) {
-    if (!track) return;
+    if (!track || denied(track)) return;
     if (track !== selected) select(track);
     else load(selected);
     audio.current.currentTime = n;
-    if (auto) play();
+    if (auto) play(track);
   }
   useEffect(() => {
     const key = (e) => {
@@ -652,6 +693,8 @@ function App() {
     }
   }
   const store = {
+    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload,
+    openSettings: section => setModal({ type: "settings", section }),
     finishRestore: async ({ missing }) => {
       const restored = await reload();
       setLook(restored.appearance);
@@ -1007,6 +1050,7 @@ function App() {
         </nav>
         <main className={exploring ? "exploring" : undefined}>
           <div className="workspace">
+            <PlanBar />
             <div className="heading">
               <div className="heading-title">
                 <h1>
@@ -1027,6 +1071,7 @@ function App() {
                     </span>
                     {flow && <span>{rows.length} on the main path</span>}
                     <span>{total(rows)}</span>
+                    {page === "all" && tracks.some(t => t.away) && <label><input type="checkbox" checked={!!library.localOnly} disabled={readOnly} onChange={e=>change({action:"local-only",value:e.target.checked})}/> On this computer</label>}
                     {tempo && <span>{tempo}</span>}
                   </p>
                 )}

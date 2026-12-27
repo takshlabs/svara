@@ -34,7 +34,11 @@ unzip -p "$cache/$ff.zip" "$ff/README.txt" > "$app/notices/FFmpeg-README.txt"
 for tool in ffmpeg ffprobe; do
   unzip -p "$cache/$ff.zip" "$ff/bin/$tool.exe" > "$res/bin/$tool.exe"
 done
-cp desktop/windows-readme.txt "$app/README.txt"
+if [[ -n ${SVARA_CLOUD_URL:-} ]]; then
+  cp desktop/account-readme.txt "$app/README.txt"
+else
+  cp desktop/windows-readme.txt "$app/README.txt"
+fi
 
 version=$(node -p 'require("./package.json").version')
 mkdir "$work/icons"

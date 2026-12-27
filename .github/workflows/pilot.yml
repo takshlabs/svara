@@ -8,7 +8,7 @@ on:
         required: true
         type: string
   push:
-    branches: [main, 'codex/pilot-*', '!codex/pilot-qa']
+    branches: [main, 'codex/pilot-*', 'release/*', '!codex/pilot-qa']
     tags: ['v*-alpha.*']
   pull_request:
 
@@ -27,7 +27,10 @@ jobs:
           node-version: '24.24.0'
       - run: brew install ffmpeg
       - run: npm ci
+      - run: npm run build
       - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:account-ui
       - run: swiftc -typecheck desktop/main.swift
       - run: swiftc -typecheck -D TAAL_TRIAL desktop/main.swift
 
@@ -53,7 +56,10 @@ jobs:
           Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin' >> $env:GITHUB_PATH
       - run: dotnet build desktop/windows/Svara.Windows.csproj -c Release
       # The full suite catches Windows path, case and drive handling in import and relink.
+      - run: npm run build
       - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:account-ui
 
   windows-installer:
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'

@@ -47,13 +47,14 @@ export function Wave({ t, progress = 0, seek }) {
   useEffect(() => {
     let stale = false;
     setWave([]);
+    if (t.away) return;
     api("wave", { id: t.id }).then((data) => {
       if (!stale) setWave(data);
     });
     return () => {
       stale = true;
     };
-  }, [t.id]);
+  }, [t.id, t.away]);
   useEffect(() => {
     const el = ref.current,
       ctx = el.getContext("2d");
@@ -132,7 +133,7 @@ export function Wave({ t, progress = 0, seek }) {
 export function Player() {
   const {
     selected: t,
-    playing,
+    playing, readOnly,
     toggle,
     step,
     audio,
@@ -149,21 +150,21 @@ export function Player() {
   useEffect(() => {
     const a = audio.current;
     a.volume = volume;
-    a.loop = loop;
-  }, [volume, loop]);
+    a.loop = loop && !readOnly;
+  }, [volume, loop, readOnly]);
   useEffect(() => {
     const a = audio.current;
     setPos(a.currentTime || 0);
     a.ontimeupdate = () => setPos(a.currentTime);
     a.onerror = () => {
-      if (!a.src) return;
+      if (!a.src || readOnly || t?.away) return;
       if (!a.src.includes("/preview")) {
         const restart = a.dataset.auto === "true";
         a.src = "/preview?id=" + t.id;
         if (restart) a.play().catch(() => {});
       } else notify("Cannot play this file. Check its location and format.");
     };
-  }, [t?.id]);
+  }, [t?.id, readOnly, t?.away]);
   return (
     <footer>
       {t ? (
@@ -183,6 +184,8 @@ export function Player() {
               label={playing ? "Pause" : "Play"}
               icon={playing ? Pause : Play}
               size={20}
+              disabled={!playing && (readOnly || t.away)}
+              title={readOnly ? "Sign in or renew to play." : t.away ? "Not on this device" : undefined}
               onClick={toggle}
             />
             <Button
@@ -313,7 +316,7 @@ export function Inspector({ trigger }) {
         <div>
           <div className="names">
             <strong title={t.title}>{t.title}</strong>
-            <small title={t.artist}>{t.artist}</small>
+            <small title={t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
           </div>
           <div className="track-identity-actions">
             <Button
@@ -456,7 +459,7 @@ export function Inspector({ trigger }) {
                 "Sample track"
               ) : (
                 <>
-                  {t.codec.toUpperCase()} · {t.sampleRate} Hz
+                  {t.codec ? t.codec.toUpperCase() + (t.sampleRate ? " · " + t.sampleRate + " Hz" : "") : t.away ? "Add the file to play it." : "Format unavailable"}
                   {t.tempoVariable && " · Variable tempo"}
                   {t.estimatedGenre && " · * Estimated genre"}
                 </>
