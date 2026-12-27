@@ -23,7 +23,10 @@
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource/silkscreen": "^6.0.0",
     "@xmldom/xmldom": "^0.9.12",
     "fft.js": "4.0.4",
     "lucide-react": "0.577.0",

@@ -30,6 +30,7 @@ test("both loudness and spectrum survive opposite-phase stereo", async (t) => {
   near(audioProfile.truePeakDbtp, -6, 0.2);
   near(audioProfile.loudnessRangeLu, 0, 0.2);
   assert.equal(audioProfile.spectrum.channels, 2);
+  assert.match(audioProfile.waveBands, /^1+$/);
   assert.ok(audioProfile.spectrum.mid > 99);
   near(audioProfile.spectrum.centroidHz, 1000, 3);
 });
@@ -38,8 +39,10 @@ test("spectral measures separate a bass tone from a high tone", async (t) => {
   const bass = await analyze({ path: await fixture(t, "sine=f=100:r=48000:d=4") });
   const high = await analyze({ path: await fixture(t, "sine=f=14000:r=48000:d=4") });
   assert.ok(bass.audioProfile?.spectrum && high.audioProfile?.spectrum, "missing spectral measures");
+  assert.match(bass.audioProfile.waveBands, /^0+$/);
   assert.ok(bass.audioProfile.spectrum.low > 99);
   near(bass.audioProfile.spectrum.centroidHz, 100, 3);
+  assert.match(high.audioProfile.waveBands, /^2+$/);
   assert.ok(high.audioProfile.spectrum.high > 99);
   near(high.audioProfile.spectrum.centroidHz, 14000, 3);
   assert.equal(high.audioProfile.spectrum.upperHz, 20000);

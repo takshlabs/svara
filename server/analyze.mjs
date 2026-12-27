@@ -214,6 +214,7 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
     audioProfile: {
       version: audioProfileVersion,
       ...loudness(log, analysis.duration),
+      waveBands: spectral.bands(),
       spectrum: spectral.finish(),
     },
     version: 2,

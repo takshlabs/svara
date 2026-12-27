@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { canvasContext } from "./explore-ui";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
@@ -40,45 +42,101 @@ import { MatchRulesSwitch, useRankedMatches } from "./match-rules";
 import { gridAt, positionOnGrid } from "./grid.mjs";
 import { matchesText, searchTerms } from "./track-search.mjs";
 import { AudioMeasurements, CatalogCheck } from "./audio-profile";
-export function Wave({ t, progress = 0, seek }) {
+// Mouse commands fire on press. Touch can still cancel by scrolling.
+function press(action) {
+  return {
+    onPointerDown(e) {
+      const immediate = e.pointerType === "mouse" && e.button === 0 && !e.ctrlKey;
+      e.currentTarget.toggleAttribute("data-pressed", immediate);
+      if (immediate) action(e);
+    },
+    onClick(e) {
+      const handled = e.currentTarget.hasAttribute("data-pressed");
+      e.currentTarget.removeAttribute("data-pressed");
+      if (!e.detail || !handled) action(e);
+    },
+  };
+}
+
+function tintPlayer({ currentTarget: image }) {
+  const surface = document.createElement("canvas");
+  surface.width = surface.height = 32;
+  const ctx = surface.getContext("2d");
+  ctx.drawImage(image, 0, 0, 32, 32);
+  const pixels = ctx.getImageData(0, 0, 32, 32).data;
+  const bins = new Map();
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 128) continue;
+    const [r, g, b] = pixels.subarray(i, i + 3);
+    const key = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5);
+    const bin = bins.get(key) || [0, 0, 0, 0];
+    bin[0] += r;
+    bin[1] += g;
+    bin[2] += b;
+    bin[3]++;
+    bins.set(key, bin);
+  }
+  const colors = [...bins.values()].sort((a, b) => b[3] - a[3]);
+  const player = image.closest("footer");
+  if (!player || !colors.length) return;
+  ["primary", "secondary"].forEach((name, i) => {
+    const [r, g, b, count] = colors[i] || colors[0];
+    player.style.setProperty("--ambient-" + name, `rgb(${r/count} ${g/count} ${b/count})`);
+  });
+}
+
+export function Wave({ t, progress = 0, seek, label = "Track position" }) {
   const { look } = useApp();
   const ref = useRef();
+  const tip = useRef(null);
+  function pointerTime(e) {
+    const box = e.currentTarget.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * t.duration;
+  }
+  function showTime(e) {
+    const point = Math.floor(pointerTime(e) * 10);
+    const el = tip.current;
+    el.textContent = time(point / 10).padStart(5, "0") + "." + point % 10;
+    el.style.left = Math.max(48, Math.min(innerWidth - 48, e.clientX)) + "px";
+    el.style.top = Math.max(0, e.currentTarget.getBoundingClientRect().top - 30) + "px";
+    el.hidden = false;
+  }
   const [wave, setWave] = useState([]);
   useEffect(() => {
     let stale = false;
     setWave([]);
-    api("wave", { id: t.id }).then((data) => {
-      if (!stale) setWave(data);
+    api("wave", { id: t.id, bands: true }).then((data) => {
+      if (!stale) setWave(data || []);
     });
     return () => {
       stale = true;
     };
   }, [t.id]);
   useEffect(() => {
-    const el = ref.current,
-      ctx = el.getContext("2d");
-    const { accent, secondary } = canvasPalette();
+    const el = ref.current;
+    const { accent, secondary, success } = canvasPalette();
+    const palette = [secondary, success, accent];
     function draw() {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      el.width = w * 2;
-      el.height = h * 2;
-      ctx.scale(2, 2);
+      const ctx = canvasContext(el, w, h);
+      const ratio = window.devicePixelRatio || 1;
+      const snap = value => Math.round(value * ratio) / ratio;
       const n = Math.floor(w / 2.7),
-        data = wave;
+        data = wave.samples || wave;
       if (!data.length) return;
       for (let i = 0; i < n; i++) {
         const v = data[Math.floor((i / n) * data.length)] / 100;
         const height = Math.max(2, h * v * 0.98);
-        ctx.fillStyle =
-          i / n <= progress
-            ? accent
-            : secondary + Math.round(82 + v * 122).toString(16);
-        ctx.fillRect((i * w) / n, h / 2 - height / 2, 1.65, height);
+        const band = wave.bands?.[Math.floor(i * wave.bands.length / n)];
+        ctx.fillStyle = palette[band] || (i / n <= progress ? accent : secondary);
+        ctx.globalAlpha = i / n <= progress ? 1 : 0.34 + v * 0.46;
+        ctx.fillRect(snap(i * w / n), snap((h - height) / 2), snap(1.65), snap(height));
       }
+      ctx.globalAlpha = 1;
       ctx.fillStyle = accent;
-      ctx.fillRect(w * progress, 2, 1.5, h - 4);
+      ctx.fillRect(snap(w * progress), 2, snap(1.5), h - 4);
       for (const cue of t.cues) {
         const x = (w * cue.time) / t.duration;
         ctx.fillStyle = secondary;
@@ -92,15 +150,20 @@ export function Wave({ t, progress = 0, seek }) {
     const ro = new ResizeObserver(draw);
     ro.observe(el);
     draw();
-    return () => ro.disconnect();
+    window.addEventListener("resize", draw);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", draw);
+    };
   }, [t, progress, wave, look]);
   return (
+    <>
     <canvas
       ref={ref}
       className="wave"
       tabIndex={0}
       role="slider"
-      aria-label="Track position"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={Math.round(t.duration)}
       aria-valuenow={Math.round(t.duration * progress)}
@@ -118,15 +181,13 @@ export function Wave({ t, progress = 0, seek }) {
           );
         }
       }}
-      title="Seek"
-      onClick={(e) =>
-        seek(
-          ((e.clientX - e.currentTarget.getBoundingClientRect().left) /
-            e.currentTarget.clientWidth) *
-            t.duration,
-        )
-      }
+      onPointerMove={showTime}
+      onPointerLeave={() => { tip.current.hidden = true; }}
+      onPointerCancel={() => { tip.current.hidden = true; }}
+      {...press(e => seek(pointerTime(e)))}
     />
+    {createPortal(<span className="wave-tip" ref={tip} hidden aria-hidden="true" />, document.body)}
+    </>
   );
 }
 export function Player() {
@@ -169,26 +230,26 @@ export function Player() {
       {t ? (
         <>
           <div className="now">
-            <Track t={t} />
+            <Track t={t} onArtLoad={tintPlayer} />
             <Fav t={t} />
           </div>
           <div className="transport">
             <Button
               label="Previous track"
               icon={SkipBack}
-              onClick={() => step(-1)}
+              {...press(() => step(-1))}
             />
             <Button
               className="play"
               label={playing ? "Pause" : "Play"}
               icon={playing ? Pause : Play}
               size={20}
-              onClick={toggle}
+              {...press(toggle)}
             />
             <Button
               label="Next track"
               icon={SkipForward}
-              onClick={() => step(1)}
+              {...press(() => step(1))}
             />
           </div>
           <div className="scrub">
@@ -251,11 +312,53 @@ export function Player() {
     </footer>
   );
 }
+function CoverFrame({ track }) {
+  const [bitmap, setBitmap] = useState(false);
+  const [swatches, setSwatches] = useState([]);
+  const canvas = useRef(null);
+  function sample({ currentTarget: image }) {
+    const ctx = canvas.current.getContext("2d");
+    ctx.drawImage(image, 0, 0, 128, 128);
+    const pixels = ctx.getImageData(0, 0, 128, 128);
+    const data = pixels.data;
+    const colors = [];
+    for (let y of [32, 96]) {
+      for (let x of [16, 48, 80, 112]) {
+        const i = (128 * y + x) * 4;
+        colors.push(`rgb(${data[i]} ${data[i+1]} ${data[i+2]})`);
+      }
+    }
+    setSwatches(colors);
+    // Ordered dithering keeps the bitmap stable across redraws.
+    const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let i = 0; i < data.length; i += 4) {
+      const luma = .299 * data[i] + .587 * data[i+1] + .114 * data[i+2];
+      const threshold = bayer[((i >> 9) % 4) * 4 + ((i >> 2) % 4)];
+      data.fill(luma > threshold * 16 + 8 ? 255 : 0, i, i + 3);
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+  return (
+    <div className="cover-frame">
+      <Art t={track} size={400} onLoad={sample} />
+      <canvas ref={canvas} width="128" height="128" hidden={!bitmap} aria-hidden="true" />
+      <button aria-label="1-bit artwork" aria-pressed={bitmap} onClick={() => setBitmap(!bitmap)}>
+        {bitmap ? "1-BIT" : "RGB"}
+      </button>
+      <div className="cover-strip" aria-hidden="true">
+        <span>{swatches.map((background, i) => <i key={i} style={{ background }} />)}</span>
+        {track.bpm || "—"} BPM · {track.key || "—"}
+      </div>
+    </div>
+  );
+}
+
 export function Inspector({ trigger }) {
   const present = useIsPresent();
   const reducedMotion = useReducedMotion();
   const {
     selected: t,
+    rows,
     setPanel,
     setModal,
     tab,
@@ -288,6 +391,7 @@ export function Inspector({ trigger }) {
           ),
     [matches, trackIndex, matchTerms],
   );
+  const index = useMemo(() => rows.findIndex(row => row.id === t?.id), [rows, t?.id]);
   if (!t) return null;
   const patch = (cues) => edit([t.id], { cues });
   const grid = gridAt(t, 0);
@@ -308,6 +412,10 @@ export function Inspector({ trigger }) {
         ease: [0.22, 0.8, 0.25, 1],
       }}
     >
+      <div className="spec-strip">
+        <span>{index < 0 ? "Outside view" : `${index + 1}/${rows.length}`}</span>
+        {t.demo ? "Sample" : [t.codec?.toUpperCase(), t.sampleRate && `${t.sampleRate / 1000} kHz`].filter(Boolean).join(" · ")}
+      </div>
       <header className="track-identity">
         <Art t={t} size={160} />
         <div>
@@ -355,6 +463,7 @@ export function Inspector({ trigger }) {
         </div>
         {tab === "Overview" ? (
           <>
+            <CoverFrame track={t} />
             <div className="metrics">
               <div>
                 <small title={t.bpmSource}>BPM</small>
@@ -631,7 +740,7 @@ export function Inspector({ trigger }) {
               <div key={i + "-" + c.time + "-" + c.name} className="cue">
                 <button
                   title="Play from cue"
-                  onClick={() => seek(c.time, true)}
+                  {...press(() => seek(c.time, true))}
                 >
                   {time(c.time)}
                 </button>

@@ -50,7 +50,6 @@
 }
 .workspace > * {
   --columns: 4;
-  --margin: 16px;
   --gutter: 16px;
   --section: 24px;
   --card: 16px;
@@ -58,7 +57,6 @@
 @container workspace (min-width: 768px) {
   .workspace > * {
     --columns: 8;
-    --margin: 32px;
     --gutter: 24px;
     --section: 32px;
     --card: 24px;
@@ -67,13 +65,7 @@
 @container workspace (min-width: 1280px) {
   .workspace > * {
     --columns: 12;
-    --margin: 64px;
     --section: 48px;
-  }
-}
-@container workspace (min-width: 1440px) {
-  .workspace > * {
-    --margin: 80px;
   }
 }
 .workspace
@@ -88,7 +80,7 @@
     .library-loading,
     .set-board:not(.expanded)
   ) {
-  width: min(1280px, 100% - 2 * var(--margin));
+  width: calc(100% - 2 * var(--inset));
   max-width: none;
   margin-inline: auto;
   padding-inline: 0;

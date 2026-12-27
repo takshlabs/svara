@@ -55,6 +55,10 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(self, name:"save")
+        config.userContentController.add(self, name:"dragWindow")
+        config.userContentController.addUserScript(WKUserScript(
+            source: "document.documentElement.classList.add('native-mac')",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pick")
         web = WKWebView(frame:.zero,configuration:config)
         web.uiDelegate = self
@@ -77,7 +81,20 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #else
         window.minSize = NSSize(width:940,height:620)
         #endif
-        window.contentView = web
+        window.styleMask.insert(.fullSizeContentView)
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        let material = NSVisualEffectView(frame: window.contentView!.bounds)
+        material.material = .sidebar
+        material.blendingMode = .behindWindow
+        material.state = .followsWindowActiveState
+        web.frame = material.bounds
+        web.autoresizingMask = [.width, .height]
+        if #available(macOS 12, *) { web.underPageBackgroundColor = .clear }
+        material.addSubview(web)
+        window.contentView = material
         window.center()
         #if !TAAL_TRIAL
         if !smoke { window.setFrameAutosaveName("SvaraStudio") }
@@ -378,6 +395,15 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         }.resume()
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "dragWindow" {
+            let sender = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, let origin,
+                  sender.host == origin.host, sender.port == origin.port, sender.protocol == origin.scheme,
+                  let event = NSApp.currentEvent, event.type == .leftMouseDown,
+                  event.window == window else { return }
+            window.performDrag(with: event)
+            return
+        }
         guard message.frameInfo.isMainFrame, let body=message.body as? [String:String],let data=body["data"],let name=body["filename"] else {return}
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name

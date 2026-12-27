@@ -29,7 +29,7 @@ import {
   SlidersHorizontal,
   PanelRight,
   X,
-  LoaderCircle,
+
   Pencil,
   Trash2,
   Command,
@@ -79,6 +79,7 @@ import "./layout.css";
 import "./track-picker.css";
 import "./library-setup.css";
 import "./basket.css";
+import "./crate.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -526,6 +527,23 @@ function App() {
         )
       )
         return;
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.isComposing) {
+        if (e.key === "j" || e.key === "k") {
+          e.preventDefault();
+          step(e.key === "j" ? 1 : -1, playing);
+          return;
+        }
+        if (selected && !canvas && e.key === "c") {
+          (exploring ? setExplorePanel : setPanel)(true);
+          setTab("Cues");
+          return;
+        }
+        if (selected && !e.repeat && /^[1-5]$/.test(e.key)) {
+          const rating = Number(e.key);
+          edit([selected.id], { rating }).then(() => notify(`${selected.title} · ${rating}/5`));
+          return;
+        }
+      }
       if (e.code === "Space") {
         e.preventDefault();
         if (!e.repeat) toggle();
@@ -815,7 +833,10 @@ function App() {
           }
         }}
       >
-        <header className="top">
+        <header className="top" onMouseDown={e => {
+          if (e.button === 0 && !e.target.closest("button,input,.search,.status"))
+            window.webkit?.messageHandlers?.dragWindow?.postMessage(null);
+        }}>
           <div className="top-left">
             <Button
               icon={PanelLeft}
@@ -864,7 +885,8 @@ function App() {
           <div className="top-right">
             {job.busy ? (
               <span className="status" title={job.name} role="status">
-                <LoaderCircle size={15} />
+                <progress className="pixel-progress" aria-label={job.stage || "Import"}
+                  max={job.total || 1} value={job.total ? job.done || 0 : undefined} />
                 {job.reconnecting ? "Reconnecting…" : job.total
                   ? (job.stage || "Analyzing") +
                     " " +
@@ -1008,6 +1030,9 @@ function App() {
         <main className={exploring ? "exploring" : undefined}>
           <div className="workspace">
             <div className="heading">
+              {!exploring && page !== "collection" && (!list || list.origin) && (
+                <span className="crate-count" aria-hidden="true">{rows.length}</span>
+              )}
               <div className="heading-title">
                 <h1>
                   <span title={title}>{title}</span>
@@ -1307,7 +1332,7 @@ function App() {
         <Toast notice={notice} />
         {busy && (
           <div className="busy">
-            <LoaderCircle />
+            <progress className="pixel-progress" aria-label={String(busy)} />
             {busy}
           </div>
         )}

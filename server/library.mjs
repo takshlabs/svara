@@ -95,6 +95,10 @@ function summary(t) {
   if (needsProfile(t)) t.audioProfilePending = true;
   // Sound vectors load separately (soundVectors()), only when Learned needs them.
   delete t.sound;
+  if (t.audioProfile?.waveBands) {
+    const { waveBands, ...profile } = t.audioProfile;
+    t.audioProfile = profile;
+  }
   if (t.wave?.length) {
     const bins = Buffer.alloc(96);
     for (let i = 0; i < bins.length; i++) {

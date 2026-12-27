@@ -4,6 +4,9 @@ import {
   BookmarkCheck,
   Check,
   MoreHorizontal,
+  ListPlus,
+  Flag,
+  ChartColumn,
   Play,
   Pause,
   AudioLines,
@@ -225,6 +228,8 @@ export function Rows({ rows }) {
     select,
     selected,
     playing,
+    setTab,
+    setPanel,
     setModal,
     toggle,
     sorting,
@@ -506,15 +511,34 @@ export function Rows({ rows }) {
                     ))}
                     <small>{t.energy}</small>
                   </span>
-                  <span className="col-dance">{t.dance}/10</span>
+                  <span className="col-dance" title={`Danceability ${t.dance} / 10`}>
+                    <span className="dance-blocks" aria-hidden="true" style={{ "--dance": t.dance }} />
+                    {t.dance}
+                  </span>
                   <span className="col-genre" title={t.genre}>
                     {t.genre}
                   </span>
-                  <span className="col-mood">{t.mood}</span>
+                  <span className="col-mood" title={t.mood}>{t.mood}</span>
                   <span className="col-db">
                     {Number.isFinite(t.db) ? t.db.toFixed(1) + " dB" : "—"}
                   </span>
-                  <span className="col-cues">{t.cues.length}</span>
+                  <span className="col-cues">
+                    {t.cues.length}
+                    <span className="row-tools" onClick={e => e.stopPropagation()}>
+                      <Button icon={Flag} label={"Cues for " + t.title} onClick={() => {
+                        select(t);
+                        setTab("Cues");
+                        setPanel(true);
+                      }} />
+                      {!t.demo && <Button icon={ChartColumn} label={"Analysis for " + t.title} onClick={() => {
+                        select(t);
+                        setTab("Analysis");
+                        setPanel(true);
+                      }} />}
+                      <Button icon={ListPlus} label={"Add to list: " + t.title}
+                        onClick={() => setModal({ type: "add", ids: [t.id] })} />
+                    </span>
+                  </span>
                   <span className="col-duration">{time(t.duration)}</span>
                   <Fav t={t} />
                   {actions}

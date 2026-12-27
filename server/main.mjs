@@ -310,6 +310,9 @@ const server = http.createServer(async (req, res) => {
         "/app.css",
         "/logo.svg",
         "/aeonik-fono-regular.otf",
+        "/inter-latin-wght-normal.woff2",
+        "/jetbrains-mono-latin-wght-normal.woff2",
+        "/silkscreen-latin-400-normal.woff2",
         "/outfit-latin-wght-normal.woff2",
         "/geist-mono-latin-wght-normal.woff2",
       ].includes(p)
@@ -464,8 +467,12 @@ const server = http.createServer(async (req, res) => {
           learning = false;
         }
       }
-      case "/wave":
-        return send(library.get(b.id).wave);
+      case "/wave": {
+        const track = library.get(b.id);
+        return send(b.bands && track.audioProfile?.waveBands
+          ? { samples: track.wave, bands: track.audioProfile?.waveBands }
+          : track.wave);
+      }
       case "/status":
         return send(library.job);
       case "/edit":

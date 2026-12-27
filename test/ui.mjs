@@ -59,10 +59,32 @@ try {
       return (
         panel &&
         getComputedStyle(panel).opacity === "1" &&
-        panel.getBoundingClientRect().right === innerWidth
+        panel.getBoundingClientRect().right === innerWidth - 14
       );
     });
   await waitForDock();
+  for (const name of ["Inter", "JetBrains Mono", "Silkscreen"]) {
+    assert.ok(await page.evaluate(async (family) =>
+      (await document.fonts.load(`13px "${family}"`)).length > 0, name));
+  }
+  await page.locator(".cover-strip i").last().waitFor();
+  const scrubber = page.locator("footer canvas.wave");
+  await scrubber.hover();
+  await page.locator(".wave-tip:visible").waitFor();
+  assert.match(await page.locator(".wave-tip:visible").innerText(), /^\d+:\d{2}\.\d$/);
+  await page.locator(".table").focus();
+  const initialTrack = await page.locator(".track-identity strong").innerText();
+  await page.keyboard.press("j");
+  assert.notEqual(await page.locator(".track-identity strong").innerText(), initialTrack);
+  await page.keyboard.press("k");
+  assert.equal(await page.locator(".track-identity strong").innerText(), initialTrack);
+  await page.keyboard.press("c");
+  await page.locator(".tabs .active").filter({ hasText: "Cues" }).waitFor();
+  await btn("Overview");
+  await btn("1-bit artwork");
+  assert.ok(await page.locator(".cover-frame canvas").isVisible());
+  await btn("1-bit artwork");
+  assert.ok(await page.locator(".cover-frame canvas").isHidden());
   await page.screenshot({
     path: join(temp, "vinyl.png"),
     animations: "disabled",
@@ -366,9 +388,11 @@ try {
     ),
   );
   const record = await records.first().boundingBox();
+  const neighbor = await records.nth(1).boundingBox();
+  const last = await records.nth(2).boundingBox();
   await page.mouse.move(record.x + 30, record.y + 62);
   await page.mouse.down();
-  await page.mouse.move(record.x + 350, record.y - 45, { steps: 12 });
+  await page.mouse.move((neighbor.x + last.x) / 2 + 30, record.y + 62, { steps: 12 });
   await page.mouse.up();
   await page.locator(".moving").waitFor({ state: "detached" });
   // Wait for the saved set to return from the server before reloading.

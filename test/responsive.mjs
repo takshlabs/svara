@@ -48,6 +48,7 @@ try {
     [1663, 1439],
     [1664, 1440],
     [1920, 1696],
+    [2560, 2336],
   ];
   const failures = [];
   for (const mode of [
@@ -102,6 +103,7 @@ try {
         const rail = box(".scatter-explorer .explore-rail-header");
         return {
           width: frame.width,
+          usable: document.querySelector(selector).clientWidth,
           aligned: frame.x === heading.x && frame.width === heading.width,
           overflow: [...new Set(overflow)],
           map: map?.width,
@@ -113,10 +115,7 @@ try {
           ),
         };
       }, target);
-      const expected = Math.min(
-        1280,
-        workspace - (workspace < 768 ? 32 : workspace < 1280 ? 64 : 128),
-      );
+      const expected = workspace - 28;
       if (
         result.width !== expected ||
         !result.aligned ||
@@ -136,7 +135,7 @@ try {
           .evaluateAll((items) =>
             items.map((item) => item.getBoundingClientRect()),
           );
-        const cols = expected < 576 ? 1 : expected < 1152 ? 2 : 4;
+        const cols = result.usable < 576 ? 1 : result.usable < 1152 ? 2 : 4;
         assert.equal(cards.filter((c) => c.y === cards[0].y).length, cols);
         assert.equal(cards[cols].y - cards[0].y, 280);
       }

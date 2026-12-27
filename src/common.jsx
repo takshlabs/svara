@@ -140,10 +140,10 @@ export function KeyTag({ t }) {
     </span>
   );
 }
-export function Track({ t, children }) {
+export function Track({ t, children, onArtLoad }) {
   return (
     <>
-      <Art t={t} />
+      <Art t={t} onLoad={onArtLoad} />
       <div className="names">
         <strong dir="auto" title={t.title}>{t.title}</strong>
         <small dir="auto" title={t.artist}>{t.artist}</small>

@@ -10,6 +10,11 @@ if(!endpoint)console.warn('QA only: invite service not configured. Do not distri
 const version=await digest(readFileSync('dist/app.js','utf8'));
 await build({entryPoints:['server/main.mjs','server/mix.mjs','server/analyze.mjs','server/parse-library.mjs','server/learn.mjs'],outdir:join(out,'server'),outExtension:{'.js':'.mjs'},bundle:true,format:'esm',platform:'node',packages:'external',minify:true,inject:[resolve('desktop/gate.mjs')],define:{TRIAL_URL:JSON.stringify(endpoint),TRIAL_VERSION:JSON.stringify(version)}});
 for(const p of ['node_modules/@xmldom/xmldom','node_modules/fft.js','dist/app.js.LEGAL.txt','dist/logo.svg','dist/geist-mono-latin-wght-normal.woff2','dist/outfit-latin-wght-normal.woff2','dist/geist-mono-LICENSE.txt','dist/outfit-LICENSE.txt'])cpSync(p,join(out,p),{recursive:true});
+for (const family of ['inter', 'jetbrains-mono', 'silkscreen']) {
+  const weight = family === 'silkscreen' ? '400' : 'wght';
+  for (const file of [family+'-latin-'+weight+'-normal.woff2', family+'-LICENSE.txt'])
+    cpSync(join('dist', file), join(out, 'dist', file));
+}
 // Do not redistribute the owner's commercial typeface or optional model.
 const dist=join(out,'dist');
 writeFileSync(join(dist,'app.css'),readFileSync('dist/app.css','utf8').replace(/@font-face\{[^}]*aeonik-fono[^}]*\}/i,'').replaceAll('Aeonik Fono','Outfit'));
