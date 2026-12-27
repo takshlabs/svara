@@ -1,5 +1,5 @@
 const reads = new Set(
-  "/ /app.js /app.css /logo.svg /aeonik-fono-regular.otf /outfit-latin-wght-normal.woff2 /geist-mono-latin-wght-normal.woff2 /art /library-backup".split(
+  "/ /app.js /app.css /logo.svg /favicon.svg /aeonik-fono-regular.otf /outfit-latin-wght-normal.woff2 /geist-mono-latin-wght-normal.woff2 /art /library-backup".split(
     " ",
   ),
 );

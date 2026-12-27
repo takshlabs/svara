@@ -9,20 +9,12 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  LibraryBig,
   Rows3,
   Rows4,
   LayoutGrid,
-  Heart,
-  History,
-  ChartScatter,
   Waypoints,
   Layers3,
-  ListMusic,
-  Search,
-  Plus,
   Settings2,
-  Settings,
   Upload,
   Download,
   Sparkles,
@@ -39,10 +31,10 @@ import {
   Disc3,
   Menu,
   ChevronDown,
-  PanelLeft,
   RefreshCw,
   ShoppingBasket,
 } from "lucide-react";
+import { LibraryBig, Heart, History, ChartScatter, ListMusic, Search, Plus, Settings, PanelLeft } from "./brand/icons";
 import {
   Context,
   api,
@@ -81,6 +73,7 @@ import "./layout.css";
 import "./track-picker.css";
 import "./library-setup.css";
 import "./basket.css";
+import "./brand/theme.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -198,7 +191,7 @@ function App() {
     if (account.sync?.last) void reload();
   }, [account.sync?.last]);
   function denied(t) {
-    if (readOnly) notify(planBar(account)?.text || "Svara is read-only.");
+    if (readOnly) notify(planBar(account)?.text || "Srāva is read-only.");
     else if (t?.away) notify("This track is not on this computer. Add the file to play it.");
     else return false;
     return true;
@@ -224,8 +217,8 @@ function App() {
       setJob(lib.job);
       if (lib.recovery) {
         const message = lib.recovery.backup
-          ? "Svara opened the latest usable library snapshot. Recent changes can be missing."
-          : "Svara saved the damaged library and opened a new library.";
+          ? "Srāva opened the latest usable library snapshot. Recent changes can be missing."
+          : "Srāva saved the damaged library and opened a new library.";
         notify(message);
       }
     } catch {
@@ -438,7 +431,7 @@ function App() {
     }));
   };
   const change = async (payload) => {
-    if (readOnly && !["appearance", "layout"].includes(payload.action)) throw Error(planBar(account)?.text || "Svara is read-only.");
+    if (readOnly && !["appearance", "layout"].includes(payload.action)) throw Error(planBar(account)?.text || "Srāva is read-only.");
     await pendingSaves.current;
     await api("change", payload);
     await reload();
@@ -704,7 +697,7 @@ function App() {
         setModal({
           type: "report",
           title: "Library restored",
-          msg: [`Svara could not find ${missing} audio ${missing === 1 ? "file" : "files"}. Put the files back in their original locations.`],
+          msg: [`Srāva could not find ${missing} audio ${missing === 1 ? "file" : "files"}. Put the files back in their original locations.`],
         });
       } else notify("Library restored.");
     },
@@ -870,10 +863,9 @@ function App() {
             <button
               className="brand"
               onClick={() => go("all")}
-              aria-label="Svara home"
+              aria-label="Srāva home"
             >
-              <img src="/logo.svg" alt="" />
-              <span>Svara</span>
+              <i className="brand-mark" aria-hidden="true" />
             </button>
           </div>
           <div className="search">
@@ -1286,7 +1278,7 @@ function App() {
               <TrackGraph key={graphSeed || "current"} rows={rows} />
             ) : startupError ? (
               <Empty>
-                <p role="alert">Svara could not open the library.</p>
+                <p role="alert">Srāva could not open the library.</p>
                 <Button onClick={openLibrary}>Try again</Button>
               </Empty>
             ) : !loaded ? (

@@ -222,7 +222,7 @@ try {
   await scenario(
     "Library and picker agree on normalized track search",
     async () => {
-      await button("Svara home").click();
+      await button("Srāva home").click();
       await topSearch.fill("after-hours remix bjork");
       await page
         .locator(".cover-tile")

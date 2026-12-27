@@ -17,14 +17,14 @@ internal sealed class TrialWindow : Form
         Dock = DockStyle.Fill,
         TextAlign = ContentAlignment.MiddleCenter,
         ForeColor = Color.White,
-        Text = "Opening Svara…",
+        Text = "Opening Srāva…",
     };
     private bool showingLicense = true;
     private bool pickerOpen;
 
     internal TrialWindow()
     {
-        Text = "Svara Pilot";
+        Text = "Srāva Pilot";
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(16, 16, 24);
@@ -77,7 +77,7 @@ internal sealed class TrialWindow : Form
         catch (Exception error) when (error is not OperationCanceledException)
         {
             if (closing.IsCancellationRequested) return;
-            MessageBox.Show(this, error.Message, "Svara could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, error.Message, "Srāva could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
         }
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
@@ -92,7 +92,7 @@ internal sealed class TrialWindow : Form
         if (closing.IsCancellationRequested) return;
         if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
         {
-            MessageBox.Show(this, "The Windows display runtime stopped. Open Svara again.", "Svara",
+            MessageBox.Show(this, "The Windows display runtime stopped. Open Srāva again.", "Srāva",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
             return;
@@ -124,7 +124,7 @@ internal sealed class TrialWindow : Form
         using var installer = Process.Start(info) ?? throw new InvalidOperationException("The Windows display runtime could not start.");
         await installer.WaitForExitAsync(closing.Token);
         if (installer.ExitCode != 0)
-            throw new InvalidOperationException("The Windows display runtime could not be installed. Check your internet connection and open Svara again.");
+            throw new InvalidOperationException("The Windows display runtime could not be installed. Check your internet connection and open Srāva again.");
     }
 
     private static bool IsAppPage(string target) => Uri.TryCreate(target, UriKind.Absolute, out var uri) &&
@@ -147,7 +147,7 @@ internal sealed class TrialWindow : Form
         if (!args.IsSuccess)
         {
             if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                startup.Text = "Svara could not load. Close the window and try again.";
+                startup.Text = "Srāva could not load. Close the window and try again.";
             return;
         }
         view.Visible = true;
@@ -177,8 +177,8 @@ internal sealed class TrialWindow : Form
         var backup = mode == "library-backup";
         using var files = new OpenFileDialog
         {
-            Title = xml ? "Select a Rekordbox XML file" : backup ? "Select a Svara library backup" : "Select files for Svara",
-            Filter = xml ? "Rekordbox XML (*.xml)|*.xml" : backup ? "Svara library (*.svara)|*.svara" : "All files (*.*)|*.*",
+            Title = xml ? "Select a Rekordbox XML file" : backup ? "Select a Srāva library backup" : "Select files for Srāva",
+            Filter = xml ? "Rekordbox XML (*.xml)|*.xml" : backup ? "Srāva library (*.svara)|*.svara" : "All files (*.*)|*.*",
             Multiselect = !xml && !backup,
         };
         return files.ShowDialog(this) == DialogResult.OK ? files.FileNames : [];

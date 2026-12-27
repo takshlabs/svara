@@ -1,4 +1,12 @@
 import { useMemo } from "react";
+import cover1 from "./brand/track-1.svg";
+import cover2 from "./brand/track-2.svg";
+import cover3 from "./brand/track-3.svg";
+import cover4 from "./brand/track-4.svg";
+import cover5 from "./brand/track-5.svg";
+import cover6 from "./brand/track-6.svg";
+import cover7 from "./brand/track-7.svg";
+const demoCovers = [cover1, cover2, cover3, cover4, cover5, cover6, cover7];
 const cache = new Map();
 const palettes = [
   ["#171044", "#7d46c8", "#ff7d77", "#ffce89", "#1b102f"],
@@ -138,8 +146,12 @@ function create(seed, res) {
 }
 export function Art({ t, big = false, size = big ? 600 : 100 }) {
   const src = useMemo(
-    () => (t.art ? "/art?id=" + t.id : create(t.seed, size)),
-    [t.id, t.seed, t.art, size],
+    () => {
+      if (t.art) return "/art?id=" + t.id;
+      const demoIndex = t.demo ? /^demo-(\d+)$/.exec(t.id)?.[1] : undefined;
+      return demoCovers[demoIndex] ?? create(t.seed, size);
+    },
+    [t.id, t.seed, t.art, t.demo, size],
   );
   return <img className="art" draggable="false" alt="" src={src} />;
 }

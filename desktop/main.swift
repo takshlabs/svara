@@ -32,7 +32,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     func fail(_ reason: String) {
         if smoke { fputs(reason+"\n", stderr); exit(1) }
         let alert = NSAlert()
-        alert.messageText = "Svara could not start."
+        alert.messageText = "Srāva could not start."
         alert.informativeText = reason
         alert.runModal()
         NSApp.terminate(nil)
@@ -40,7 +40,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit Svara", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Srāva", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let item = NSMenuItem()
         menu.addItem(item)
         item.submenu = appMenu
@@ -67,9 +67,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #endif
         window = NSWindow(contentRect:NSRect(origin: .zero, size: initialSize), styleMask:[.titled,.closable,.resizable,.miniaturizable], backing:.buffered, defer:false)
         #if TAAL_TRIAL
-        window.title = "Svara Pilot"
+        window.title = "Srāva Pilot"
         #else
-        window.title = "Svara"
+        window.title = "Srāva"
         #endif
         window.appearance = NSAppearance(named:.darkAqua)
         #if TAAL_TRIAL
@@ -149,7 +149,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         do {try server.run()} catch {fail(error.localizedDescription)}
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
             if self.origin == nil && !self.closing {
-                self.fail("The local library did not start. Open Svara again.")
+                self.fail("The local library did not start. Open Srāva again.")
             }
         }
         if smoke {
@@ -221,7 +221,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let now = ProcessInfo.processInfo.systemUptime
         rendererReloads.removeAll { now - $0 > 60 }
         if rendererReloads.count >= 3 {
-            fail("The display service stopped. Open Svara again.")
+            fail("The display service stopped. Open Srāva again.")
         } else if let origin {
             rendererReloads.append(now)
             webView.load(URLRequest(url: origin))
@@ -255,7 +255,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                     NSApp.terminate(nil)
                 }
                 #else
-                webView.evaluateJavaScript("document.querySelector('#setup-title')?.textContent === 'Set up your library' && document.documentElement.dataset.style === 'ink'") { value,error in
+                webView.evaluateJavaScript("document.querySelector('#setup-title')?.textContent === 'Set up your library' && document.documentElement.dataset.style === 'srava'") { value,error in
                     guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Library setup did not load.")}
                     webView.evaluateJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Skip for now').click()")
                     DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
@@ -328,10 +328,10 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             panel.message = "Select a Rekordbox XML file."
             panel.allowedContentTypes = [.xml]
         case "library-backup":
-            panel.message = "Select a Svara library backup."
+            panel.message = "Select a Srāva library backup."
             if let type = UTType(filenameExtension: "svara") { panel.allowedContentTypes = [type] }
         default:
-            panel.message = folder ? "Select a music folder." : "Select files for Svara."
+            panel.message = folder ? "Select a music folder." : "Select files for Srāva."
         }
         #if TAAL_MAC_QA
         let fixture = studioSmoke?.appendingPathComponent("Pick").appendingPathComponent(mode)
@@ -368,12 +368,12 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: ["mode": mode, "paths": urls.map(\.path)])
         } catch {
-            return reply(["error": "Svara could not read the selection. Try again."], nil)
+            return reply(["error": "Srāva could not read the selection. Try again."], nil)
         }
         URLSession.shared.dataTask(with: request) { data, _, _ in
             let result = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
             DispatchQueue.main.async {
-                reply(result ?? ["error": "Svara could not read the selection. Try again."], nil)
+                reply(result ?? ["error": "Srāva could not read the selection. Try again."], nil)
             }
         }.resume()
     }

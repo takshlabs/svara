@@ -167,7 +167,7 @@ export function Collection({ search = "" }) {
           </dl>
           {!!c.aliasCueDifferences && (
             <p>
-              When two records refer to one file, Svara uses the cues from
+              When two records refer to one file, Srāva uses the cues from
               the current path. The XML snapshot keeps both records.
             </p>
           )}

@@ -8,21 +8,21 @@ const notices = new Map([
  ['used', 'This access code is active on another installation.'],
  ['revoked', 'This access code is inactive. Contact the pilot team.'],
 ]);
-const backupButton = '<p>Save a library backup. Import it when you set up the next version of Svara.</p><button id="save-library">Save library backup</button><output id="backup-status" role="status"></output>';
+const backupButton = '<p>Save a library backup. Import it when you set up the next version of Srāva.</p><button id="save-library">Save library backup</button><output id="backup-status" role="status"></output>';
 
 // Messages are fixed strings from this module. Nothing from the network is rendered into the page.
 const codeForm = (message, label) => `<form id="license-form"><label for="invite">${label}</label><input required id="invite" autocomplete="off" spellcheck="false" maxlength="36"><button>Activate</button><output role="status">${message}</output></form>`;
 function licensePage(message, expired, activated, retry) {
  const removal = process.platform === 'win32'
-  ? 'Close Svara. Open Settings, then Apps, then Installed apps. Select Uninstall for Svara Pilot.'
-  : 'Quit Svara. Move Svara Pilot to the Trash.';
+  ? 'Close Srāva. Open Settings, then Apps, then Installed apps. Select Uninstall for Srāva Pilot.'
+  : 'Quit Srāva. Move Svara Pilot to the Trash.';
  // A tester can receive a new code for a later pilot round, so the expiry screen still accepts one.
  const content = expired
   ? `<h1>Your trial has ended</h1>${backupButton}<h2>Remove this version</h2><p>${removal}</p><h2>Have a new access code?</h2>${codeForm(message === 'expired' ? '' : message, 'New access code')}`
-  : `<h1>Activate Svara Pilot</h1><p>Enter the access code you used to download Svara. Your seven days start when you activate. Stay online while you use Svara.</p>
+  : `<h1>Activate Srāva Pilot</h1><p>Enter the access code you used to download Srāva. Your seven days start when you activate. Stay online while you use Svara.</p>
 ${codeForm(message, 'Access code')}${activated ? backupButton : ''}`;
- return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Svara Pilot</title>
-<style>body{background:#101012;color:#f5f3ee;display:grid;place-items:center;min-height:100vh;margin:0;font:16px/1.45 system-ui}main{box-sizing:border-box;width:min(100%,465px);padding:24px 32px}h1{font-size:28px;line-height:1.15;margin:10px 0}h2{font-size:18px;margin:20px 0 0}p{color:#cbc9c5;margin:10px 0}form{margin-top:16px}input,button{display:block;width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #555;background:#18181b;color:inherit;margin:6px 0 10px}input:focus-visible,button:focus-visible{outline:2px solid #f5f3ee;outline-offset:2px}button{background:#f5f3ee;color:#171719;cursor:pointer}output{color:#ffbfad}</style>
+ return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Srāva Pilot</title>
+<style>body{background:#090D21;color:#C2F2FA;display:grid;place-items:center;min-height:100vh;margin:0;font:16px/1.45 system-ui}main{box-sizing:border-box;width:min(100%,465px);padding:24px 32px}h1{font-size:28px;line-height:1.15;margin:10px 0}h2{font-size:18px;margin:20px 0 0}p{color:#AAB8D5;margin:10px 0}form{margin-top:16px}input,button{display:block;width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #7183A7;background:#131726;color:inherit;margin:6px 0 10px}input:focus-visible,button:focus-visible{outline:2px solid #C2F2FA;outline-offset:2px}button{background:#C2F2FA;color:#010554;cursor:pointer}output{color:#FFA083}</style>
 <main data-license-screen${retry ? ' data-retry' : ''}><img src="/logo.svg" width="42" height="42" alt="">${content}</main><script src="/trial.js"></script></html>`;
 }
 
@@ -90,7 +90,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)verify()})
 })();`;
 
 // A failed check that says nothing about the code: offline, timed out, or a service error.
-const TRANSIENT = 'Cannot verify your trial. Check your internet connection. Svara reconnects on its own.';
+const TRANSIENT = 'Cannot verify your trial. Check your internet connection. Srāva reconnects on its own.';
 let state,ui,until=0,wall=0,expires=0,renewAt=0,onExpired,ended=false;
 const pending=new Map();
 const streams=new Set();

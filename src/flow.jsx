@@ -6,9 +6,6 @@ import {
   Minimize2,
   Minus,
   Network,
-  Pause,
-  Play,
-  Plus,
   Redo2,
   RotateCcw,
   Spline,
@@ -16,6 +13,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import { Pause, Play, Plus } from "./brand/icons";
 import {
   Button,
   KeyTag,

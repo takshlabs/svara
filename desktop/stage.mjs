@@ -73,6 +73,7 @@ for (const p of [
   "node_modules/fft.js",
   "dist/app.js.LEGAL.txt",
   "dist/logo.svg",
+  "dist/favicon.svg",
   "dist/geist-mono-latin-wght-normal.woff2",
   "dist/outfit-latin-wght-normal.woff2",
   "dist/geist-mono-LICENSE.txt",

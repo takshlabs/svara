@@ -5,7 +5,7 @@ where="${1:?Set the target resources directory.}"
 src="$(cd "$(dirname "$0")" && pwd)"
 arch="$(node -p 'process.arch')"
 mkdir -p "$where"
-cp "$src/tagger.mjs" "$src/README.md" "$where/"
+cp "$src/tagger.mjs" "$src/clap.mjs" "$src/README.md" "$where/"
 if [[ ! -f "$src/yamnet.onnx" || ! -d "$src/node_modules/onnxruntime-node" ]]; then
   echo "No optional YAMNet model or runtime, the app will use signal analysis."
   exit 0

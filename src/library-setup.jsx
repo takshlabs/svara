@@ -124,8 +124,7 @@ export function LibrarySetup() {
     <main className="library-setup" aria-labelledby="setup-title">
       <div className="library-setup-content">
         <div className="library-setup-brand">
-          <img src="/logo.svg" alt="" width="32" height="32" />
-          <span>Svara</span>
+          <i className="brand-mark" role="img" aria-label="Srāva" />
         </div>
         <h1 id="setup-title">Set up your library</h1>
         {readOnly && <SignInCard />}
@@ -159,7 +158,7 @@ export function LibrarySetup() {
                     {role === "xml" && !source && (
                       <p className="library-setup-found" aria-live="polite">
                         {scanning ? "Looking for Rekordbox exports…"
-                          : failed ? "Svara could not finish the scan."
+                          : failed ? "Srāva could not finish the scan."
                           : "No Rekordbox XML exports found."}
                       </p>
                     )}
@@ -259,7 +258,7 @@ export function LibrarySetup() {
         {(status || job.busy) && (
           <div role="status" className="library-setup-progress">
             {status ||
-              (job.reconnecting ? "Reconnecting to Svara…" : job.total
+              (job.reconnecting ? "Reconnecting to Srāva…" : job.total
                 ? `Analyzing tracks (${job.done}/${job.total})`
                 : "Starting import…")}
             {job.busy && job.total > 0 && (
@@ -269,7 +268,7 @@ export function LibrarySetup() {
         )}
         {job.paused && (
           <div className="library-setup-actions">
-            <p>Import interrupted. Svara checked {job.done} of {job.total} tracks.</p>
+            <p>Import interrupted. Srāva checked {job.done} of {job.total} tracks.</p>
             <Button onClick={() => controlImport("discard")}>Keep imported tracks only</Button>
             <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
           </div>

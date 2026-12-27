@@ -1,14 +1,16 @@
-# Svara 0.8.0 desktop preview
+# Srāva 0.8.0 desktop preview
 
 This build is for local tests. The product website is a separate project. The live pilot is unchanged.
 
 ## Test the app
 
-Use a test library. Keep a backup of your current library and the previous installer. The Mac and Windows shells still use the name Svara Pilot. The Windows installer can replace the previous pilot program.
+For a quick test from the source folder, run `npm run dev` with a temporary `TAAL_HOME`. Open the URL in the terminal. The development app uses the Srāva theme and does not need an account. Existing theme selections stay in the library. Select **Settings → Appearance → Reset** to apply the new default.
+
+Use a test library. Keep a backup of your current library and the previous installer. The Mac and Windows shells display the name Srāva Pilot. The Windows installer can replace the previous pilot program.
 
 1. Keep the matching `release/local.env` file next to the `Preview-Service` folder. Keep both on the test computer. Do not publish the key file.
-2. On Mac, run `Preview-Service/Start.command`. Open `Svara-Mac.dmg` and start Svara Pilot. The image requires Apple Silicon and macOS 14 or later.
-3. On Windows x64, install `Svara-Windows-Setup.exe`. Run `Preview-Service/Start.cmd` and start Svara Pilot. The script can use the installed Node runtime.
+2. On Mac, run `Preview-Service/Start.command`. Open `Svara-Mac.dmg` and start Srāva Pilot. The image requires Apple Silicon and macOS 14 or later.
+3. On Windows x64, install `Svara-Windows-Setup.exe`. Run `Preview-Service/Start.cmd` and start Srāva Pilot. The script can use the installed Node runtime.
 4. Keep the terminal open. Use a test email address. Enter the six-digit code from the terminal.
 5. Finish setup. Save a set. Open Settings and select Account. Select Sync now.
 6. Sign out. Check that playback and editing stop. Save a backup and export a playlist.

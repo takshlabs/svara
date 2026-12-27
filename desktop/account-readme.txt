@@ -1,6 +1,6 @@
-Svara 0.8.0 for Windows x64
+Srāva 0.8.0 for Windows x64
 
-Open Svara-Windows-Setup.exe. Start Svara Pilot from the Start menu.
+Open Svara-Windows-Setup.exe. Start Srāva Pilot from the Start menu.
 Enter your email and the six-digit code. A new account gets 14 days.
 Open Settings and select Account to check your plan or sync your library.
 Music stays on this computer. Keep a copy of the original files.

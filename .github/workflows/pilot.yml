@@ -88,7 +88,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not download the candidate installer' }
           $setup = Start-Process -Wait -PassThru -FilePath '.\Svara-Windows-Setup.exe' -ArgumentList '/S'
           if ($setup.ExitCode) { throw "Installer exit code $($setup.ExitCode)" }
-          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Svara Pilot.lnk")) {
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Srāva Pilot.lnk")) {
             throw 'Missing Svara Pilot Start menu shortcut'
           }
       - name: Activate and import in WebView2

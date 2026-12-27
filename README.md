@@ -1,8 +1,8 @@
-<img src="public/logo.svg" width="72" height="72" alt="Svara logo">
+<img src="public/logo.svg" width="72" height="72" alt="Srāva logo">
 
-# Svara 0.8.0
+# Srāva 0.8.0
 
-Svara helps DJs prepare sets on macOS and Windows. An account includes a 14-day trial. Svara syncs sets, playlists and track edits. Audio stays on the computer.
+Srāva helps DJs prepare sets on macOS and Windows. An account includes a 14-day trial. Srāva syncs sets, playlists and track edits. Audio stays on the computer.
 
 Run `npm ci` and `npm run preview` for a local test. Open [the app](http://127.0.0.1:18781). Read the six-digit sign-in code in the terminal.
 

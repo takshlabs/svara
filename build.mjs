@@ -10,7 +10,7 @@ for (const family of ["outfit", "geist-mono"]) {
 await build({
   entryPoints: ["src/app.jsx"],
   bundle: true,
-  loader: { ".woff2": "file" },
+  loader: { ".woff2": "file", ".svg": "dataurl" },
   assetNames: "[name]",
   external: ["/aeonik-fono-regular.otf"],
   minify: true,

@@ -1,26 +1,18 @@
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Volume2,
   VolumeX,
   PanelRight,
   X,
   Pencil,
-  Plus,
-  Heart,
   ChevronRight,
   Trash2,
   WandSparkles,
   ExternalLink,
-  Repeat,
   Music,
   AudioLines,
-  Search,
 } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Volume2, Plus, Heart, Repeat, Search } from "./brand/icons";
 import { Art } from "./art";
 import {
   canvasPalette,

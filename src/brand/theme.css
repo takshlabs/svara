@@ -1,0 +1,80 @@
+/* The core palette and type come from the Srāva product identity kit, edition 02. */
+[data-style="srava"] {
+  --ground: #090d21;
+  --panel: #131726;
+  --ink: #f4f6ff;
+  --tone: #c2f2fa;
+  --alt: #314cff;
+  --face: Outfit, sans-serif;
+  --curve: 0px;
+  --sample: linear-gradient(145deg, #010554, #090d21 65%, #213058);
+  --scene: linear-gradient(145deg, #010554 0%, #090d21 53%);
+}
+:root[data-style="srava"] {
+  --deck: #0e1328;
+  --control: #20273c;
+  --raised: #292f43;
+  --raised-high: #35445e;
+  --line: #292f43;
+  --outline: #7183a7;
+  --muted: #aab8d5;
+  --secondary: #aabaff;
+  --accent-ink: #010554;
+  --active: #213058;
+  --active-ink: #f4f6ff;
+  --success: #79e6bf;
+  --warning: #ffcf27;
+  --error: #ffa083;
+  --radius: 999px;
+}
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+  width: 102px;
+  aspect-ratio: 4.1;
+  background: var(--white);
+  mask: url("./wordmark.svg") center / contain no-repeat;
+}
+.library-setup-brand .brand-mark {
+  width: 126px;
+}
+:root[data-style="srava"] .brand-mark {
+  background: var(--accent);
+}
+@media (max-width: 700px) {
+  .brand .brand-mark {
+    width: 28px;
+    aspect-ratio: 1;
+    mask-image: url("./symbol.svg");
+  }
+}
+:root[data-style="srava"] {
+  & .library-setup {
+    background:
+      linear-gradient(135deg, #010554b3, #090d21 72%),
+      url("./night-lines.svg") top center / cover no-repeat,
+      var(--base);
+  }
+  & :is(.top, .shell > footer, .workspace, .inspector, #library-nav) {
+    background-color: color-mix(in srgb, var(--side) 83%, transparent);
+  }
+  & :is(.heading h1, dialog h2, .library-setup h1) {
+    font-weight: 500;
+  }
+  & :is(.trackrow.selected, .trackrow.checked, .flow-card.picked) {
+    background: var(--active);
+    color: var(--active-ink);
+  }
+  & :is(.flow-card, .set-record, .set-stage) {
+    background-color: var(--deck);
+  }
+  & :is(.transport .icon, .icon.outline) {
+    border-radius: 50%;
+  }
+  & :is(.btn, .library-setup-file) {
+    border-radius: 999px;
+  }
+  & :focus-visible {
+    outline-color: var(--accent);
+  }
+}

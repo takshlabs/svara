@@ -1,7 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 
-Name "Svara Pilot"
+Name "Srāva Pilot"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\Svara Pilot"
 RequestExecutionLevel user
@@ -23,7 +23,7 @@ UninstallIcon "${APP_ICON}"
   System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\TaalsamhitTrial") p .r0'
   StrCmp $0 0 +4
   System::Call 'kernel32::CloseHandle(p r0)'
-  MessageBox MB_OK|MB_ICONINFORMATION "Close Svara and run this setup again."
+  MessageBox MB_OK|MB_ICONINFORMATION "Close Srāva and run this setup again."
   Abort
 !macroend
 
@@ -42,19 +42,20 @@ Function un.onInit
   !insertmacro CheckClosed
 FunctionEnd
 
-Section "Svara Pilot"
+Section "Srāva Pilot"
   ; Replace bundled code instead of layering it, so files dropped by a newer build do not linger.
   ; The library lives in $LOCALAPPDATA\Svara Pilot, outside $INSTDIR.
   RMDir /r "$INSTDIR\resources"
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}/*"
   Delete "$SMPROGRAMS\Taalsamhit Trial.lnk"
-  CreateShortcut "$SMPROGRAMS\Svara Pilot.lnk" "$INSTDIR\Svara.exe"
+  Delete "$SMPROGRAMS\Svara Pilot.lnk"
+  CreateShortcut "$SMPROGRAMS\Srāva Pilot.lnk" "$INSTDIR\Svara.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Taalsamhit Trial" 0 +3
   Delete "$INSTDIR\Taalsamhit.exe"
   DeleteRegKey HKCU "${PREVIOUS_UNINSTALL_KEY}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Svara Pilot"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Srāva Pilot"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "TakshLabs"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\Svara.exe"
@@ -65,6 +66,7 @@ Section "Svara Pilot"
 SectionEnd
 
 Section "Uninstall"
+  Delete "$SMPROGRAMS\Srāva Pilot.lnk"
   Delete "$SMPROGRAMS\Svara Pilot.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   RMDir /r "$INSTDIR"

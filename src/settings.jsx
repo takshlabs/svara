@@ -117,7 +117,7 @@ function NextTrackRules() {
     <>
       <h3>Next-track rules</h3>
       <p>
-        Classic ranks matches with Svara's rules. Learned tunes the ranking to
+        Classic ranks matches with Srāva's rules. Learned tunes the ranking to
         the order you play tracks in your playlists.
       </p>
       <MatchRulesSwitch />
@@ -246,7 +246,7 @@ export function SettingsDialog() {
             Shift + click · Select a range
           </p>
           <p>
-            Svara {version} · Local analysis
+            Srāva {version} · Local analysis
             <br />
             Genre, mood and cue positions are estimates.
           </p>

@@ -161,7 +161,7 @@ export function SignInCard() {
           : "Sign in to start your 14-day trial"}
       </h2>
       <AccountSettings />
-      <p>Your library stays on this computer. Svara syncs metadata only.</p>
+      <p>Your library stays on this computer. Srāva syncs metadata only.</p>
     </div>
   );
 }

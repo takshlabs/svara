@@ -151,7 +151,7 @@ function Import() {
           </div>
         )}
         <p>
-          Check the paths before import. Svara keeps manual edits when it
+          Check the paths before import. Srāva keeps manual edits when it
           imports Rekordbox cues and beat grids.
         </p>
         {importError && <p role="alert">{importError}</p>}
@@ -217,7 +217,7 @@ function Import() {
       {!exportsFound.length && (
         <p aria-live="polite">
           {scanning ? "Looking for Rekordbox exports…"
-            : failed ? "Svara could not finish the scan."
+            : failed ? "Srāva could not finish the scan."
             : "No Rekordbox XML exports found."}
           {!scanning && <> <button type="button" onClick={scanAgain}>Scan again</button></>}
         </p>

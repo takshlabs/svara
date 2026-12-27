@@ -44,7 +44,8 @@ cat > "$contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>Svara.icns</string>
 <key>CFBundleExecutable</key><string>Svara</string>
 <key>CFBundleIdentifier</key><string>com.takshlabs.svara.pilot</string>
-<key>CFBundleName</key><string>Svara Pilot</string>
+<key>CFBundleName</key><string>Srāva Pilot</string>
+<key>CFBundleDisplayName</key><string>Srāva Pilot</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
 <key>CFBundleVersion</key><string>${version%%-*}</string>
@@ -54,10 +55,7 @@ cat > "$contents/Info.plist" <<PLIST
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
-iconset="$work/Svara.iconset"
-mkdir "$iconset"
-swift -module-cache-path "$TMPDIR/taal-swift" desktop/icon.swift "$iconset"
-iconutil --convert icns "$iconset" -o "$res/Svara.icns"
+cp desktop/brand/Srava.icns "$res/Svara.icns"
 swiftc -module-cache-path "$TMPDIR/taal-swift" -target arm64-apple-macosx14.0 -D TAAL_TRIAL -O desktop/main.swift -o "$bin/Svara"
 # Sign nested code first. Node uses JIT to run the library service.
 if [[ $identity != - ]]; then
@@ -80,7 +78,7 @@ done < <(find "$res" -type f \( -name '*.node' -o -name '*.dylib' \) -print0)
 sign "$app"
 ln -s /Applications "$payload/Applications"
 image="$work/Svara-Mac.dmg"
-hdiutil create -srcfolder "$payload" -volname "Svara Pilot" -fs HFS+ -format UDZO "$image"
+hdiutil create -srcfolder "$payload" -volname "Srāva Pilot" -fs HFS+ -format UDZO "$image"
 if [[ -n $notary_profile ]]; then
   codesign --sign "$identity" --timestamp --identifier com.takshlabs.svara.pilot.image "$image"
   xcrun notarytool submit "$image" --keychain-profile "$notary_profile" --wait --output-format json > "$work/notary.json"

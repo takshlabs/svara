@@ -41,24 +41,7 @@ else
 fi
 
 version=$(node -p 'require("./package.json").version')
-mkdir "$work/icons"
-swift -module-cache-path "$TMPDIR/taal-swift" desktop/icon.swift "$work/icons"
-python3 - "$work/icons" "$work/Svara.ico" <<'PY'
-from pathlib import Path
-import struct
-import sys
-
-sizes = (16, 32, 128, 256)
-images = [(size, (Path(sys.argv[1]) / f'icon_{size}x{size}.png').read_bytes()) for size in sizes]
-offset = 6 + 16 * len(images)
-with open(sys.argv[2], 'wb') as icon:
-    icon.write(struct.pack('<HHH', 0, 1, len(images)))
-    for size, png in images:
-        icon.write(struct.pack('<BBBBHHII', size % 256, size % 256, 0, 0, 1, 32, len(png), offset))
-        offset += len(png)
-    for size, png in images:
-        icon.write(png)
-PY
+cp desktop/brand/Srava.ico "$work/Svara.ico"
 
 cp -R desktop/windows "$work/src"
 export DOTNET_GENERATE_ASPNET_CERTIFICATE=false
@@ -87,7 +70,7 @@ else
 fi
 
 setup="$work/Svara-Windows-Setup.exe"
-"${TAAL_MAKENSIS:-makensis}" -V2 -DOUTPUT="$setup" -DPAYLOAD="$app" -DVERSION="$version" \
+"${TAAL_MAKENSIS:-makensis}" -V2 -INPUTCHARSET UTF8 -DOUTPUT="$setup" -DPAYLOAD="$app" -DVERSION="$version" \
   -DAPP_ICON="$work/Svara.ico" desktop/windows/setup.nsi
 python3 test/windows-package.py "$app" "$setup"
 release_dir=${TAAL_RELEASE_DIR:-release}

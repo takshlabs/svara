@@ -8,15 +8,13 @@ import {
   Maximize2,
   Minimize2,
   Minus,
-  Pause,
-  Play,
-  Plus,
   RotateCcw,
   Square,
   Trash2,
   AudioLines,
   ListPlus,
 } from "lucide-react";
+import { Pause, Play, Plus } from "./brand/icons";
 import { Button, useApp, KeyTag, droppedTracks } from "./common";
 import { Art } from "./art";
 import { describe } from "./music.mjs";

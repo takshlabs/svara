@@ -38,7 +38,7 @@ try {
   const btn = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
   await page.getByRole("heading", { name: "Set up your library" }).waitFor();
-  assert.equal(await page.locator("html").getAttribute("data-style"), "ink");
+  assert.equal(await page.locator("html").getAttribute("data-style"), "srava");
   await btn("Skip for now");
   await page.locator(".table.list .trackrow").first().waitFor();
   await btn("Vinyl Grid");
@@ -453,7 +453,7 @@ try {
   await page.waitForSelector('html[data-style="jade"][data-font="mono"]');
   await btn("Settings");
   await chooseStyle("Reset");
-  await page.waitForSelector('html[data-style="ink"][data-font="auto"]');
+  await page.waitForSelector('html[data-style="srava"][data-font="auto"]');
   await modal.getByRole("button", { name: "Library", exact: true }).click();
   const [backup] = await Promise.all([
     page.waitForEvent("download"),

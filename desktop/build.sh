@@ -3,7 +3,7 @@ app=Svara.app/Contents
 res="$app/Resources"
 mkdir -p "$app/MacOS" "$res/src" "$res/node_modules/@xmldom"
 cp -R dist server "$res/"
-cp src/appearance.mjs src/music.mjs src/grid.mjs "$res/src/"
+cp src/*.mjs "$res/src/"
 cp -R node_modules/@xmldom/xmldom "$res/node_modules/@xmldom/"
 cp -R node_modules/fft.js "$res/node_modules/"
 bash ml/package.sh "$res/ml"
@@ -14,17 +14,15 @@ cat > "$app/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>Svara.icns</string>
 <key>CFBundleExecutable</key><string>Svara</string>
 <key>CFBundleIdentifier</key><string>com.takshlabs.svara</string>
-<key>CFBundleName</key><string>Svara</string>
+<key>CFBundleName</key><string>Srāva</string>
+<key>CFBundleDisplayName</key><string>Srāva</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
-iconset="$(mktemp -d)/Svara.iconset"
-mkdir -p "$iconset"
-swift -module-cache-path "${TMPDIR:-/tmp}/svara-swift" desktop/icon.swift "$iconset"
-iconutil --convert icns "$iconset" -o "$res/Svara.icns"
+cp desktop/brand/Srava.icns "$res/Svara.icns"
 swiftc -module-cache-path "${TMPDIR:-/tmp}/svara-swift" -O desktop/main.swift -o "$app/MacOS/Svara"
 codesign --force --sign - Svara.app
 du -sh Svara.app

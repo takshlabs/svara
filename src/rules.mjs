@@ -1,6 +1,6 @@
 // Two forks of next-track rules, ported from Setgraph.
 //
-// Classic is Svara's own match() score, unchanged. Learned is a weighted sum of
+// Classic is Srāva's own match() score, unchanged. Learned is a weighted sum of
 // sound, key and tempo whose weights are tuned on the DJ's ordered playlists (see
 // playlist-check.mjs). Until it has been tuned it uses the starting values below,
 // the rules Setgraph learned for its first user.
@@ -16,7 +16,7 @@ export { songKey } from "./copies.mjs";
 export const forks = ["classic", "learned"];
 
 export const learnedStart = Object.freeze({
-  classic: 0, // weight of Svara's own match score (0-1), so learning can keep it
+  classic: 0, // weight of Srāva's own match score (0-1), so learning can keep it
   sound: 0.2, // weight of sound similarity (needs track vectors; none until stage 3)
   soundZ: 1, // 1 = score sound as a z-score over the library, per source track
   key: 0.05,
@@ -28,7 +28,7 @@ export const learnedStart = Object.freeze({
 });
 
 export const rules = {
-  classic: { name: "classic", label: "Classic", source: "Svara's rules" },
+  classic: { name: "classic", label: "Classic", source: "Srāva's rules" },
   learned: {
     name: "learned",
     label: "Learned",
@@ -120,7 +120,7 @@ export function bpmScore(a, b, w = learnedStart) {
 
 // --- same song ------------------------------------------------------------------------
 
-// Rekordbox, a file tag or the DJ's own edit; not Svara's own analysis.
+// Rekordbox, a file tag or the DJ's own edit; not Srāva's own analysis.
 const trusted = (source) =>
   ["Rekordbox", "File tag", "Manual"].includes(source);
 

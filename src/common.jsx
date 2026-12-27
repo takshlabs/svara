@@ -1,5 +1,10 @@
 import { createContext, useContext, useEffect, useId, useRef } from "react";
-import { Heart, X, Music2, ShoppingBasket } from "lucide-react";
+import {
+  X,
+  Music2,
+  ShoppingBasket,
+} from "lucide-react";
+import { Heart } from "./brand/icons";
 import { Art } from "./art";
 import { note } from "./music.mjs";
 // Shortcut label for the platform's command key. Handlers accept both Ctrl and ⌘.
@@ -28,7 +33,7 @@ export async function api(path, data = {}, signal) {
   } catch (error) {
     // Callers distinguish timeouts and cancellation by name.
     if (error?.name === "AbortError" || error?.name === "TimeoutError") throw error;
-    throw Error("Svara is not responding. Try again.");
+    throw Error("Srāva is not responding. Try again.");
   }
   // Empty or non-JSON bodies (a stopped service, a destroyed stream) must not surface parser errors.
   const text = await res.text().catch(() => "");
@@ -40,9 +45,9 @@ export async function api(path, data = {}, signal) {
   if (!res.ok)
     throw Error(
       (typeof result?.error === "string" && result.error) ||
-        `Svara could not finish this request (${res.status}). Try again.`,
+        `Srāva could not finish this request (${res.status}). Try again.`,
     );
-  if (result === null) throw Error("Svara sent an unreadable reply. Try again.");
+  if (result === null) throw Error("Srāva sent an unreadable reply. Try again.");
   return result;
 }
 // Canvas drawing uses six-digit palette values with optional alpha suffixes.

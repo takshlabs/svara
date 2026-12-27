@@ -13,7 +13,7 @@ test("Account dates show trial days, renewals and grace", () => {
   );
   assert.equal(
     text("grace", { until: Date.UTC(2027, 2, 3, 12) }),
-    "Payment retrying — Svara keeps working until 3 Mar",
+    "Payment retrying — Srāva keeps working until 3 Mar",
   );
 });
 test("Plan notices show the appropriate action", () => {

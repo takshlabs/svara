@@ -1,11 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
-  Plus,
   BookmarkCheck,
   Check,
   MoreHorizontal,
-  Play,
-  Pause,
   AudioLines,
   GripVertical,
   ArrowDown,
@@ -19,6 +16,7 @@ import {
   X,
   ChevronRight,
 } from "lucide-react";
+import { Plus, Play, Pause } from "./brand/icons";
 import {
   useApp,
   Button,
