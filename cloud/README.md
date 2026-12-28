@@ -21,6 +21,17 @@ npx wrangler secret put PASS_PRIVATE_KEY -c cloud/wrangler.toml
 
 Accounts can have a password next to email codes. A code sets the password at sign-up and replaces it on reset. A reset signs out every other session of that account. Passwords are hashed with Argon2id (19 MiB, 2 passes), so use the Workers paid plan for the CPU time. Password sign-in allows 30 tries per IP address and 10 per email address each hour. Wrong passwords and wrong codes share the daily budget of 20 failures per email address.
 
+## Connect Google sign-in
+
+The app signs in with Google through the browser and a loopback address on `127.0.0.1`. Until both secrets are set, `GET /api/auth/config` reports `{"google": false}` and the app hides the Google button.
+
+1. In Google Cloud, configure the OAuth consent screen with the scopes `openid`, `email` and `profile`.
+2. Create an OAuth client of type Desktop app.
+3. Set `SVARA_GOOGLE_CLIENT_ID` to the client ID in the desktop build.
+4. Run `npx wrangler secret put GOOGLE_CLIENT_ID -c cloud/wrangler.toml` and `npx wrangler secret put GOOGLE_CLIENT_SECRET -c cloud/wrangler.toml`. Use the same client.
+
+A Google account is linked to the Svara account with the same email address. Google has verified that address.
+
 ## Configure email
 
 Verify your sending domain in Cloudflare Email Service. Add the DNS records that the dashboard shows. Enable the `EMAIL` binding and set `MAIL_FROM` to a verified sender.
@@ -54,5 +65,5 @@ Leave `BILLING_PROVIDER` empty until you have tested the integration. Set `PLAN_
 - [ ] Upload both signed packages to the private R2 bucket at `releases/<version>/Svara-Mac.dmg` and `releases/<version>/Svara-Windows-Setup.exe`. Set `RELEASE` to the same version string. Leave it empty to disable downloads.
 - [ ] Run `node --test test/cloud-*.test.mjs`.
 - [ ] Deploy with `npx wrangler deploy -c cloud/wrangler.toml`.
-- [ ] Test sign-up, password sign-in, password reset, email-code sign-in, the offline pass, sync on two computers, export, device revocation and both downloads. Delete a test account and confirm that its data is gone.
+- [ ] Test sign-up, password sign-in, password reset, email-code sign-in, Google sign-in, the offline pass, sync on two computers, export, device revocation and both downloads. Delete a test account and confirm that its data is gone.
 - [ ] Check the daily cleanup job and webhook delivery in the dashboard.

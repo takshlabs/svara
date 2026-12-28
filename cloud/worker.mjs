@@ -17,6 +17,7 @@ import {
   sessionCookie,
 } from "./http.mjs";
 import { accountEntitlement } from "./subscriptions.mjs";
+import { googleConfigured, googleSignIn } from "./google.mjs";
 
 import { publicRoutes, accountRoutes } from "./billing.mjs";
 import { download } from "./download.mjs";
@@ -61,6 +62,15 @@ const open = {
       now,
       await passwordSignIn(env, { ...body, ip: clientIp(request) }, now),
     );
+  },
+
+  async "POST /api/auth/google"({ request, env, url, now }) {
+    const body = await readJson(request);
+    return signedIn(env, url, now, await googleSignIn(env, body, now));
+  },
+
+  "GET /api/auth/config"({ env }) {
+    return json({ google: googleConfigured(env) });
   },
 };
 
