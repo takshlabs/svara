@@ -24,11 +24,11 @@ import { keys, note, arrange } from "./music.mjs";
 import { matchesText, searchTerms, searchText } from "./track-search.mjs";
 const closeLabel = "Cancel";
 function Queue() {
-  const { rows, tracks, selected, position } = useApp();
+  const { rows, selected, position } = useApp();
   const [limit, setLimit] = useState(50);
-  const order = rows.length ? rows : tracks;
-  const start = position(order) + 1;
-  const next = order.slice(start, start + limit);
+  const index = position(rows);
+  const start = index < 0 ? rows.length : index + 1;
+  const next = rows.slice(start, start + limit);
   return (
     <Modal title="Queue">
       {selected && (
@@ -44,7 +44,7 @@ function Queue() {
           ))}
         </ol>
       ) : <p>No tracks in the queue.</p>}
-      {start + next.length < order.length && (
+      {start + next.length < rows.length && (
         <Button onClick={() => setLimit(limit + 50)}>Show more tracks</Button>
       )}
     </Modal>

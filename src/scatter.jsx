@@ -388,11 +388,11 @@ export function ScatterMap({ rows }) {
     if (!first) return;
     const last = cursor(e, true);
     if (Math.hypot(last[0] - first[0], last[1] - first[1]) > 5) {
-      const [xa, ya] = unproject(first),
-        [xb, yb] = unproject(last),
-        range = { x: extent(xa, xb), y: extent(ya, yb) };
-
-      const chosen = visible.filter((p) => inRange(p, range));
+      const range = {
+        x: extent(first[0], last[0]),
+        y: extent(first[1], last[1]),
+      };
+      const chosen = buckets.filter((mark) => inRange(mark, range)).flatMap((mark) => mark.items);
       setIds(chosen.map((p) => p.id));
       setFocusId(chosen[0]?.id ?? null);
       setLimit(35);
@@ -412,7 +412,9 @@ export function ScatterMap({ rows }) {
     metric === "bpm" ? `${value.toFixed(1)} BPM`
       : metric === "energy" ? `Energy ${value.toFixed(2)}`
         : `${metrics[metric].label} ${metrics[metric].format(value)}`;
-  const reading = hover && unproject(hover.point);
+  // Jitter separates marks on screen. Read track values from the library.
+  const single = hovered?.items.length === 1 ? hovered.items[0] : null;
+  const reading = single ? [single.a, single.b] : hover && unproject(hover.point);
   return (
     <div className="explorer scatter-explorer">
       <section className="explore-main" aria-label="Scatter map workspace">
@@ -594,7 +596,7 @@ export function ScatterMap({ rows }) {
               icon={ZoomIn}
               size={15}
               onClick={() => {
-                setZoom(zoomRange(selectedPoints, domain));
+                setZoom(zoomRange(selectedPoints, domain, x, y));
                 setHover(null);
               }}
             >

@@ -612,6 +612,7 @@ export function Rows({ rows }) {
     </div>
   );
 }
+const GROUP_PAGE = 200;
 export function Groups({ rows }) {
   const { setModal, select } = useApp();
   const [field, setField] = useState("energy");

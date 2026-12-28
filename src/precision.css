@@ -6,12 +6,30 @@
 }
 :root {
   --cobalt: #1e40ff;
-  --ink-slate: #0f172a;
+  --control-ink: #0f172a;
+  --readout: #f8fafc;
+  --readout-label: #475569;
+  --readout-line: #e2e8f0;
+  --option-selected: #1934c4;
+  --option-active: #e8edff;
   --control-surface: #fff;
   --control-edge: #cbd5e1;
   --control-hover: #f1f5f9;
   --control-hover-edge: #94a3b8;
   --data-font: "JetBrains Mono", monospace;
+}
+
+:root[data-style]:not([data-style="srava-light"], [data-style="paper"], [data-style="olive"]) {
+  --control-ink: var(--white);
+  --control-surface: var(--control);
+  --control-edge: var(--outline);
+  --control-hover: var(--raised);
+  --control-hover-edge: var(--muted);
+  --option-selected: var(--accent);
+  --option-active: var(--raised-high);
+  --readout: var(--control);
+  --readout-label: var(--muted);
+  --readout-line: var(--line);
 }
 
 .btn:where(:not(.mode, .explore-segmented .btn)),
@@ -22,7 +40,7 @@
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-control);
   background: var(--control-surface);
-  color: var(--ink-slate);
+  color: var(--control-ink);
   box-shadow: none;
   font-size: 12px;
   font-weight: 600;
@@ -32,7 +50,7 @@
 .select-trigger:enabled:is(:hover, [aria-expanded="true"]) {
   background: var(--control-hover);
   border-color: var(--control-hover-edge);
-  color: var(--ink-slate);
+  color: var(--control-ink);
 }
 .btn.primary,
 .btn.primary:enabled:hover {
@@ -59,7 +77,8 @@
 }
 :root[data-style] .shell :is(.btn.primary, .transport .play):focus-visible,
 .btn.primary:focus-visible {
-  outline-color: white;
+  outline: 2px solid var(--control-ink);
+  outline-offset: 2px;
 }
 
 .select-trigger {
@@ -85,7 +104,7 @@
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-control);
   background: var(--control-surface);
-  color: var(--ink-slate);
+  color: var(--control-ink);
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
 }
 @supports not selector(:popover-open) {
@@ -108,11 +127,11 @@
   overflow-wrap: anywhere;
 }
 .select-menu [role="option"][aria-selected="true"] {
-  color: #1934c4;
+  color: var(--option-selected);
   font-weight: 600;
 }
 .select-menu [role="option"]:is(:hover, [data-highlighted="true"]) {
-  background: #e8edff;
+  background: var(--option-active);
 }
 
 .shell .top {
@@ -222,6 +241,7 @@
     0 12px 32px rgba(15, 23, 42, 0.18);
   color: #f8fafc;
   --white: #f8fafc;
+  --control-ink: var(--white);
   --muted: #aab8cd;
   --accent: #a5f3fc;
   --accent-ink: #0f172a;
@@ -574,7 +594,7 @@
   font: 700 11px var(--data-font);
 }
 
-@container tracks (min-width: 451px) {
+@container tracks (min-width: 560px) {
   .table.all-tracks .row {
     grid-template-columns: 26px minmax(0, 1fr) 42px 36px 61px 32px 44px 106px;
   }
@@ -597,7 +617,7 @@
     display: flex;
   }
 }
-@container tracks (min-width: 800px) {
+@container tracks (min-width: 950px) {
   .table.all-tracks .row {
     grid-template-columns:
       26px minmax(0, 1fr) minmax(64px, 10%) 42px 36px 61px
@@ -696,10 +716,10 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 0;
   padding: 0;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--readout-line);
   border-radius: var(--radius-control);
-  color: #0f172a;
-  background: #f8fafc;
+  color: var(--control-ink);
+  background: var(--readout);
   box-shadow: none;
 }
 .inspector .metrics > div {
@@ -708,13 +728,13 @@
   padding: 8px 2px;
 }
 .inspector .metrics > div + div {
-  border-color: #e2e8f0;
+  border-color: var(--readout-line);
 }
 .shell .inspector .metrics small {
-  color: #475569;
+  color: var(--readout-label);
 }
 .shell .inspector .metrics b {
-  color: #0f172a;
+  color: var(--control-ink);
   font: 600 13px var(--data-font);
   font-variant-numeric: tabular-nums;
 }
@@ -789,13 +809,13 @@
 :root[data-style] .btn:not(.mode, .explore-segmented .btn) {
   border-radius: var(--radius-control);
   background: var(--control-surface);
-  color: var(--ink-slate);
+  color: var(--control-ink);
   border: 1px solid var(--control-edge);
   box-shadow: none;
 }
 :root[data-style] .btn:not(.mode, .explore-segmented .btn):enabled:hover {
   background: var(--control-hover);
-  color: var(--ink-slate);
+  color: var(--control-ink);
   border-color: var(--control-hover-edge);
 }
 :root[data-style] .btn.primary:not(.mode),

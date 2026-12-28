@@ -327,7 +327,7 @@ nav button small {
 .overlay:focus-visible {
   opacity: 1;
 }
-@container tracks (min-width:655px) {
+@container tracks (min-width:715px) {
   .row {
     grid-template-columns:
       36px minmax(0, 1fr) 64px 55px 90px minmax(95px, 14%)
@@ -384,7 +384,7 @@ nav button small {
     display: flex;
   }
 }
-@container tracks (max-width:560px) {
+@container tracks (max-width:610px) {
   .row {
     grid-template-columns:
       30px minmax(0, 1fr)
@@ -395,7 +395,7 @@ nav button small {
     gap: 1px;
   }
 }
-@container tracks (max-width:450px) {
+@container tracks (max-width:540px) {
   .row {
     grid-template-columns: 28px minmax(0, 1fr) 51px 42px 29px;
   }

@@ -98,7 +98,7 @@ try {
   assert.equal(await loaded.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(239, 246, 255)");
   const readout = page.locator(".inspector .metrics");
   assert.equal(await readout.evaluate((el) => getComputedStyle(el).borderRadius), "6px");
-  assert.equal(await readout.locator("small").first().evaluate((el) => getComputedStyle(el).color), "rgb(71, 85, 105)");
+  assert.equal(await readout.locator("small").first().evaluate((el) => getComputedStyle(el).color), "rgb(170, 184, 213)");
   const importButton = button("Import Music");
   const control = await importButton.evaluate((el) => {
     const icon = el.querySelector(".button-icon");
@@ -179,6 +179,9 @@ try {
       .locator("html")
       .evaluate((el) => getComputedStyle(el).colorScheme),
     "light",
+  );
+  await page.waitForFunction(() =>
+    getComputedStyle(document.querySelector(".inspector .metrics small")).color === "rgb(71, 85, 105)",
   );
   await settings.getByRole("button", { name: "Ink Mono", exact: true }).click();
   await page.locator('html[data-style="ink"]').waitFor();
