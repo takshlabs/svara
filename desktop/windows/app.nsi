@@ -1,0 +1,65 @@
+Unicode true
+!include "MUI2.nsh"
+
+; Installer for the Windows app build (desktop/windows-app.sh), the counterpart of the macOS Srāva.app.
+; NAME is the display name, KEY the ASCII folder, registry and mutex name.
+Name "${NAME}"
+OutFile "${OUTPUT}"
+InstallDir "$LOCALAPPDATA\Programs\${KEY}"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+Icon "${APP_ICON}"
+UninstallIcon "${APP_ICON}"
+
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KEY}"
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Svara.exe"
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+!macro CheckClosed
+  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\${KEY}") p .r0'
+  StrCmp $0 0 +4
+  System::Call 'kernel32::CloseHandle(p r0)'
+  MessageBox MB_OK|MB_ICONINFORMATION "Close ${NAME} and run this setup again."
+  Abort
+!macroend
+
+Function .onInit
+  SetRegView 64
+  !insertmacro CheckClosed
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64
+  StrCmp $INSTDIR "$LOCALAPPDATA\Programs\${KEY}" +2
+  Abort
+  !insertmacro CheckClosed
+FunctionEnd
+
+Section "${NAME}"
+  ; Replace bundled code instead of layering it, so files dropped by a newer build do not linger.
+  ; The library lives in $LOCALAPPDATA\Svara, outside $INSTDIR.
+  RMDir /r "$INSTDIR\resources"
+  SetOutPath "$INSTDIR"
+  File /r "${PAYLOAD}\*"
+  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\Svara.exe"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${NAME}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "TakshLabs"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\Svara.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+SectionEnd
+
+Section "Uninstall"
+  Delete "$SMPROGRAMS\${NAME}.lnk"
+  DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  RMDir /r "$INSTDIR"
+SectionEnd

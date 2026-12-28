@@ -497,10 +497,19 @@ const server = http.createServer(async (req, res) => {
       case "/refresh-collection":
         return send(library.refreshCollection());
       case "/reveal": {
-        if (process.platform !== "darwin") throw Error("Finder requires macOS.");
+        if (!mac && !win) throw Error("Reveal requires macOS or Windows.");
         const path = library.source(library.get(b.id));
         if (!path || !isAbsolute(path) || !existsSync(path)) throw Error("File unavailable.");
-        await run("/usr/bin/open", ["-R", path]);
+        if (mac) await run("/usr/bin/open", ["-R", path]);
+        else
+          // Explorer parses /select,"path" itself and exits with 1 after it hands off the window.
+          await run(
+            join(process.env.SystemRoot || "C:\\Windows", "explorer.exe"),
+            [`/select,"${path}"`],
+            { windowsHide: false, windowsVerbatimArguments: true },
+          ).catch((e) => {
+            if (e.code !== 1) throw e;
+          });
         return send({ ok: true });
       }
       case "/audio-profiles":

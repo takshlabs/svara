@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { webkit } from "playwright";
+import { chromium, webkit } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +21,10 @@ const server = spawn(process.execPath, ["server/main.mjs"], {
 let browser;
 try {
   const url = String((await once(server.stdout, "data"))[0]).trim();
-  browser = await webkit.launch();
+  browser = await (process.platform === "darwin" || process.env.WEBKIT
+    ? webkit
+    : chromium
+  ).launch();
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     reducedMotion: "reduce",
@@ -234,6 +237,10 @@ try {
   );
 } finally {
   await browser?.close();
-  server.kill();
+  // Windows keeps the library files locked until the service exits.
+  if (server.exitCode === null && server.signalCode === null) {
+    server.kill();
+    await once(server, "exit");
+  }
   rmSync(dir, { force: true, recursive: true });
 }

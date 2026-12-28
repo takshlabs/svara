@@ -15,6 +15,8 @@
     "start": "node server/main.mjs",
     "test": "node --test test/*.test.mjs",
     "mac": "npm run build && bash desktop/build.sh",
+    "windows": "npm run build && bash desktop/windows-app.sh",
+    "windows:dev": "node build.mjs --dev-shell && bash desktop/windows-app.sh --dev-shell",
     "test:responsive": "npm run build && node test/responsive.mjs",
     "test:workspace": "npm run build && node test/workspace-ui.mjs && node test/drawers-ui.mjs",
     "test:ui": "npm run build && node test/ui.mjs",

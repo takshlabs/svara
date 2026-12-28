@@ -53,6 +53,7 @@ import {
   total,
   Empty,
   modKey,
+  shortcut,
   droppedTracks,
 } from "./common";
 import { BasketToggle, BasketTray } from "./basket";
@@ -1258,7 +1259,7 @@ function App() {
             <input
               ref={field}
               aria-label="Search"
-              title="Search tracks and commands (⌘K)"
+              title={"Search tracks and commands (" + shortcut("K") + ")"}
               onKeyDown={e => { if(e.key==="Escape") { e.preventDefault(); setSearch(""); e.currentTarget.blur(); } }}
               placeholder={
                 page === "collection"

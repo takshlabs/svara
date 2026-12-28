@@ -15,6 +15,9 @@ export const modKey = /Mac|iPhone|iPad/i.test(
 )
   ? "⌘"
   : "Ctrl";
+export const shortcut = (key) => (modKey === "⌘" ? "⌘" : "Ctrl+") + key;
+export const revealLabel =
+  modKey === "⌘" ? "Reveal in Finder" : "Show in File Explorer";
 export const Context = createContext(null);
 export const useApp = () => useContext(Context);
 export async function api(path, data = {}, signal) {

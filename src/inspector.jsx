@@ -28,6 +28,7 @@ import {
   time,
   Empty,
   api,
+  revealLabel,
 } from "./common";
 import { note, describe, match, cuesFor } from "./music.mjs";
 import { MatchRulesSwitch, useRankedMatches } from "./match-rules";
@@ -676,7 +677,7 @@ function Footer({ t }) {
         </button>
       </div>
       <Button
-        label="Reveal in Finder"
+        label={revealLabel}
         icon={FolderOpen}
         size={15}
         disabled={t.demo || t.away}

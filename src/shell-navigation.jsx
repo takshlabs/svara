@@ -17,7 +17,7 @@ import {
   LayoutGrid,
   Rows4,
 } from "lucide-react";
-import { Button } from "./common";
+import { Button, shortcut } from "./common";
 
 const icons = {
   all: Library,
@@ -196,14 +196,14 @@ export function HistoryButtons({ navigation: n }) {
       <Button
         icon={ChevronLeft}
         label="Back"
-        title="Back (⌘[)"
+        title={"Back (" + shortcut("[") + ")"}
         disabled={!n.back}
         onClick={() => n.move(-1)}
       />
       <Button
         icon={ChevronRight}
         label="Forward"
-        title="Forward (⌘])"
+        title={"Forward (" + shortcut("]") + ")"}
         disabled={!n.forward}
         onClick={() => n.move(1)}
       />
@@ -235,7 +235,7 @@ export function TabStrip({ navigation: n }) {
               role="tab"
               aria-selected={n.page === id}
               aria-label={list.name}
-              title={list.name + (i < 9 ? " · ⌘" + (i + 1) : "")}
+              title={list.name + (i < 9 ? " · " + shortcut(i + 1) : "")}
               onClick={() => n.open(id)}
               onKeyDown={(e) => {
                 if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;

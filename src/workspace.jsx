@@ -11,7 +11,7 @@ import {
   X,
   Trash2,
 } from "lucide-react";
-import { useApp, api, Button } from "./common";
+import { useApp, api, Button, revealLabel } from "./common";
 import { addToFlow, withFlow } from "./flow.mjs";
 
 function BatchBar() {
@@ -147,7 +147,7 @@ function TrackMenu({ menu, close, inspect }) {
     ],
     [
       FolderOpen,
-      "Reveal in Finder",
+      revealLabel,
       () => api("reveal", { id: t.id }),
       t?.away,
     ],

@@ -137,6 +137,10 @@ try {
   console.log("Workspace actions and shortcuts passed");
 } finally {
   await browser?.close();
-  server.kill();
+  // Windows keeps the library files locked until the service exits.
+  if (server.exitCode === null && server.signalCode === null) {
+    server.kill();
+    await once(server, "exit");
+  }
   rmSync(temp, { recursive: true, force: true });
 }

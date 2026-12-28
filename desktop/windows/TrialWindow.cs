@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -19,17 +21,29 @@ internal sealed class TrialWindow : Form
         ForeColor = Color.White,
         Text = "Opening Srāva…",
     };
-    private bool showingLicense = true;
+    private bool showingLicense = DesktopService.Pilot;
+    private bool light;
     private bool pickerOpen;
 
     internal TrialWindow()
     {
-        Text = "Srāva Pilot";
+        Text = DesktopService.ProductName;
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(16, 16, 24);
-        ClientSize = LicenseSize;
-        MinimumSize = new Size(355, 340);
+        if (DesktopService.Pilot)
+        {
+            ClientSize = LicenseSize;
+            MinimumSize = new Size(355, 340);
+        }
+        else
+        {
+            // The same first size and minimum as the macOS app. Later launches restore the last frame.
+            var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1440, 900);
+            MinimumSize = new Size(Math.Min(940, workArea.Width), Math.Min(620, workArea.Height));
+            ClientSize = new Size(workArea.Width - 36, workArea.Height - 64);
+            RestoreFrame();
+        }
         var icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         if (icon != null) Icon = icon;
         Controls.Add(startup);
@@ -66,6 +80,7 @@ internal sealed class TrialWindow : Form
                 if (args.IsUserInitiated) OpenCatalog(args.Uri);
             };
             core.ProcessFailed += RendererFailed;
+            core.WebMessageReceived += PageMessage;
             core.NavigationCompleted += PageLoaded;
             core.DownloadStarting += SaveDownload;
             core.AddWebResourceRequestedFilter("https://svara.invalid/*", CoreWebView2WebResourceContext.All,
@@ -114,8 +129,11 @@ internal sealed class TrialWindow : Form
         }
         catch (WebView2RuntimeNotFoundException) { }
 
+        var setup = Path.Combine(AppContext.BaseDirectory, "MicrosoftEdgeWebview2Setup.exe");
+        if (!File.Exists(setup))
+            throw new InvalidOperationException("Install the Microsoft Edge WebView2 Runtime and open Srāva again.");
         startup.Text = "Installing the Windows display runtime…";
-        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "MicrosoftEdgeWebview2Setup.exe"))
+        var info = new ProcessStartInfo(setup)
         {
             Arguments = "/silent /install",
             UseShellExecute = false,
@@ -191,6 +209,9 @@ internal sealed class TrialWindow : Form
         try
         {
             if (!IsAppPage(args.Request.Uri)) return;
+            // The service starts Explorer for Show in File Explorer. Windows lets it come to the
+            // front only if the foreground app allows it, as Finder does on macOS.
+            if (new Uri(args.Request.Uri).AbsolutePath == "/reveal") AllowSetForegroundWindow(-1);
             response = await service.ForwardAsync(args.Request, closing.Token);
             if (response.Headers.TryGetValues("X-Taal-Picker", out var picker))
             {
@@ -240,6 +261,81 @@ internal sealed class TrialWindow : Form
             else args.Cancel = true;
         }
         finally { if (!closing.IsCancellationRequested) deferral.Complete(); }
+    }
+
+    // The page reports its layout and polarity, as it does to the macOS shell.
+    private void PageMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (!IsAppPage(args.Source)) return;
+        try
+        {
+            using var message = JsonDocument.Parse(args.WebMessageAsJson);
+            var root = message.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("type", out var type) || type.GetString() != "shellPreferences" ||
+                !root.TryGetProperty("mode", out var mode) || mode.GetString() is not ("linear" or "legacy") ||
+                !root.TryGetProperty("light", out var polarity) ||
+                polarity.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return;
+            light = polarity.GetBoolean();
+            ApplyTitleBar();
+        }
+        catch (JsonException) { }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    // DWMWA_USE_IMMERSIVE_DARK_MODE. Older Windows 10 builds ignore it and keep the light frame.
+    private void ApplyTitleBar()
+    {
+        if (!IsHandleCreated) return;
+        var dark = light ? 0 : 1;
+        _ = DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyTitleBar();
+    }
+
+    private static string FramePath => Path.Combine(DesktopService.Home, "window.json");
+
+    private sealed record Frame(int X, int Y, int Width, int Height, bool Maximized);
+
+    private void RestoreFrame()
+    {
+        try
+        {
+            var frame = JsonSerializer.Deserialize<Frame>(File.ReadAllText(FramePath));
+            if (frame is null) return;
+            var bounds = new Rectangle(frame.X, frame.Y, frame.Width, frame.Height);
+            // Skip a frame from a display that is no longer connected.
+            if (bounds.Width < MinimumSize.Width || bounds.Height < MinimumSize.Height ||
+                !Screen.AllScreens.Any(screen => screen.WorkingArea.IntersectsWith(bounds))) return;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = bounds;
+            if (frame.Maximized) WindowState = FormWindowState.Maximized;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (DesktopService.Pilot || e.Cancel || WindowState == FormWindowState.Minimized) return;
+        var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        try
+        {
+            Directory.CreateDirectory(DesktopService.Home);
+            File.WriteAllText(FramePath, JsonSerializer.Serialize(new Frame(bounds.X, bounds.Y, bounds.Width,
+                bounds.Height, WindowState == FormWindowState.Maximized)));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
