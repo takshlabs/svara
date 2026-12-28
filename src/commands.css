@@ -1,0 +1,114 @@
+.shell :is(.batch-bar, .studio-menu) {
+  position: fixed;
+  z-index: 110;
+  display: flex;
+  color: #f8fafc;
+  background: rgba(13, 20, 34, 0.94);
+  border: 1px solid #ffffff26;
+  box-shadow:
+    0 14px 44px #0008,
+    inset 0 1px #ffffff0e;
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  padding: 6px;
+  gap: 3px;
+  align-items: center;
+}
+.shell .batch-bar {
+  bottom: calc(var(--dock-clearance, 120px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 26px;
+  white-space: nowrap;
+  max-width: 97vw;
+  overflow: auto;
+  animation: batch-in 0.29s cubic-bezier(0.19, 1.5, 0.4, 1);
+}
+@keyframes batch-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 15px) scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .batch-bar {
+    animation: none;
+  }
+}
+.shell .studio-menu {
+  width: 230px;
+  align-items: stretch;
+  flex-direction: column;
+  border-radius: 13px;
+  max-height: calc(100vh - 12px);
+  overflow: auto;
+}
+.shell .studio-menu.commands {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 46px;
+  width: min(420px, 92vw);
+}
+.shell :is(.studio-menu, .batch-bar) strong {
+  padding: 7px 10px;
+  font-size: 12px;
+  color: #a9c9ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell :is(.studio-menu, .batch-bar) button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  min-height: 32px;
+  color: inherit;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0 10px;
+  box-shadow: none;
+}
+.shell .batch-bar button {
+  border-radius: 18px;
+  justify-content: center;
+}
+.shell
+  :is(.studio-menu, .batch-bar)
+  button:is(:hover, :focus-visible, [aria-selected="true"]) {
+  background: #3573d84d;
+  color: white;
+}
+.shell .batch-bar form {
+  display: flex;
+  gap: 4px;
+}
+.shell .batch-bar input {
+  width: 104px;
+  background: #ffffff12;
+  color: white;
+  padding: 5px 10px;
+  border-radius: 16px;
+}
+.shell [data-checked="true"] {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+.shell
+  :is(
+    .queue-play,
+    .basket-track,
+    .inspector .mini,
+    .graph-node,
+    .explore-track-row
+  ):focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: -2px;
+}
+@media (min-width: 980px) {
+  .shell:has([data-drawer="queue"]) main:not(:has(.inspector)) {
+    margin-right: 360px;
+  }
+}

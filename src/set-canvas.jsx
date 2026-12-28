@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useLayoutEffect } from "react";
 import {
   AlignHorizontalSpaceAround,
+  GitCommitHorizontal,
   ArrowLeft,
   ArrowRight,
   Focus,
@@ -17,7 +18,6 @@ import {
   Play,
   Plus,
   Disc3,
-  AudioLines,
 } from "./brand/icons";
 import { Button, useApp, KeyTag, droppedTracks } from "./common";
 import { Art } from "./art";
@@ -83,6 +83,7 @@ export function SetCanvas({ list, open, setOpen }) {
     selected,
     playing,
     pickerField,
+    openTrackMenu,
   } = useApp();
   const chapter = list.chapters[0];
   const count = rows.length;
@@ -430,7 +431,7 @@ export function SetCanvas({ list, open, setOpen }) {
                   top: (point.y + nodes[i].y) / 2,
                 }}
                 onInsert={() => browse(i + 1)}
-                onPreview={() => setModal({ type: "preview", a: before, b: after })}
+                onPreview={() => setModal({ type: "preview", a: before, b: after, audition: true })}
               />
             );
           })}
@@ -453,6 +454,8 @@ export function SetCanvas({ list, open, setOpen }) {
               <div
                 key={t.id}
                 data-node={original}
+                data-track-id={t.id}
+                onContextMenu={(event) => openTrackMenu(event, t)}
                 style={style}
                 className={
                   "set-record" +
@@ -480,7 +483,7 @@ export function SetCanvas({ list, open, setOpen }) {
                   />
                   {i > 0 && (
                     <Button
-                      icon={AudioLines}
+                      icon={GitCommitHorizontal}
                       label={"Preview transition to " + t.title}
                       title={describe(rows[i - 1], t)}
                       onClick={() =>

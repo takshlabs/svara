@@ -95,7 +95,16 @@ try {
   await button("Crate Table").click();
   const loaded = page.locator(".all-tracks .trackrow.selected");
   await loaded.locator(".row-equalizer").waitFor();
-  assert.equal(await loaded.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(239, 246, 255)");
+  assert.equal(await loaded.evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(37, 99, 235, 0.16)");
+  const quickActions = loaded.locator(".row-actions button");
+  assert.equal(await quickActions.count(), 5);
+  const opacity = () => quickActions.evaluateAll((buttons) =>
+    buttons.map((button) => getComputedStyle(button).opacity),
+  );
+  await page.mouse.move(1, 1);
+  assert.deepEqual(await opacity(), ["0", "0", "0", "0", "0"]);
+  await loaded.hover();
+  assert.deepEqual(await opacity(), ["1", "1", "1", "1", "1"]);
   const readout = page.locator(".inspector .metrics");
   assert.equal(await readout.evaluate((el) => getComputedStyle(el).borderRadius), "6px");
   assert.equal(await readout.locator("small").first().evaluate((el) => getComputedStyle(el).color), "rgb(170, 184, 213)");
@@ -137,7 +146,7 @@ try {
   assert.ok(await page.evaluate(async () =>
     (await document.fonts.load('11px "JetBrains Mono"')).some((font) => font.status === "loaded"),
   ));
-  assert.equal(waveform.y - overview.y - overview.height, 6);
+  assert.equal(waveform.y - overview.y - overview.height, 4);
   await page.locator("footer .wave").hover();
   assert.match(
     await page.locator(".wave-time:visible").innerText(),
@@ -164,9 +173,12 @@ try {
       inspector.left - list.right,
       player.height,
       player.left,
+      innerWidth - player.right,
+      innerHeight - player.bottom,
+      innerHeight - list.bottom,
     ];
   });
-  assert.deepEqual(panelSizes, [212, 12, 316, 12, 72, 14]);
+  assert.deepEqual(panelSizes, [224, 0, 316, 0, 72, 14, 14, 12, 0]);
 
   await button("Settings").click();
   const settings = page.locator("dialog");

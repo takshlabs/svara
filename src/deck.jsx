@@ -1,3 +1,4 @@
+import "./desktop-shell.css";
 import { createPortal } from "react-dom";
 import { canvasContext } from "./explore-ui";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
@@ -363,7 +364,7 @@ export function Player() {
 }
 function InspectorArtwork({ track }) {
   const canvas = useRef(null);
-  const [bitmap, setBitmap] = useState(false);
+  const { bitmap, setBitmap } = useApp();
   function sample({ currentTarget: image }) {
     const size = 128;
     const ctx = canvas.current.getContext("2d");
@@ -429,6 +430,7 @@ function MixNext({ track, matches, onAllMatches, onPreview }) {
         {matches.slice(0, 3).map((candidate) => (
           <button
             key={candidate.id}
+            data-track-id={candidate.id}
             className="mini"
             title={describe(track, candidate)}
             aria-label={"Hear mix with " + candidate.title}
@@ -505,7 +507,7 @@ export function Inspector({ trigger }) {
     >
       <header className="spec-strip">
         <span>{index < 0 ? "Outside view" : `${index + 1}/${rows.length}`}</span>
-        <span className="track-spec">{t.demo ? "Sample" : [t.codec?.toUpperCase(), t.sampleRate && `${t.sampleRate / 1000} kHz`].filter(Boolean).join(" · ")}</span>
+        <span className="track-spec">{t.demo ? "Sample" : [t.codec?.toUpperCase(), t.sampleRate && `${t.sampleRate / 1000} kHz`].filter(Boolean).join(" · ") || "Format unavailable"}</span>
         <Button
           className="close-details"
           label="Close details"
@@ -622,29 +624,15 @@ export function Inspector({ trigger }) {
                 onPreview={(candidate) => setModal({ type: "preview", a: t, b: candidate })}
               />
             )}
-            <div className="tags">
-              {t.tags.map((v, i) => (
-                <span key={i}>{v}</span>
-              ))}
-              <Button
-                label="Edit tags"
-                icon={Plus}
-                size={14}
-                onClick={() => setModal({ type: "edit", t })}
-              />
-            </div>
+            {t.tags.length > 0 && (
+              <div className="tags">
+                {t.tags.map((v, i) => <span key={i}>{v}</span>)}
+              </div>
+            )}
             {t.notes && <p className="notes">{t.notes}</p>}
-            <div className="minor">
-              {t.demo ? (
-                "Sample track"
-              ) : (
-                <>
-                  {t.codec ? t.codec.toUpperCase() + (t.sampleRate ? " · " + t.sampleRate + " Hz" : "") : t.away ? "Add the file to play it." : "Format unavailable"}
-                  {t.tempoVariable && " · Variable tempo"}
-                  {t.estimatedGenre && " · * Estimated genre"}
-                </>
-              )}
-            </div>
+            {t.away && <p className="minor">Add the file to play it.</p>}
+            {t.tempoVariable && <p className="minor">Variable tempo</p>}
+            {t.estimatedGenre && <p className="minor">* Estimated genre</p>}
             <a
               className="link"
               target="_blank"
@@ -909,6 +897,7 @@ export function Inspector({ trigger }) {
               <div
                 className="mini"
                 key={m.id}
+                data-track-id={m.id} tabIndex={0}
                 title={describe(t, m)}
                 draggable
                 onDragStart={(e) => dragTracks(e, [m.id])}

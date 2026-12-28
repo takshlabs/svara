@@ -239,14 +239,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
         }
     }
     func alignWindowButtons() {
-        guard !window.styleMask.contains(.fullScreen), let content = window.contentView else { return }
-        // Align the center of the native controls with the 44-point web header.
-        let center = NSPoint(x: 0, y: content.bounds.maxY - 22)
-        for kind in titlebarButtons {
+        guard !window.styleMask.contains(.fullScreen) else { return }
+        // Window coordinates start at the bottom. WKWebView can use a flipped origin.
+        let centerY = window.frame.height - 22
+        for (index, kind) in titlebarButtons.enumerated() {
             guard let button = window.standardWindowButton(kind), let holder = button.superview else { continue }
-            let y = holder.convert(center, from: content).y - button.bounds.height / 2
-            button.setFrameOrigin(NSPoint(x: button.frame.minX, y: y.rounded()))
+            let left = CGFloat(16 + index * 20)
+            let center = holder.convert(NSPoint(x: left, y: centerY), from: nil)
+            let origin = NSPoint(x: center.x, y: center.y - button.frame.height / 2)
+            if button.frame.origin != origin { button.setFrameOrigin(origin) }
         }
+    }
+    func windowDidUpdate(_ notification: Notification) {
+        alignWindowButtons()
     }
     func windowDidResize(_ notification: Notification) {
         alignWindowButtons()
@@ -290,18 +295,18 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
                             (() => {
                               const bar = document.querySelector('.top')?.getBoundingClientRect();
                               return document.body.textContent.includes('Import music to start your library.')
-                                && !document.querySelector('.trackrow') && bar?.top === 0 && bar?.height === 44;
+                                && !document.querySelector('.trackrow') && bar?.top === 0 && bar?.height === 44
+                                && getComputedStyle(document.querySelector('.top')).paddingLeft === '76px';
                             })()
                             """) { value,error in
                             guard value as? Bool == true else {
                                 return self.fail(error?.localizedDescription ?? "The library or window bar did not load.")
                             }
-                            let content = self.window.contentView!
-                            let aligned = self.titlebarButtons.allSatisfy { kind in
+                            let aligned = self.titlebarButtons.enumerated().allSatisfy { index, kind in
                                 guard let button = self.window.standardWindowButton(kind) else { return false }
-                                let point = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
-                                let center = content.convert(point, from: button)
-                                return abs(content.bounds.maxY - center.y - 22) <= 0.5
+                                let frame = button.convert(button.bounds, to: nil)
+                                return abs(self.window.frame.height - frame.midY - 22) <= 0.5
+                                    && abs(frame.minX - CGFloat(16 + index * 20)) <= 0.5
                             }
                             guard aligned else { return self.fail("The native window buttons are out of alignment.") }
                             print("Native WebKit opened the library with the unified window bar")

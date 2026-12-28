@@ -1,3 +1,4 @@
+export { Plus, X, ListMusic, Disc3 } from "lucide-react";
 // Interface icons from the Srāva product identity kit.
 function icon(content) {
   return function BrandIcon({ size = 20, ...props }) {
@@ -76,14 +77,7 @@ export const History = icon(
     <path d="M11 5H13V11L18 14L16 17L11 13Z" fillRule="evenodd" />
   </g>,
 );
-export const ListMusic = icon(
-  <g fill="currentColor" color="currentColor">
-    <path
-      d="M1 7L12 1L23 7L12 13ZM1 11L4 9.5L12 15L20 9.5L23 11L12 18ZM1 16L4 14.5L12 20L20 14.5L23 16L12 23Z"
-      fillRule="evenodd"
-    />
-  </g>,
-);
+
 export const Search = icon(
   <g fill="currentColor" color="currentColor">
     <ellipse
@@ -145,23 +139,7 @@ export const PanelLeft = icon(
     />
   </g>,
 );
-export const Plus = icon(
-  <g fill="currentColor" color="currentColor">
-    <g transform="rotate(0.0 12 12)">
-      <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(90.0 12 12)">
-      <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(180.0 12 12)">
-      <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(270.0 12 12)">
-      <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-    </g>
-    <path d="M12 11L13 12L12 13L11 12Z" fillRule="evenodd" />
-  </g>,
-);
+
 export const Play = icon(
   <g fill="currentColor" color="currentColor">
     <path d="M4 2L21 12L4 22V15L10 12L4 9Z" fillRule="evenodd" />
@@ -228,24 +206,7 @@ export const Check = icon(
   </g>,
 );
 
-export const X = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <g transform="rotate(45.0 12 12)">
-        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(135.0 12 12)">
-        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(225.0 12 12)">
-        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(315.0 12 12)">
-        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
-      </g>
-    </g>
-  </g>,
-);
+
 
 export const Compare = icon(
   <g transform="translate(0 0) scale(1.0)">
@@ -294,38 +255,7 @@ export const Flag = icon(
   </g>,
 );
 
-export const Disc3 = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <ellipse
-        transform="rotate(0 12 12)"
-        cx="12"
-        cy="12"
-        rx="9.5"
-        ry="9.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <ellipse
-        transform="rotate(0 12 12)"
-        cx="12"
-        cy="12"
-        rx="6.5"
-        ry="6.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.3"
-      />
-      <g transform="translate(5.5 5.5) scale(0.5416666666666666)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-    </g>
-  </g>,
-);
+
 
 export const Waypoints = icon(
   <g transform="translate(0 0) scale(1.0)">

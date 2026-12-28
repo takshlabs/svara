@@ -95,7 +95,7 @@ try {
   assert.equal(await inspector.count(), 1);
   for (const [width, columns] of [
     [1920, 4],
-    [1440, 2],
+    [1440, 3],
     [390, 1],
     [320, 1],
   ]) {
@@ -252,7 +252,7 @@ try {
   await btn("Clear map selection");
   await btn("Reset map");
   await page.screenshot({ path: join(temp, "scatter.png") });
-  await page.getByText("Track Graph", { exact: true }).first().click();
+  await btn("Track Graph");
   await page.locator(".graph-node").first().waitFor();
   assert.match(await page.locator(".graph-beam-match").innerText(), /^\d+%$/);
   const graphControls = await page.locator(".graph-actions button").evaluateAll((buttons) =>
@@ -398,6 +398,10 @@ try {
   await btn("Canvas test");
   await records.nth(2).waitFor();
   assert.deepEqual(await titles.allTextContents(), [second, first, third]);
+  await page.locator(".connector-match").first().click();
+  await page.waitForFunction(() => document.querySelector("dialog progress")?.value > 0);
+  await btn("Stop");
+  await btn("Close");
   await btn("Insert before " + first);
   await addPick();
   await records.nth(3).waitFor();

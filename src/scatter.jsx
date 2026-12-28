@@ -228,12 +228,12 @@ function draw(
 }
 
 export function ScatterMap({ rows }) {
-  const { look, selected, setModal, openGraph } = useApp();
+  const { checks, setChecks, look, selected, setModal, openGraph } = useApp();
   const [x, setX] = useState("bpm"),
     [y, setY] = useState("energy");
   const [density, setDensity] = useState(true);
   const [zoom, setZoom] = useState(null),
-    [ids, setIds] = useState(null),
+    [emptyBrush, setEmptyBrush] = useState(false),
     [focusId, setFocusId] = useState(null);
   const [hover, setHover] = useState(null),
     [box, setBox] = useState(null);
@@ -250,6 +250,22 @@ export function ScatterMap({ rows }) {
     () => data.filter((p) => inRange(p, domain)),
     [data, domain],
   );
+  const ids = checks.length || emptyBrush ? checks : null;
+  function setIds(next) {
+    setEmptyBrush(next?.length === 0);
+    setChecks(next ?? []);
+  }
+  function pickPoints(e, points) {
+    const group = points.map(p => p.id);
+    if (e.metaKey || e.ctrlKey || e.shiftKey) {
+      const next = new Set(checks);
+      for (const id of group) {
+        if (!e.shiftKey && next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+      setIds(next.size ? [...next] : null);
+    } else setIds(group);
+  }
   const marked = useMemo(() => new Set(ids || []), [ids]);
   const selectedPoints = useMemo(
     () => visible.filter((p) => marked.has(p.id)),
@@ -393,7 +409,7 @@ export function ScatterMap({ rows }) {
         y: extent(first[1], last[1]),
       };
       const chosen = buckets.filter((mark) => inRange(mark, range)).flatMap((mark) => mark.items);
-      setIds(chosen.map((p) => p.id));
+      pickPoints(e, chosen);
       setFocusId(chosen[0]?.id ?? null);
       setLimit(35);
       return;
@@ -401,7 +417,7 @@ export function ScatterMap({ rows }) {
     const hit = nearest(last);
     if (hit) {
 
-      setIds(hit.items.map((p) => p.id));
+      pickPoints(e, hit.items);
       choose(hit.items[0]);
       setLimit(35);
     }
@@ -488,6 +504,7 @@ export function ScatterMap({ rows }) {
               metrics[x].axis + " by " + metrics[y].axis + " scatter plot"
             }
             role="img"
+            data-track-id={single?.id}
             onPointerDown={start}
             onPointerMove={move}
             onPointerUp={release}
@@ -641,7 +658,11 @@ export function ScatterMap({ rows }) {
                   "explore-track-row " + (p.id === focus?.id ? "chosen" : "")
                 }
                 aria-pressed={p.id === focus?.id}
-                onClick={() => choose(p)}
+                data-track-id={p.id}
+                onClick={e => {
+                  if (e.shiftKey || e.metaKey || e.ctrlKey) pickPoints(e,[p]);
+                  choose(p);
+                }}
               >
                 <SmallArt track={p.track} />
                 <span className="explore-row-name">

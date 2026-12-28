@@ -416,7 +416,7 @@
   gap: inherit;
 }
 .table.all-tracks .row {
-  grid-template-columns: 26px minmax(0, 1fr) 42px 36px 48px;
+  grid-template-columns: 26px minmax(0, 1fr) 42px 36px 28px;
   gap: 6px;
 }
 .table.all-tracks .thead button {
@@ -481,7 +481,7 @@
   justify-content: end;
 }
 .shell .table.all-tracks .row-tools {
-  display: none;
+  display: flex;
   position: static;
   transform: none;
   border: 0;
@@ -490,12 +490,16 @@
   pointer-events: auto;
 }
 .table.all-tracks .row-actions .icon {
-  width: 21px;
-  height: 27px;
+  width: 24px;
+  height: 28px;
   color: var(--muted);
-  opacity: 0.35;
+  opacity: 0;
+  transition: opacity 140ms ease;
 }
-.table.all-tracks .row-actions .icon.fav,
+.table.all-tracks .row-actions .icon.fav {
+  opacity: 1;
+  color: var(--accent);
+}
 .table.all-tracks .row-actions .icon:hover {
   color: var(--accent);
 }
@@ -503,7 +507,7 @@
   width: 14px;
   height: 14px;
 }
-.table.all-tracks .row:is(:hover, :focus-within) .row-actions .icon {
+.table.all-tracks .row:is(:hover, :has(:focus-visible)) .row-actions .icon {
   opacity: 1;
 }
 @media (hover: none) {
@@ -511,18 +515,43 @@
     opacity: 1;
   }
 }
+@container tracks (width < 560px) {
+  .table.all-tracks .row-actions {
+    position: absolute;
+    right: 6px;
+    align-items: center;
+    border-radius: 6px;
+  }
+  @media (hover: hover) {
+    .table.all-tracks .row:not(:hover, :has(:focus-visible)) .row-actions .icon:not(.fav) {
+      pointer-events: none;
+    }
+  }
+  @media (hover: none) {
+    .table.all-tracks .row-actions {
+      background: var(--deck);
+    }
+    .table.all-tracks .row-actions .row-tools {
+      display: none;
+    }
+  }
+  .table.all-tracks .row:not(:hover, :has(:focus-visible)) .row-actions .fav {
+    order: 1;
+  }
+  .table.all-tracks .row:is(:hover, :has(:focus-visible)) .row-actions {
+    background: var(--deck);
+  }
+}
 
-:root[data-style] .shell .all-tracks .row.trackrow.selected {
-  --white: #0f172a;
-  --active-ink: #0f172a;
-  --muted: #425574;
-  --control: #dbeafe;
-  --raised-high: #c9d9ee;
-  --secondary: #435c83;
-  --accent: #1e40ff;
+:root[data-style]:not([data-style="srava-light"], [data-style="paper"], [data-style="olive"]) .shell .all-tracks .row.trackrow.selected {
+  --white: #fff;
+  --active-ink: #fff;
+  --muted: #cbd5e1;
   color: var(--white);
-  background: #eff6ff;
-  box-shadow: inset 3px 0 #1e40ff;
+  background: rgba(37, 99, 235, 0.16);
+  border-left: 3px solid #3b82f6;
+  padding-left: 5px;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.35);
 }
 .row-equalizer {
   display: flex;
@@ -535,7 +564,7 @@
 .row-equalizer i {
   width: 2px;
   height: 100%;
-  background: var(--cobalt);
+  background: #3b82f6;
   transform: scaleY(0.45);
   transform-origin: bottom;
 }
@@ -563,6 +592,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .table.all-tracks .row-actions .icon,
+  .trackcell .basket-add,
+  .pick-cover .pick-audition {
+    transition: none;
+  }
   .row-equalizer[data-playing="true"] i {
     animation: none;
   }
@@ -596,10 +630,9 @@
 
 @container tracks (min-width: 560px) {
   .table.all-tracks .row {
-    grid-template-columns: 26px minmax(0, 1fr) 42px 36px 61px 32px 44px 106px;
+    grid-template-columns: 26px minmax(0, 1fr) 42px 36px 61px 32px 44px 120px;
   }
-  .table.all-tracks .row :is(.col-energy, .energy, .col-cues, .col-duration),
-  .shell .table.all-tracks .row-tools {
+  .table.all-tracks .row :is(.col-energy, .energy, .col-cues, .col-duration) {
     display: flex;
   }
 }
@@ -608,7 +641,7 @@
     grid-template-columns: 26px minmax(0, 1fr) 42px 36px 61px minmax(
         58px,
         12%
-      ) 32px 44px 106px;
+      ) 32px 44px 120px;
   }
   .table.all-tracks .row .col-genre {
     display: block;
@@ -620,24 +653,10 @@
 @container tracks (min-width: 950px) {
   .table.all-tracks .row {
     grid-template-columns:
-      26px minmax(0, 1fr) minmax(64px, 10%) 42px 36px 61px
-      minmax(58px, 10%) minmax(54px, 8%) 62px 32px 44px 106px;
+      26px minmax(0, 1fr) minmax(64px, 12%) 42px 36px 61px
+      minmax(58px, 13%) 32px 44px 120px;
   }
-  .table.all-tracks .row :is(.col-signal, .col-db),
-  .table.all-tracks .thead .col-mood {
-    display: flex;
-  }
-  .table.all-tracks .trackrow .col-mood {
-    display: block;
-  }
-}
-@container tracks (min-width: 1180px) {
-  .table.all-tracks .row {
-    grid-template-columns:
-      26px minmax(0, 1fr) 12% 42px 36px 61px 63px
-      10% 8% 62px 32px 44px 106px;
-  }
-  .table.all-tracks .row .col-dance {
+  .table.all-tracks .row .col-signal {
     display: flex;
   }
 }

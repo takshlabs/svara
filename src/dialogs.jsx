@@ -1,3 +1,4 @@
+import { Drawer, Queue } from "./drawers";
 import { SelectMenu } from "./select-menu";
 import { SettingsDialog } from "./settings";
 import { Preview } from "./preview";
@@ -12,7 +13,7 @@ import {
   ListPlus,
   Download,
   GitFork,
-  ShoppingBasket,
+  Layers,
   ChevronRight,
   ArrowRight,
 } from "lucide-react";
@@ -23,39 +24,18 @@ import { exportedAt, useRekordboxExports } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
 import { matchesText, searchTerms, searchText } from "./track-search.mjs";
 const closeLabel = "Cancel";
-function Queue() {
-  const { rows, selected, position } = useApp();
-  const [limit, setLimit] = useState(50);
-  const index = position(rows);
-  const start = index < 0 ? rows.length : index + 1;
-  const next = rows.slice(start, start + limit);
-  return (
-    <Modal title="Queue">
-      {selected && (
-        <div className="queue-current">
-          <small>Current track</small>
-          <div><Track t={selected} /></div>
-        </div>
-      )}
-      {next.length ? (
-        <ol className="queue-list review">
-          {next.map((track, index) => (
-            <li key={start + index}><Track t={track} /></li>
-          ))}
-        </ol>
-      ) : <p>No tracks in the queue.</p>}
-      {start + next.length < rows.length && (
-        <Button onClick={() => setLimit(limit + 50)}>Show more tracks</Button>
-      )}
-    </Modal>
-  );
+export function Drawers() {
+  const { drawer, drawerState } = useApp();
+  if (drawer === "queue") return <Queue />;
+  if (drawer === "import") return <Import key={drawerState.review?.token} />;
+  return null;
 }
 
-function Actions({ children }) {
+function Actions({ children, cancel }) {
   const { setModal } = useApp();
   return (
     <div className="actions">
-      <button type="button" onClick={() => setModal(null)}>
+      <button type="button" onClick={cancel || (() => setModal(null))}>
         Cancel
       </button>
       {children}
@@ -70,7 +50,7 @@ function Submit({ children, disabled }) {
   );
 }
 function Import() {
-  const { library, modal, setModal, review, reviewRekordbox, upload, startJob, go, busy } = useApp();
+  const { library, drawerState: modal, setDrawer, review, reviewRekordbox, upload, startJob, go, busy } = useApp();
   const ref = useRef();
   const xmlInput = useRef();
   const submitting = useRef(false);
@@ -119,7 +99,7 @@ function Import() {
       }
     }
     return (
-      <Modal title="Review import" wide>
+      <Drawer title="Review import" data-drawer="import">
         <p>
           {r.entries.filter((t) => !t.old && !t.missing).length} new ·{" "}
           {r.entries.filter((t) => t.old).length} in library ·{" "}
@@ -177,7 +157,7 @@ function Import() {
           imports Rekordbox cues and beat grids.
         </p>
         {importError && <p role="alert">{importError}</p>}
-        <Actions>
+        <Actions cancel={() => setDrawer(null)}>
           <Button
             className="primary"
             disabled={!selection.length || starting}
@@ -186,13 +166,14 @@ function Import() {
             {starting ? "Starting import…" : `Import ${selection.length} ${selection.length === 1 ? "track" : "tracks"}`}
           </Button>
         </Actions>
-      </Modal>
+      </Drawer>
     );
   }
   return (
-    <Modal title="Import music">
+    <Drawer title="Import music" data-drawer="import">
       <h3>Rekordbox</h3>
       <p>In Rekordbox, select File → Export Collection in xml format.</p>
+      <div className="source-actions">
       <Button
         icon={ListMusic}
         disabled={!!busy}
@@ -211,13 +192,14 @@ function Import() {
         <Button
           icon={FolderOpen}
           onClick={() => {
-            setModal(null);
+            setDrawer(null);
             go("collection");
           }}
         >
           Browse linked sources
         </Button>
       )}
+      </div>
       {!!exportsFound.length && (
         <>
           <p>Rekordbox exports on this computer.</p>
@@ -269,18 +251,21 @@ function Import() {
         ref={ref}
         type="file"
         multiple
-        onChange={selectFiles}
+        onChange={event => selectFiles(event)}
       />
+      <div className="codec-chips">
+        {["FLAC", "WAV", "AIFF", "ALAC", "MP3", "M4A", "OGG", "AAC"].map(codec =>
+          <code key={codec}>{codec}</code>)}
+      </div>
       <details className="guide">
-        <summary>Supported formats</summary>
-        <p>MP3, FLAC, WAV, AIFF, M4A, Ogg, AAC</p>
+        <summary>Playlist formats</summary>
         <p>
           Rekordbox, VirtualDJ or Apple Music XML, Traktor NML, Serato .crate,
           M3U and M3U8.
         </p>
       </details>
       <p>For relative paths, select the original playlist file.</p>
-    </Modal>
+    </Drawer>
   );
 }
 function AddDestination({ ids }) {
@@ -441,12 +426,8 @@ export function Dialogs() {
     await run(() => fn(data));
   };
   switch (type) {
-    case "queue":
-      return <Queue />;
     case "preview":
-      return <Preview a={m.a} b={m.b} />;
-    case "import":
-      return <Import key={m.review?.token} />;
+      return <Preview a={m.a} b={m.b} audition={m.audition} />;
     case "report":
       return (
         <Modal title={m.title}>
@@ -492,7 +473,7 @@ export function Dialogs() {
             ],
             [
               basketIds.has(t.id) ? "Remove from basket" : "Add to basket",
-              ShoppingBasket,
+              Layers,
               () => {
                 (basketIds.has(t.id) ? removeFromBasket : addToBasket)([t.id]);
                 close();
@@ -905,7 +886,7 @@ export function Dialogs() {
       );
     case "sort":
       return (
-        <Modal title="Smart sort">
+        <Modal title={list?.canvas ? "Auto-Arrange" : "Smart sort"}>
           {list && <p>Sort each chapter separately.</p>}
           {Object.entries({
             smooth: "Smooth transitions",

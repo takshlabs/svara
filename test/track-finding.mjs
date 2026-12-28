@@ -138,6 +138,16 @@ try {
       await page.waitForFunction(
         () => document.querySelector(".track-picker input").value === "",
       );
+      const badge = page.locator(".set-record .sleeve b").first();
+      assert.equal(await badge.innerText(), "01");
+      const colors = (el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor];
+      assert.deepEqual(await badge.evaluate(colors), ["rgb(248, 250, 252)", "rgb(15, 23, 42)"]);
+      assert.deepEqual(await page.locator(".set-connector").evaluate(colors), [
+        "rgb(147, 197, 253)", "rgba(15, 23, 42, 0.9)",
+      ]);
+      await button("Auto-Arrange").waitFor();
+      await button("Export Set").waitFor();
+      assert.equal(await page.locator(".heading .smart").count(), 0);
       const bridge = button("Insert before " + special[1]);
       await bridge.waitFor();
       await bridge.click();
@@ -249,7 +259,7 @@ try {
       .getByRole("button", { name: "Edit track", exact: true })
       .waitFor();
     await button("Actions for Crate Track 00").click();
-    await button("Add to playlist or DJ set", dialog).click();
+    await page.getByRole("menuitem", { name: "Add to Set" }).click();
     await dialog
       .getByRole("searchbox", { name: "Find a set, playlist or chapter" })
       .fill("discovery playlist");

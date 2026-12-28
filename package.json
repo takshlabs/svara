@@ -13,6 +13,7 @@
     "test": "node --test test/*.test.mjs",
     "mac": "npm run build && bash desktop/build.sh",
     "test:responsive": "npm run build && node test/responsive.mjs",
+    "test:workspace": "npm run build && node test/workspace-ui.mjs && node test/drawers-ui.mjs",
     "test:ui": "npm run build && node test/ui.mjs",
     "test:finding": "npm run build && node test/track-finding.mjs",
     "test:analysis-ui": "npm run build && node test/audio-profile-ui.mjs",

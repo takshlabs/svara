@@ -83,10 +83,15 @@
   background: var(--active);
   border-color: var(--accent);
 }
+.pick-controls {
+  flex-wrap: wrap;
+}
 .pick-controls .select-trigger {
-  min-width: 0;
+  min-width: min(100%, 168px);
+  justify-content: space-between;
+  min-height: 34px;
   flex: 1;
-  padding: 3px 6px;
+  padding: 4px 10px;
   color: var(--white);
   border: 1px solid var(--outline);
   border-radius: 6px;
@@ -126,6 +131,16 @@
   border-radius: 50%;
   background: #08090ddb;
   color: #fff;
+}
+@media (hover: hover) {
+  .pick-cover .pick-audition {
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+  .set-pick:hover .pick-audition,
+  .pick-cover .pick-audition:focus-visible {
+    opacity: 1;
+  }
 }
 .pick-meta {
   flex: 1;

@@ -495,6 +495,13 @@ const server = http.createServer(async (req, res) => {
         return send(await library.rekordboxUpdate());
       case "/refresh-collection":
         return send(library.refreshCollection());
+      case "/reveal": {
+        if (process.platform !== "darwin") throw Error("Finder requires macOS.");
+        const path = library.source(library.get(b.id));
+        if (!path || !isAbsolute(path) || !existsSync(path)) throw Error("File unavailable.");
+        await run("/usr/bin/open", ["-R", path]);
+        return send({ ok: true });
+      }
       case "/audio-profiles":
         return send(library.backfillProfiles(b.id));
       case "/sound":

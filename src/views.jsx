@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import {
   BookmarkCheck,
   ListPlus,
-  ChartColumn,
+  Headphones,
   Trash2,
   ChevronDown,
   Sparkles,
@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import {
   Plus,
-  Flag,
   Play,
   Pause,
   Check,
@@ -230,8 +229,8 @@ export function Rows({ rows }) {
     select,
     selected,
     playing,
-    setTab,
-    setPanel,
+    queueNext,
+    openTrackMenu,
     setModal,
     toggle,
     sorting,
@@ -287,13 +286,15 @@ export function Rows({ rows }) {
     if (i < 0 || !ref.current) return;
     const y = Math.floor(i / columns) * size;
     const el = ref.current;
-    if (y < el.scrollTop || y + size > el.scrollTop + el.clientHeight - 36)
+    const visibleHeight = el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom) - 36;
+    if (y < el.scrollTop || y + size > el.scrollTop + visibleHeight)
       el.scrollTop = Math.max(0, y - size * 2);
   }, [selected?.id]);
   function choose(e, i, t) {
-    if (e.shiftKey && anchor.current !== null) {
-      const from = Math.min(i, anchor.current),
-        to = Math.max(i, anchor.current);
+    const start = anchor.current ?? rows.indexOf(selected);
+    if (e.shiftKey && start >= 0) {
+      const from = Math.min(i, start),
+        to = Math.max(i, start);
       setChecks([
         ...new Set([...checks, ...rows.slice(from, to + 1).map((t) => t.id)]),
       ]);
@@ -432,7 +433,7 @@ export function Rows({ rows }) {
               label={"Actions for " + t.title}
               onClick={(e) => {
                 e.stopPropagation();
-                setModal({ type: "actions", t });
+                openTrackMenu(e, t);
               }}
             />
           );
@@ -461,17 +462,12 @@ export function Rows({ rows }) {
           );
           const shortcuts = allTracks && (
             <span className="row-tools" onClick={(event) => event.stopPropagation()}>
-              <Button icon={Flag} label={"Cues for " + t.title} onClick={() => {
-                select(t);
-                setTab("Cues");
-                setPanel(true);
-              }} />
-              {!t.demo && <Button icon={ChartColumn} label={"Analysis for " + t.title} onClick={() => {
-                select(t);
-                setTab("Analysis");
-                setPanel(true);
-              }} />}
-              <Button icon={ListPlus} label={"Add to list: " + t.title}
+              <Button icon={active && playing ? Pause : Headphones}
+                label={(active && playing ? "Pause preview " : "Preview ") + t.title}
+                onClick={play} />
+              <Button icon={ListPlus} label={"Queue next: " + t.title}
+                onClick={() => queueNext([t.id])} />
+              <Button icon={Plus} label={"Add to set: " + t.title}
                 onClick={() => setModal({ type: "add", ids: [t.id] })} />
             </span>
           );
@@ -483,6 +479,7 @@ export function Rows({ rows }) {
                 (checked.has(t.id) ? "checked" : "")
               }
               key={t.id + ":" + i}
+              data-track-id={t.id}
               aria-current={allTracks && active ? true : undefined}
               style={{
                 top: grid ? undefined : size * i,
@@ -497,10 +494,7 @@ export function Rows({ rows }) {
               onDoubleClick={(e) => {
                 if (!e.target.closest("button")) toggle(t);
               }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setModal({ type: "actions", t });
-              }}
+              onContextMenu={(e) => openTrackMenu(e, t)}
             >
               {grid ? (
                 <>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CornerDownRight,
   ListPlus,
-  ShoppingBasket,
+  Layers,
   Trash2,
 } from "lucide-react";
 import { Pause, Play, X } from "./brand/icons";
@@ -48,7 +48,7 @@ export function BasketToggle({ open, setOpen }) {
   const { over, props } = useBasketDrop();
   return (
     <Button
-      icon={ShoppingBasket}
+      icon={Layers}
       label={
         `${open ? "Close" : "Open"} basket, ` +
         `${basket.length} ${basket.length === 1 ? "track" : "tracks"}`
@@ -183,7 +183,7 @@ export function BasketTray({ close }) {
             const on = picked.includes(t.id);
             return (
               <li
-                key={t.id}
+                key={t.id} data-track-id={t.id}
                 className={
                   (on ? "picked " : "") + (used.has(t.id) ? "used" : "")
                 }

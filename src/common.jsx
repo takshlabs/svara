@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef } from "react";
 import {
   Music2,
-  ShoppingBasket,
+  Layers,
 } from "lucide-react";
 import {
   Heart,
@@ -129,7 +129,7 @@ export function BasketButton({ t, size }) {
   const inside = basketIds.has(t.id);
   return (
     <Button
-      icon={ShoppingBasket}
+      icon={Layers}
       size={size}
       className="basket-add"
       label={inside ? `Take ${t.title} out of basket` : `Put ${t.title} in basket`}

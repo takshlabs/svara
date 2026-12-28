@@ -26,7 +26,7 @@ import {
   Menu,
   ChevronDown,
   RefreshCw,
-  ShoppingBasket,
+  Layers,
   ListEnd,
 } from "lucide-react";
 import {
@@ -61,7 +61,8 @@ import { ScatterMap } from "./scatter";
 import { TrackGraph } from "./track-graph";
 import { Inspector, Player } from "./deck";
 import { Collection, PlaylistTree } from "./collection";
-import { Dialogs } from "./dialogs";
+import { Dialogs, Drawers } from "./dialogs";
+import { FileDrop } from "./drawers";
 import { PlanBar } from "./account";
 import { planBar } from "./account.mjs";
 import { LibrarySetup } from "./library-setup";
@@ -87,6 +88,10 @@ import "./basket.css";
 import "./brand/theme.css";
 import "./precision.css";
 import "./workspace-polish.css";
+import "./drawers.css";
+import { WorkspaceTools } from "./workspace.jsx";
+import { parseQuery, inRange } from "./workspace.mjs";
+import "./commands.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -157,7 +162,9 @@ function App() {
     [page, setPage] = useState("all"),
     [panel, setPanel] = useState(null),
     [tab, setTab] = useState("Overview"),
-    [modal, setModal] = useState(null),
+    [modal, setDialog] = useState(null),
+    [drawerState, setDrawerState] = useState(null),
+    [queueIds, setQueueIds] = useState(null),
     [search, setSearch] = useState(""),
     [filters, setFilters] = useState({}),
     [sorting, setSorting] = useState({}),
@@ -167,13 +174,29 @@ function App() {
     [playing, setPlaying] = useState(false),
     [busy, setBusy] = useState(""),
     [manualNav, setCollapsed] = useState(null);
+  const drawer = drawerState?.type ?? null;
+  const setDrawer = useCallback((value) => {
+    setDrawerState(current => {
+      const type = typeof value === "function" ? value(current?.type ?? null) : value;
+      return type ? { type } : null;
+    });
+  }, []);
+  const setModal = useCallback((value) => {
+    if (value?.type === "import") setDrawerState(value);
+    else setDialog(value);
+  }, []);
   const [pickerOpen, setPickerOpen] = useState(true);
   const pickerField = useRef(null);
   const [basketOpen, setBasketOpen] = useState(false);
   // The track selected in an open flow, and how to add another after it.
   const [flowNext, setFlowNext] = useState(null);
   const addNext = useRef(null);
-  const collapsed = manualNav ?? narrow;
+  const [bitmap, setBitmap] = useState(false);
+  const [menu, setMenu] = useState(null);
+  function openTrackMenu(event,track,playlist) {
+    event.preventDefault();
+    setMenu({x:event.clientX, y:event.clientY, track, playlist});
+  }
   useEffect(() => {
     setCollapsed(null);
     setPanel(null);
@@ -278,21 +301,15 @@ function App() {
       return;
     }
     reviewPending.current = true;
-    const from = modal;
-    let view = from;
-    if (from?.type === "import" && from.error) {
-      view = { ...from, error: "" };
-      setModal(view);
-    }
+    const view = { type: "import", setup: library.setupPending };
+    setDrawerState(view);
     setBusy(message);
     try {
       const result = await work();
       if (result?.token)
-        setModal((current) => current === view ? { type: "import", review: result } : current);
+        setDrawerState(current => current === view ? { ...view, review: result } : current);
     } catch (error) {
-      if (view?.type === "import")
-        setModal((current) => current === view ? { ...view, error: error.message } : current);
-      else notify(error.message);
+      setDrawerState(current => current === view ? { ...view, error: error.message } : current);
     } finally {
       reviewPending.current = false;
       setBusy("");
@@ -327,13 +344,15 @@ function App() {
   const exploring = page === "map" || page === "graph";
   const flow = list?.kind === "set" ? list.flow : undefined;
   const canvas = list?.kind === "set" && (list.canvas || !!flow);
+  const collapsed = manualNav ?? (narrow || exploring || list?.kind === "set");
   const usesPicker = list && !list.origin;
   const trackIndex = useMemo(
     () => new Map(tracks.map((t) => [t.id, indexTrack(t)])),
     [tracks],
   );
-  const terms = useMemo(() => searchTerms(search), [search]);
-  const details = canvas
+  const smart = useMemo(() => parseQuery(search.startsWith(">") ? "" : search), [search]);
+  const terms = useMemo(() => searchTerms(smart.text), [smart]);
+  const details = drawer === "queue" || (canvas && panel !== true)
     ? false
     : exploring
       ? explorePanel
@@ -342,7 +361,7 @@ function App() {
     (t) => {
       const f = filters;
       return (
-        matchesText(trackIndex.get(t.id).text, terms) &&
+        inRange(t, smart) && matchesText(trackIndex.get(t.id).text, terms) &&
         (!f.minBpm || t.bpm >= +f.minBpm) &&
         (!f.maxBpm || t.bpm <= +f.maxBpm) &&
         (!f.minEnergy || t.energy >= +f.minEnergy) &&
@@ -359,7 +378,7 @@ function App() {
         (!f.bpmSource || t.bpmSource === f.bpmSource)
       );
     },
-    [filters, trackIndex, terms],
+    [filters, trackIndex, terms, smart],
   );
   const rows = useMemo(() => {
     let items;
@@ -425,6 +444,7 @@ function App() {
     setExplorePanel(false);
     if (id === "graph") setGraphSeed(null);
     setPage(id);
+    if (!narrow && (canvas || lists.find(l=>l.id===id)?.kind==="set")) setPanel(null);
     setPickerOpen(true);
     setSearch("");
     setChecks([]);
@@ -465,7 +485,7 @@ function App() {
     await pendingSaves.current;
     await api("change", payload);
     await reload();
-    setChecks([]);
+    if (!exploring || payload.action === "remove") setChecks([]);
   };
   const basket = library.basket ?? [];
   const basketIds = useMemo(() => new Set(basket), [basket]);
@@ -554,7 +574,29 @@ function App() {
     if (t.id === selected?.id && !audio.current.paused) audio.current.pause();
     else select(t, true);
   }
-  function step(dir, auto = true) {
+  // The default queue follows the visible order. Edits keep their order across views.
+  const queuePosition = position(rows);
+  const queueTracks = useMemo(() => queueIds === null
+    ? (queuePosition < 0 ? [] : rows.slice(queuePosition + 1))
+    : queueIds.map(id => byId.get(id)).filter(Boolean),
+    [queueIds, byId, rows, queuePosition]);
+  function queueNext(ids) {
+    const next = [...new Set(ids)].filter(id => byId.has(id));
+    if (!next.length) return;
+    const added = new Set(next);
+    setQueueIds(current => [...next, ...(current || []).filter(id => !added.has(id))]);
+    if (drawer !== "queue") notify(next.length === 1
+      ? "Up next · " + byId.get(next[0]).title : next.length + " tracks queued");
+  }
+  function playQueued(index, auto = true) {
+    const track = queueTracks[index];
+    if (!track || (auto && denied(track))) return;
+    if (track === selected) audio.current.currentTime = 0;
+    if (queueIds !== null) setQueueIds(queueTracks.slice(index + 1).map(t => t.id));
+    select(track, auto, queueIds === null ? queuePosition + 1 + index : undefined);
+  }
+  function step(dir, auto = true, followQueue = true) {
+    if (followQueue && dir > 0 && queueIds !== null && queueTracks.length) return playQueued(0, auto);
     const q = rows.length ? rows : tracks;
     const i = position(q);
     const j = i < 0 ? 0 : (i + dir + q.length) % q.length;
@@ -568,57 +610,6 @@ function App() {
     audio.current.currentTime = n;
     if (auto) play(track);
   }
-  useEffect(() => {
-    const key = (e) => {
-      if (!loaded || library.setupPending || modal || e.defaultPrevented) return;
-      // e.code keeps the shortcut working with Caps Lock and non-Latin layouts.
-      if ((e.metaKey || e.ctrlKey) && e.code === "KeyK") {
-        e.preventDefault();
-        if (usesPicker) {
-          if (canvas && !pickerOpen) setPickerOpen(true);
-          requestAnimationFrame(() =>
-            (pickerField.current || field.current)?.focus(),
-          );
-        } else field.current.focus();
-        return;
-      }
-      if (
-        e.target instanceof Element &&
-        e.target.closest(
-          // Focusable scroll regions (the track list) still take track shortcuts.
-          "input,select,textarea,button,a,summary,[contenteditable=true],[role=slider]",
-        )
-      )
-        return;
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.isComposing) {
-        if (e.code === "KeyJ" || e.code === "KeyK") {
-          e.preventDefault();
-          step(e.code === "KeyJ" ? 1 : -1, playing);
-          return;
-        }
-        if (e.code === "KeyC" && selected && !canvas) {
-          (exploring ? setExplorePanel : setPanel)(true);
-          setTab("Cues");
-          return;
-        }
-        if (selected && !readOnly && !e.repeat && /^[1-5]$/.test(e.key)) {
-          const rating = Number(e.key);
-          void edit([selected.id], { rating }).then(() => notify(`${selected.title} · ${rating}/5`));
-          return;
-        }
-      }
-      if (e.code === "Space") {
-        e.preventDefault();
-        if (!e.repeat) toggle();
-      }
-      if (["ArrowDown", "ArrowUp"].includes(e.key)) {
-        e.preventDefault();
-        step(e.key === "ArrowDown" ? 1 : -1, playing);
-      }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  });
   function review(mode) {
     return readImport("Reading library…", async () => {
       const picked = await api("pick", { mode });
@@ -642,7 +633,7 @@ function App() {
   }
   async function startJob(params) {
     await api("import", params);
-    setModal((current) => current?.review?.token === params.token ? null : current);
+    setDrawerState((current) => current?.review?.token === params.token ? null : current);
     setJob({ busy: true, done: 0, total: params.selection.length, setup: params.setup });
   }
   async function controlImport(action) {
@@ -733,6 +724,7 @@ function App() {
     }
   }
   const store = {
+    bitmap, setBitmap, openTrackMenu,
     account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform,
     openSettings: section => setModal({ type: "settings", section }),
     finishRestore: async ({ missing }) => {
@@ -805,13 +797,24 @@ function App() {
     toggle,
     seek,
     panel: details,
-    setPanel: exploring ? setExplorePanel : setPanel,
+    setPanel: value => {
+      if(value && drawer === "queue")setDrawer(null);
+      (exploring ? setExplorePanel : setPanel)(value);
+    },
     openGraph,
     graphSeed,
     tab,
     setTab,
     modal,
     setModal,
+    drawer,
+    drawerState,
+    setDrawer,
+    queueNext,
+    queueTracks,
+    setQueueIds,
+    customQueue: queueIds !== null,
+    playQueued,
     edit,
     go,
     change,
@@ -848,6 +851,18 @@ function App() {
   };
   const numFilters = Object.keys(filters).length;
   const table = ["all", "recent", "favorites"].includes(page) || !!list?.origin;
+  const arrangeRef = useRef(null);
+  const harmonicFlow = useMemo(() => {
+    if (!canvas || rows.length < 2) return "—";
+    let score = 0;
+    let count = 0;
+    for (let i = 1; i < rows.length; i++) {
+      if (!rows[i - 1].key || !rows[i].key) continue;
+      score += harmony(rows[i - 1].key, rows[i].key)[0];
+      count++;
+    }
+    return count ? Math.round(100 * score / count) + "%" : "—";
+  }, [canvas, rows]);
   const tempo = useMemo(() => {
     if (!table) return "";
     let low = Infinity;
@@ -866,7 +881,7 @@ function App() {
       <button
         key={id}
         className={page === id ? "active" : ""}
-        title={label}
+        title={label} aria-label={label}
         aria-current={page === id ? "page" : undefined}
         onClick={() => go(id)}
       >
@@ -880,6 +895,8 @@ function App() {
     return (
       <Context.Provider value={store}>
         <LibrarySetup />
+        <FileDrop />
+        <Drawers />
         <Dialogs />
       </Context.Provider>
     );
@@ -889,15 +906,6 @@ function App() {
         className={
           "shell " + (collapsed ? "collapsed " : "") + (narrow ? "narrow " : "")
         }
-        onDragOver={(e) => {
-          if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-        }}
-        onDrop={(e) => {
-          if (e.dataTransfer.files.length) {
-            e.preventDefault();
-            upload([...e.dataTransfer.files]);
-          }
-        }}
       >
         <header
           className="top"
@@ -927,12 +935,13 @@ function App() {
             <input
               ref={field}
               aria-label="Search"
+              onKeyDown={e => { if(e.key==="Escape") { e.preventDefault(); setSearch(""); e.currentTarget.blur(); } }}
               placeholder={
                 page === "collection"
                   ? "Search folders…"
                   : usesPicker
                     ? "Find tracks to add…"
-                    : "Search tracks, artists, BPM, key…"
+                    : "Search tracks, key:9A bpm:170-176 or > commands"
               }
               value={search}
               onChange={(e) => {
@@ -998,7 +1007,7 @@ function App() {
                 <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
               </>
             )}
-            <Button icon={ListEnd} label="Queue" aria-haspopup="dialog" onClick={() => setModal({ type: "queue" })}>
+            <Button icon={ListEnd} label="Queue" aria-expanded={drawer === "queue"} onClick={() => setDrawer(drawer === "queue" ? null : "queue")}>
               <span>Queue</span>
             </Button>
             <BasketToggle open={basketOpen} setOpen={setBasketOpen} />
@@ -1007,7 +1016,8 @@ function App() {
               label="Import Music"
               className="primary"
               disabled={!loaded || !!busy || job.busy || job.paused}
-              onClick={() => setModal({ type: "import" })}
+              aria-expanded={drawer === "import"}
+              onClick={() => setDrawer(drawer === "import" ? null : "import")}
             >
               <span>Import Music</span>
             </Button>
@@ -1040,8 +1050,8 @@ function App() {
                   .filter((l) => l.kind === kind && !l.origin)
                   .map((l, i) => (
                     <button
-                      key={l.id}
-                      title={l.name}
+                      key={l.id} data-list-id={l.id}
+                      title={l.name} aria-label={l.name}
                       className={page === l.id ? "active" : ""}
                       onClick={() => go(l.id)}
                       onDragOver={(e) => e.preventDefault()}
@@ -1067,7 +1077,7 @@ function App() {
                       }}
                     >
                       {kind === "set" ? (
-                        <i style={{ background: colors[i % 5] }} />
+                        <Disc3 size={17} color={colors[i % colors.length]} />
                       ) : (
                         <ListMusic size={17} />
                       )}
@@ -1122,12 +1132,17 @@ function App() {
                     <span>{total(rows)}</span>
                     {page === "all" && tracks.some(t => t.away) && <label><input type="checkbox" checked={!!library.localOnly} disabled={readOnly} onChange={e=>change({action:"local-only",value:e.target.checked})}/> On this computer</label>}
                     {tempo && <span>{tempo}</span>}
+                    {canvas && (
+                      <span title="Average key compatibility for consecutive tracks with known keys on the main path">
+                        Harmonic flow {harmonicFlow}
+                      </span>
+                    )}
                   </p>
                 )}
               </div>
               {page !== "collection" && (
                 <div className="controls">
-                  {checks.length ? (
+                  {checks.length === 1 && !exploring ? (
                     <>
                       <Button onClick={() => setChecks([])} icon={X}>
                         {checks.length} selected
@@ -1139,7 +1154,7 @@ function App() {
                         Add to
                       </Button>
                       <Button
-                        icon={ShoppingBasket}
+                        icon={Layers}
                         label="Add selected to basket"
                         onClick={() => {
                           addToBasket(checks);
@@ -1216,16 +1231,27 @@ function App() {
                           onClick={() => setOrder(null)}
                         />
                       )}
-                      <Button
-                        label="Filters"
-                        icon={SlidersHorizontal}
-                        className={numFilters ? "on" : ""}
-                        onClick={() => setModal({ type: "filters" })}
-                      >
-                        <span>Filters</span>
-                        {numFilters ? " (" + numFilters + ")" : ""}
-                      </Button>
-                      {(table || list) && !flow && (
+                      {canvas ? (
+                        <Button
+                          label="Auto-Arrange"
+                          icon={Sparkles}
+                          disabled={(flow?.nodes ?? rows).length < 2}
+                          onClick={() => flow ? arrangeRef.current?.() : setModal({ type: "sort", list })}
+                        >
+                          <span>Auto-Arrange</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          label="Filters"
+                          icon={SlidersHorizontal}
+                          className={numFilters ? "on" : ""}
+                          onClick={() => setModal({ type: "filters" })}
+                        >
+                          <span>Filters</span>
+                          {numFilters ? " (" + numFilters + ")" : ""}
+                        </Button>
+                      )}
+                      {(table || list) && !canvas && (
                         <Button
                           label="Smart Sort"
                           icon={Sparkles}
@@ -1251,7 +1277,8 @@ function App() {
                     <Button
                       icon={Download}
                       className="outline"
-                      label="Export"
+                      label={canvas ? "Export Set" : "Export"}
+                      children={canvas ? <span>Export Set</span> : undefined}
                       disabled={!rows.length}
                       onClick={() =>
                         setModal({
@@ -1315,6 +1342,7 @@ function App() {
               <Collection search={search} />
             ) : flow ? (
               <FlowView
+                arrangeRef={arrangeRef}
                 key={page}
                 list={list}
                 open={pickerOpen}
@@ -1392,14 +1420,16 @@ function App() {
           onPlaying={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => {
-            if (position(rows) >= 0 && position(rows) < rows.length - 1)
-              step(1);
+            if (queueTracks.length) step(1);
           }}
         />
         <Player />
+        {loaded && <WorkspaceTools {...{menu, setMenu, collapsed, setCollapsed, field, usesPicker, canvas, setPickerOpen, basketOpen, setBasketOpen}} />}
+        <FileDrop />
+        <Drawers />
         <Dialogs />
         <Toast notice={notice} />
-        {busy && (
+        {busy && !reviewPending.current && (
           <div className="busy">
             <LoaderCircle />
             {busy}

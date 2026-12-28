@@ -106,7 +106,7 @@ function peaks(encoded) {
       .join("")
   ));
 }
-export function Preview({ a, b }) {
+export function Preview({ a, b, audition }) {
   const { audio, library, saveMix } = useApp();
   const saved = library.mixes?.[JSON.stringify([a.id, b.id])];
   const defaults = {
@@ -255,6 +255,7 @@ export function Preview({ a, b }) {
   }
   useEffect(() => {
     audio.current.pause();
+    if (audition) start();
     return () => {
       clear();
       request.current?.abort();

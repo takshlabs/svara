@@ -1,3 +1,4 @@
+import { extendSelection } from "./workspace.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -103,7 +104,7 @@ function drawNetwork(c, width, height, nodes, active, hover) {
 }
 
 export function TrackGraph({ rows }) {
-  const { look, selected, byId, songOf, graphSeed, setModal } = useApp();
+  const { checks, setChecks, look, selected, byId, songOf, graphSeed, setModal } = useApp();
   const starting = byId.get(graphSeed) || selected || rows[0];
   const [anchors, setAnchors] = useState(() => [starting.id]);
   const [candidateId, setCandidate] = useState(null),
@@ -167,7 +168,10 @@ export function TrackGraph({ rows }) {
     setCandidate(null);
     setHover(null);
   }
-  function choose(id) {
+  function choose(e,id) {
+    if (e.shiftKey || e.metaKey || e.ctrlKey)
+      setChecks(extendSelection(checks, matches.map(m=>m.track.id), activeId, id, e));
+    else setChecks([]);
     setCandidate(id);
   }
   function pageTo(index) {
@@ -266,7 +270,7 @@ export function TrackGraph({ rows }) {
                   onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(id)}
                   onBlur={() => setHover(null)}
-                  onClick={() => choose(id)}
+                  data-track-id={id} data-checked={checks.includes(id)} onClick={e => choose(e,id)}
                 >
                   <span className="graph-node-art">
                     <SmallArt track={m.track} />
@@ -405,7 +409,7 @@ export function TrackGraph({ rows }) {
                     "explore-track-row " +
                     (active.track.id === m.track.id ? "chosen" : "")
                   }
-                  onClick={() => choose(m.track.id)}
+                  data-track-id={m.track.id} data-checked={checks.includes(m.track.id)} onClick={e => choose(e,m.track.id)}
                 >
                   <SmallArt track={m.track} />
                   <span className="explore-row-name">

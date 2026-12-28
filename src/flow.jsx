@@ -1,4 +1,4 @@
-import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
+import { useImperativeHandle, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import {
   Focus,
   ListPlus,
@@ -94,7 +94,7 @@ function LinkLabel({ id, a, b, from, to, onSelect }) {
       onFocus={(e) => e.target.matches(":focus-visible") && onSelect()}
       onClick={() => {
         onSelect();
-        setModal({ type: "preview", a: from, b: to });
+        setModal({ type: "preview", a: from, b: to, audition: true });
       }}
     >
       <span className={c.farTempo ? "far" : undefined}>{c.tempo}</span>
@@ -104,12 +104,14 @@ function LinkLabel({ id, a, b, from, to, onSelect }) {
 }
 
 function Card({ node, track, state, number, onLink, onEnter }) {
-  const { playing, selected, toggle } = useApp();
+  const { playing, selected, toggle, openTrackMenu } = useApp();
   const active = playing && selected?.id === track.id;
   return (
     <div
       className={"flow-card" + state + (active ? " sounding" : "")}
       data-node={node.key}
+      data-track-id={track.id}
+      onContextMenu={(event) => openTrackMenu(event, track)}
       role="group"
       tabIndex={0}
       aria-label={
@@ -159,7 +161,7 @@ function Card({ node, track, state, number, onLink, onEnter }) {
   );
 }
 
-export function FlowView({ list, open, setOpen }) {
+export function FlowView({ list, open, setOpen, arrangeRef }) {
   const {
     byId,
     saveFlow,
@@ -269,6 +271,12 @@ export function FlowView({ list, open, setOpen }) {
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   });
+
+  function arrangeTracks() {
+    commit(arrange(flow));
+    setCamera(null);
+  }
+  useImperativeHandle(arrangeRef, () => arrangeTracks);
 
   function commit(next) {
     if (next === flow) return;
@@ -756,11 +764,7 @@ export function FlowView({ list, open, setOpen }) {
             icon={Network}
             label="Arrange tracks"
             disabled={!flow.nodes.length}
-            onClick={() => {
-              const next = arrange(flow);
-              commit(next);
-              setCamera(null);
-            }}
+            onClick={arrangeTracks}
           />
           <Button
             icon={Trash2}

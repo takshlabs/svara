@@ -1,6 +1,7 @@
+import { GitCommitHorizontal } from "lucide-react";
 import { SelectMenu } from "./select-menu";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AudioLines, Heart, Pause, Play, Plus, Search, SlidersHorizontal, X } from "./brand/icons";
+import { Heart, Pause, Play, Plus, Search, SlidersHorizontal, X } from "./brand/icons";
 
 import { Art } from "./art";
 import { BasketButton, Button, KeyTag, dragTracks, useApp } from "./common";
@@ -35,7 +36,7 @@ function PickRow({ track, score, before, adding, add }) {
   const artist = artistCredit(track.artist);
   return (
     <div
-      className="set-pick"
+      className="set-pick" data-track-id={track.id}
       draggable
       onDragStart={(e) => dragTracks(e, [track.id])}
     >
@@ -63,7 +64,7 @@ function PickRow({ track, score, before, adding, add }) {
       {before && (
         <Button
           className="pick-transition"
-          icon={AudioLines}
+          icon={GitCommitHorizontal}
           size={15}
           label={"Preview transition to " + track.title}
           title={describe(before, track)}

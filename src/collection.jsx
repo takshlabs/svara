@@ -14,6 +14,7 @@ function PlaylistButton({ list, active }) {
     <button
       aria-current={active ? "page" : undefined}
       className={active ? "active" : ""}
+      data-list-id={list.id}
       title={[...(list.folders || []), list.name].join(" / ")}
       onClick={() => go(list.id)}
     >

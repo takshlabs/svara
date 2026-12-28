@@ -240,8 +240,18 @@ export function SettingsDialog() {
           <h3>Keyboard shortcuts</h3>
           <p>
             Space · Play or pause
-            <br />↑ / ↓ · Select track
-            <br />{modKey} K · Search
+            <br />J / K or ↓ / ↑ · Next or previous track
+            <br />P · Switch instant preview on or off
+            <br />Q · Play the selection next
+            <br />A · Add to the last open DJ set
+            <br />H · Change favorite status
+            <br />1–5 · Play from a cue
+            <br />C · Inspect cues
+            <br />{modKey} K · Search tracks or type &gt; for commands
+            <br />{modKey} {"\\"} · Show or hide the library
+            <br />{modKey} I · Show or hide the inspector
+            <br />{modKey} Shift Q · Show or hide the queue
+            <br />Esc · Close a panel or clear the selection
             <br />{modKey} + click · Select multiple tracks
             <br />
             Shift + click · Select a range

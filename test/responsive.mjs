@@ -32,28 +32,7 @@ try {
   await page.locator(".inspector").waitFor({ state: "detached" });
   await page.evaluate(() => document.fonts.ready);
   // Viewport and remaining workspace after navigation.
-  const sizes = [
-    [320, 320],
-    [390, 390],
-    [610, 610],
-    [611, 547],
-    [831, 767],
-    [832, 768],
-    [979, 915],
-    [980, 788],
-    [1220, 1028],
-    [1221, 965],
-    [1503, 1247],
-    [1504, 1248],
-    [1535, 1279],
-    [1536, 1280],
-    [1663, 1407],
-    [1664, 1408],
-    [1695, 1439],
-    [1696, 1440],
-    [1920, 1664],
-    [3272, 3016],
-  ];
+  const sizes = [320,390,610,611,831,832,979,980,1220,1221,1471,1472,1503,1504,1631,1632,1663,1664,1920,3272];
   const failures = [];
   for (const mode of [
     "Vinyl Grid",
@@ -73,7 +52,9 @@ try {
           ? ".scatter-explorer"
           : ".table";
     await page.locator(target).waitFor();
-    for (const [width, workspace] of sizes) {
+    for (const width of sizes) {
+      const navWidth = width <= 610 ? 0 : width < 980 || mode === "Scatter Map" ? 64 : width <= 1220 ? 192 : 224;
+      const workspace = width - navWidth;
       await page.setViewportSize({ width, height: 900 });
       if (width >= 980 && mode !== "Sources" && mode !== "Scatter Map") {
         await page.locator(".shell:not(.narrow)").waitFor();

@@ -706,6 +706,14 @@ export class Library {
         if (patch.bpm !== undefined && t.bpm !== previousBpm)
           t.bpmSource = "Manual";
         if (typeof patch.fav === "boolean") t.fav = patch.fav;
+        if (typeof patch.addTag === "string" && patch.addTag.trim()) {
+          const tag = patch.addTag.trim().slice(0, 200);
+          t.tags ??= [];
+          if (!t.tags.includes(tag)) {
+            if (t.tags.length >= 200) throw Error("Track tag limit reached.");
+            t.tags.push(tag);
+          }
+        }
         if (Array.isArray(patch.tags))
           t.tags = patch.tags
             .slice(0, 200)

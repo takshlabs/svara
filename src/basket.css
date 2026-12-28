@@ -150,8 +150,9 @@
 }
 /* Reserve the hit area so the basket never covers a draggable title. */
 @media (hover: hover) {
-  .trackcell .basket-add:not([aria-pressed="true"]) {
-    opacity: 0.35;
+  .trackcell .basket-add {
+    opacity: 0;
+    transition: opacity 140ms ease;
   }
   .trackrow:hover .trackcell .basket-add,
   .trackcell .basket-add:focus-visible {

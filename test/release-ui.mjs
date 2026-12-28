@@ -141,6 +141,11 @@ try {
   await search.fill("Fixture 200");
   await page.getByText("1 plotted", { exact: true }).waitFor();
   const canvas = page.locator(".scatter-canvas canvas");
+  // The compact rail changes the plot size. Measure it after the transition.
+  await page.locator(".shell").evaluate(async shell => {
+    await Promise.all(shell.getAnimations().map(a=>a.finished));
+    await new Promise(resolve => requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
   const plot = await canvas.boundingBox();
   // The only track is at the tempo midpoint, slightly below the Energy 4 line.
   const x = plot.x + (plot.width + 33) / 2;
