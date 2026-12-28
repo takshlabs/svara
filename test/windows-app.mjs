@@ -59,18 +59,31 @@ $filter = [System.Windows.Automation.AndCondition]::new(
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
 do { $d = $root.FindFirst([System.Windows.Automation.TreeScope]::Subtree, $filter); if ($d) { break }; Start-Sleep -Milliseconds 250 } while ([DateTime]::UtcNow -lt $deadline)
 if (-not $d) { throw 'The dialog did not open' }
-[System.Windows.Forms.Clipboard]::SetText(${quote(path)})
-# The dialog can exist before it accepts input. Retry until it closes.
-foreach ($try in 1..5) {
-  Start-Sleep -Milliseconds 1000
-  if (-not $root.FindFirst([System.Windows.Automation.TreeScope]::Subtree, $filter)) { return }
-  if (-not (New-Object -ComObject WScript.Shell).AppActivate(${quote(title)})) { continue }
-  Start-Sleep -Milliseconds 300
-  [System.Windows.Forms.SendKeys]::SendWait('%n'); [System.Windows.Forms.SendKeys]::SendWait('^a')
-  [System.Windows.Forms.SendKeys]::SendWait('^v'); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Add-Type -Namespace W -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+$hwnd = [IntPtr]$d.Current.NativeWindowHandle
+# SendKeys types into whatever window has focus. Send each key only while the dialog has
+# focus, so a focus change never pastes the path into another app.
+function Send($keys) {
+  if ([W.F]::GetForegroundWindow() -ne $hwnd) { return $false }
+  [System.Windows.Forms.SendKeys]::SendWait($keys)
+  return $true
 }
-Start-Sleep -Milliseconds 1000
-if ($root.FindFirst([System.Windows.Automation.TreeScope]::Subtree, $filter)) { throw 'The dialog did not accept the path' }`);
+$saved = [System.Windows.Forms.Clipboard]::GetDataObject()
+[System.Windows.Forms.Clipboard]::SetText(${quote(path)})
+try {
+  # The dialog can exist before it accepts input. Retry until it closes.
+  foreach ($try in 1..5) {
+    Start-Sleep -Milliseconds 1000
+    if (-not $root.FindFirst([System.Windows.Automation.TreeScope]::Subtree, $filter)) { return }
+    $null = (New-Object -ComObject WScript.Shell).AppActivate(${quote(title)})
+    Start-Sleep -Milliseconds 300
+    $null = (Send '%n') -and (Send '^a') -and (Send '^v') -and (Send '{ENTER}')
+  }
+  Start-Sleep -Milliseconds 1000
+  if ($root.FindFirst([System.Windows.Automation.TreeScope]::Subtree, $filter)) { throw 'The dialog did not accept the path' }
+} finally {
+  if ($saved) { [System.Windows.Forms.Clipboard]::SetDataObject($saved, $true) } else { [System.Windows.Forms.Clipboard]::Clear() }
+}`);
 }
 const darkTitleBar = () =>
   ps(`Add-Type -Namespace W -Name D -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);'
