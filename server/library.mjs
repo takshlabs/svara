@@ -863,7 +863,7 @@ export class Library {
     this.save({ ...current, waveColors });
     return waveColors;
   }
-  backfillProfiles(id) {
+  backfillProfiles(id, force = false) {
     if (this.job.busy || this.job.paused)
       throw Error("Wait for the active library job to finish.");
     const ids =
@@ -875,7 +875,7 @@ export class Library {
           AND json_extract(data, '$.audioProfile.version') IS NOT ? ORDER BY rowid`,
             )
             .all(audioProfileVersion)
-        : [this.get(id)].filter(needsProfile);
+        : [this.get(id)].filter(t => needsProfile(t) || (force && t.path && !t.demo && !t.away));
     const job = (this.job = {
       busy: !!ids.length,
       kind: "profiles",

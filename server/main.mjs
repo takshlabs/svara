@@ -504,7 +504,7 @@ const server = http.createServer(async (req, res) => {
         return send({ ok: true });
       }
       case "/audio-profiles":
-        return send(library.backfillProfiles(b.id));
+        return send(library.backfillProfiles(b.id, b.force === true));
       case "/sound":
         return send(library.backfillSound());
       case "/sound-vectors":

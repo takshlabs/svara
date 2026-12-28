@@ -650,7 +650,7 @@
     display: flex;
   }
 }
-@container tracks (min-width: 950px) {
+@container tracks (min-width: 820px) {
   .table.all-tracks .row {
     grid-template-columns:
       26px minmax(0, 1fr) minmax(64px, 12%) 42px 36px 61px
@@ -661,145 +661,18 @@
   }
 }
 
-/* Right Inspector */
-.inspector header.spec-strip {
-  justify-content: start;
-  gap: 8px;
-  padding: 4px 10px 4px 16px;
+/* Restore dance and RMS when the resized inspector leaves enough room. */
+@container tracks (min-width: 1180px) {
+  .table.all-tracks .row {
+    grid-template-columns: 26px minmax(0, 1fr) 12% 42px 36px 61px 72px 13% 32px 44px 120px;
+  }
+  .table.all-tracks .row .col-dance {display:flex}
 }
-.inspector .track-spec {
-  margin-left: auto;
-}
-.inspector .spec-strip .close-details {
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-control);
-}
-.inspector .track-identity {
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  gap: 8px;
-}
-.inspector:has(.cover-frame) .track-identity {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.inspector .track-identity > .art {
-  width: 44px;
-  height: 44px;
-}
-.inspector .track-identity-actions {
-  margin: 0;
-}
-.cover-frame {
-  border: 0;
-  background: none;
-  padding: 0;
-}
-.cover-square {
-  display: grid;
-  position: relative;
-  width: min(100%, clamp(128px, 22vh, 240px));
-  aspect-ratio: 1;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: var(--radius-control);
-}
-.cover-square::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  border-radius: inherit;
-}
-.cover-frame .cover-square :is(.art, canvas) {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  border-radius: inherit;
-}
-.cover-square .art {
-  position: relative;
-}
-.cover-frame .cover-square button {
-  top: 8px;
-  right: 8px;
-  border-radius: var(--radius-badge);
-}
-.cover-frame .cover-strip {
-  width: auto;
-  padding: 5px 0 0;
-  background: none;
-}
-.shell .inspector .details .metrics {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 0;
-  padding: 0;
-  border: 1px solid var(--readout-line);
-  border-radius: var(--radius-control);
-  color: var(--control-ink);
-  background: var(--readout);
-  box-shadow: none;
-}
-.inspector .metrics > div {
-  min-width: 0;
-  gap: 4px;
-  padding: 8px 2px;
-}
-.inspector .metrics > div + div {
-  border-color: var(--readout-line);
-}
-.shell .inspector .metrics small {
-  color: var(--readout-label);
-}
-.shell .inspector .metrics b {
-  color: var(--control-ink);
-  font: 600 13px var(--data-font);
-  font-variant-numeric: tabular-nums;
-}
-.inspector .quick-match header {
-  padding: 10px 0 6px;
-}
-.quick-match-list {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  max-height: 118px;
-  overflow: auto;
-  padding: 1px;
-  scroll-padding-bottom: 12px;
-}
-.quick-match-list[data-more]:not(:focus-within) {
-  mask-image: linear-gradient(to bottom, black calc(100% - 16px), transparent);
-}
-.inspector .quick-match-list .mini {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto auto;
-  gap: 6px;
-  min-width: 0;
-  min-height: 47px;
-  margin: 0;
-  padding: 4px 5px;
-  border-radius: var(--radius-control);
-}
-.quick-match-list .mini .art {
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-control);
-}
-.quick-match .match-score {
-  font: 600 11px var(--data-font);
-  font-variant-numeric: tabular-nums;
-}
-.quick-match .match-preview {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  color: var(--muted);
-  font-size: 10px;
+@container tracks (min-width: 1400px) {
+  .table.all-tracks .row {
+    grid-template-columns: 26px minmax(0, 1fr) 12% 42px 36px 61px 72px 13% 80px 32px 44px 120px;
+  }
+  .table.all-tracks .row .col-db {display:flex}
 }
 
 :root[data-style] {

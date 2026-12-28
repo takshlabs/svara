@@ -97,6 +97,7 @@ import { HistoryButtons, TabStrip, TableModes, useShellNavigation, viewIcon } fr
 import { SelectMenu } from "./select-menu";
 import { PanelLeft as RailIcon, PanelRight as DetailsIcon, Settings as Gear, ListFilter, Search as Find } from "lucide-react";
 import "./linear-shell.css";
+import "./inspector.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -375,6 +376,7 @@ function App() {
         (!f.maxEnergy || t.energy <= +f.maxEnergy) &&
         (!f.minDance || t.dance >= +f.minDance) &&
         (!f.rating || t.rating >= +f.rating) &&
+        (!f.artist || t.artist === f.artist) &&
         (!f.genre || f.genre === t.genre) &&
         (!f.key ||
           f.key === t.key ||
@@ -812,8 +814,8 @@ function App() {
     },
     findSound: async () => setJob(await api("sound")),
     refresh: async () => setJob(await api("refresh-collection")),
-    measureAudio: async (id) => {
-      const next = await api("audio-profiles", { id });
+    measureAudio: async (id, force = false) => {
+      const next = await api("audio-profiles", { id, force });
       if (next.busy) setJob(next);
       else await reload();
     },

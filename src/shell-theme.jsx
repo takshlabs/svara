@@ -31,15 +31,22 @@ function read() {
   const contrast = saved?.tokens?.contrast;
   if (Number.isFinite(contrast) && contrast >= 30 && contrast <= 100)
     tokens.contrast = contrast;
-  return { mode, tokens };
+  return {
+    mode,
+    tokens,
+    width: Number.isFinite(saved?.width)
+      ? Math.max(300, Math.min(420, saved.width))
+      : 328,
+  };
 }
 
 export function useShellTheme(style) {
-  const [{ mode, tokens }, set] = useState(read);
+  const [{ mode, tokens, width }, set] = useState(read);
   const light = ["paper", "olive", "srava-light"].includes(style);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.uiShell = mode;
+    root.style.setProperty("--panel-width", width + "px");
     root.dataset.polarity = light ? "light" : "dark";
     const { base, accent, contrast } = tokens;
     const color = (v, l) => "oklch(" + l + " " + v.c + " " + v.h + ")";
@@ -52,7 +59,7 @@ export function useShellTheme(style) {
       color(accent, light ? 1.16 - accent.l : accent.l),
     );
     root.style.setProperty("--ui-contrast", String(contrast));
-    const json = JSON.stringify({ mode, tokens });
+    const json = JSON.stringify({ mode, tokens, width });
     try {
       localStorage.setItem(key, json);
     } catch {}
@@ -62,13 +69,15 @@ export function useShellTheme(style) {
       light,
       json,
     });
-  }, [mode, tokens, light]);
+  }, [mode, tokens, light, width]);
   return {
     linear: mode === "linear",
     mode,
     tokens,
-    setMode: (mode) => set({ mode, tokens }),
-    setTokens: (tokens) => set({ mode, tokens }),
+    width,
+    setWidth: (width) => set({ mode, tokens, width }),
+    setMode: (mode) => set({ mode, tokens, width }),
+    setTokens: (tokens) => set({ mode, tokens, width }),
   };
 }
 

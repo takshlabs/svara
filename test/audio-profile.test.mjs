@@ -97,6 +97,13 @@ test("backfill reads existing files without changing metadata, edits or grids", 
   assert.ok(Number.isFinite(audioProfile.integratedLufs));
   assert.equal(lib.library().pendingProfiles, 1);
   assert.equal(lib.backfillProfiles(existing.id).total, 0);
+  const refresh = lib.backfillProfiles(existing.id, true);
+  assert.equal(refresh.total, 1);
+  lib.edit({ids:[existing.id], patch:{dance:6,addTag:"live"}});
+  for (let i = 0; refresh.busy && i < 500; i++) await delay(10);
+  assert.equal(refresh.updated, 1);
+  assert.equal(lib.get(existing.id).dance, 6);
+  assert.deepEqual(lib.get(existing.id).tags, ["warmup","live"]);
 });
 
 test("catalog reference stays separate from track data and accepts only exact release links", async (t) => {

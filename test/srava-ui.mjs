@@ -178,7 +178,7 @@ try {
       innerHeight - list.bottom,
     ];
   });
-  assert.deepEqual(panelSizes, [224, 0, 316, 0, 72, 14, 14, 12, 0]);
+  assert.deepEqual(panelSizes, [224, 0, 328, 0, 72, 14, 14, 12, 0]);
 
   await button("Settings").click();
   const settings = page.locator("dialog");

@@ -6,19 +6,29 @@ const chosicUrl = "https://www.chosic.com/music-genre-finder/";
 const metric = (value, unit, digits = 1) =>
   Number.isFinite(value) ? `${value.toFixed(digits)} ${unit}` : "Unavailable";
 
+function SignalMeter({value,min=0,max=100}){
+ if(!Number.isFinite(value))return null;
+ const percent=Math.max(0,Math.min(100,100*(value-min)/(max-min)));
+ return <span className="signal-meter" aria-hidden="true"><i style={{width:percent+"%"}}/></span>
+}
+
 export function AudioMeasurements({ track: t }) {
-  const { job, measureAudio } = useApp();
+  const { job, measureAudio,notify,readOnly } = useApp();
   const p = t.audioProfile;
   const spectrum = !t.audioProfilePending && p?.spectrum;
   const upper = spectrum ? spectrum.upperHz / 1000 : null;
   return (
     <section className="audio-measurements" aria-labelledby="audio-measurements-heading">
       <h3 id="audio-measurements-heading">Audio measurements <small>Local file</small></h3>
+      {Number.isFinite(t.db) && <dl className="audit">
+        <dt>RMS</dt><dd>{metric(t.db,"dBFS")}<SignalMeter value={t.db} min={-60} max={0}/></dd>
+        {t.peak>0&&<><dt>Crest factor</dt><dd>{metric(20*Math.log10(t.peak)-t.db,"dB")}</dd></>}
+      </dl>}
       {p ? (
         <>
           <dl className="audit">
             <dt title="Integrated, gated loudness across the original audio channels">Integrated loudness</dt>
-            <dd>{metric(p.integratedLufs, "LUFS")}</dd>
+            <dd>{metric(p.integratedLufs, "LUFS")}<SignalMeter value={p.integratedLufs} min={-60} max={0}/></dd>
             <dt title="Variation in short-term loudness, not the difference between peak and RMS">Loudness range</dt>
             <dd>{metric(p.loudnessRangeLu, "LU")}</dd>
             <dt title="Estimated maximum level between digital samples">True peak</dt>
@@ -28,9 +38,9 @@ export function AudioMeasurements({ track: t }) {
           {spectrum && (
             <>
               <dl className="audit">
-                <dt>Low · 20–250 Hz</dt><dd>{metric(spectrum.low, "%")}</dd>
-                <dt>Mid · 250 Hz–{Math.min(2, upper)} kHz</dt><dd>{metric(spectrum.mid, "%")}</dd>
-                {upper > 2 && <><dt>High · 2–{upper} kHz</dt><dd>{metric(spectrum.high, "%")}</dd></>}
+                <dt>Low · 20–250 Hz</dt><dd>{metric(spectrum.low, "%")}<SignalMeter value={spectrum.low}/></dd>
+                <dt>Mid · 250 Hz–{Math.min(2, upper)} kHz</dt><dd>{metric(spectrum.mid, "%")}<SignalMeter value={spectrum.mid}/></dd>
+                {upper > 2 && <><dt>High · 2–{upper} kHz</dt><dd>{metric(spectrum.high, "%")}<SignalMeter value={spectrum.high}/></dd></>}
                 <dt title="Power-weighted average frequency of the measured bands">Spectral centroid</dt>
                 <dd>{metric(spectrum.centroidHz, "Hz", 0)}</dd>
               </dl>
@@ -40,10 +50,11 @@ export function AudioMeasurements({ track: t }) {
           {!spectrum && !t.audioProfilePending && <p className="minor">Not enough usable signal to measure the spectrum.</p>}
         </>
       ) : null}
+      {p && !t.audioProfilePending && !t.away && <Button disabled={job.busy||job.paused||readOnly} title="Measure loudness and spectrum again" onClick={()=>measureAudio(t.id,true).catch(e=>notify(e.message))}>Re-analyze</Button>}
       {(!p || t.audioProfilePending) && (
         <>
           <p className="minor">{p ? "Remeasure to upgrade this track to the full-band spectrum." : "This file has not been measured yet."}</p>
-          <Button disabled={job.busy} onClick={() => measureAudio(t.id)}>Measure this track</Button>
+          <Button disabled={job.busy||job.paused||readOnly||t.away} onClick={() => measureAudio(t.id).catch(e=>notify(e.message))}>Measure this track</Button>
         </>
       )}
     </section>

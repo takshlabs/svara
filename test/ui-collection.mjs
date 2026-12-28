@@ -145,7 +145,8 @@ try {
     .locator(".trackrow .num")
     .nth(12)
     .click({ modifiers: ["Shift"] });
-  await button("6 selected").click();
+  await page.getByRole("toolbar", { name: "Selected tracks" }).getByText("6 selected").waitFor();
+  await button("Clear selection (Esc)").click();
   await button("Vinyl Grid").click();
   await page.screenshot({ path: join(dest, "covers.png") });
   await button("Crate Table").click();
