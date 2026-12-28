@@ -3,10 +3,11 @@ app=Svara.app/Contents
 res="$app/Resources"
 mkdir -p "$app/MacOS" "$res/src" "$res/node_modules/@xmldom"
 cp -R dist server "$res/"
-cp src/appearance.mjs src/music.mjs src/grid.mjs "$res/src/"
+cp src/*.mjs "$res/src/"
 cp -R node_modules/@xmldom/xmldom "$res/node_modules/@xmldom/"
 cp -R node_modules/fft.js "$res/node_modules/"
 bash ml/package.sh "$res/ml"
+cp ml/clap.mjs "$res/ml/"
 version=$(node -p 'require("./package.json").version')
 cat > "$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
