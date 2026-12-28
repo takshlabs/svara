@@ -75,7 +75,7 @@
 }
 .pick-controls > .btn,
 .pick-controls > .icon,
-.pick-controls select {
+.pick-controls .select-trigger {
   min-height: 30px;
 }
 .pick-controls button[aria-pressed="true"] {
@@ -83,7 +83,7 @@
   background: var(--active);
   border-color: var(--accent);
 }
-.pick-controls select {
+.pick-controls .select-trigger {
   min-width: 0;
   flex: 1;
   padding: 3px 6px;

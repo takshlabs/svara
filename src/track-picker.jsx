@@ -1,3 +1,4 @@
+import { SelectMenu } from "./select-menu";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Heart, Pause, Play, Plus, Search, SlidersHorizontal, X } from "./brand/icons";
 
@@ -13,10 +14,25 @@ const collator = new Intl.Collator(undefined, {
   sensitivity: "base",
 });
 
+function artistCredit(artist) {
+  const credits = Array.isArray(artist) ? artist : [artist];
+  const unique = new Map();
+  for (const credit of credits) {
+    if (typeof credit !== "string") continue;
+    for (const name of credit.split(",")) {
+      const trimmed = name.trim();
+      const key = trimmed.toLowerCase();
+      if (trimmed && !unique.has(key)) unique.set(key, trimmed);
+    }
+  }
+  return [...unique.values()].join(", ");
+}
+
 function PickRow({ track, score, before, adding, add }) {
   const { playing, selected, toggle, setModal } = useApp();
   const active = playing && selected?.id === track.id;
   const filename = track.path?.split(/[\\/]/).at(-1);
+  const artist = artistCredit(track.artist);
   return (
     <div
       className="set-pick"
@@ -35,10 +51,10 @@ function PickRow({ track, score, before, adding, add }) {
       </div>
       <div
         className="pick-meta"
-        title={[track.title, track.artist, filename].filter(Boolean).join("\n")}
+        title={[track.title, artist, filename].filter(Boolean).join("\n")}
       >
         <strong>{track.title}</strong>
-        <small>{track.artist || "Unknown artist"}</small>
+        <small>{artist || "Unknown artist"}</small>
         <span>
           {track.bpm || "—"} BPM <KeyTag t={track} />
           {score != null && <b title="Transition match out of 100">{score}%</b>}
@@ -285,10 +301,10 @@ export function TrackPicker({
           >
             {filterCount || "Filters"}
           </Button>
-          <select
+          <SelectMenu
             value={sortChoice}
             aria-label="Sort tracks to add"
-            onChange={(event) => setSort(event.target.value)}
+            onValueChange={(value) => setSort(value)}
           >
             <option value="auto">
               {terms.length
@@ -309,7 +325,7 @@ export function TrackPicker({
             <option value="artist">Artist A–Z</option>
             <option value="recent">Recently added</option>
             <option value="bpm">BPM: low to high</option>
-          </select>
+          </SelectMenu>
         </div>
         <div className="pick-status" role="status">
           Showing {count.toLocaleString()} of {choices.length.toLocaleString()}{" "}

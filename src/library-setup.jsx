@@ -1,3 +1,4 @@
+import { SelectMenu } from "./select-menu";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -176,15 +177,15 @@ export function LibrarySetup() {
                       </p>
                     )}
                     {role === "xml" && found.length > 0 && (found.length > 1 || !fromScan) && (
-                      <select
+                      <SelectMenu
                         className="library-setup-exports"
                         aria-label="Rekordbox export"
                         disabled={blocked}
                         value={fromScan ? source.token : ""}
-                        onChange={(event) =>
+                        onValueChange={(value) =>
                           setSource(
                             role,
-                            found.find((x) => x.token === event.target.value) ||
+                            found.find((x) => x.token === value) ||
                               null,
                           )
                         }
@@ -197,7 +198,7 @@ export function LibrarySetup() {
                             {x.name} · {x.folder} · {exportedAt(x.modified)}
                           </option>
                         ))}
-                      </select>
+                      </SelectMenu>
                     )}
                   </div>
                   <div className="library-setup-source-actions">

@@ -10,7 +10,7 @@ import {
 import { Art } from "./art";
 import { note } from "./music.mjs";
 // Shortcut label for the platform's command key. Handlers accept both Ctrl and ⌘.
-export const modKey = /Mac|iPhone|iPad/.test(
+export const modKey = /Mac|iPhone|iPad/i.test(
   navigator.userAgentData?.platform ?? navigator.platform,
 )
   ? "⌘"
@@ -80,7 +80,7 @@ export function Button({
   label,
   children,
   className = "",
-  size = 17,
+  size = children ? 14 : 17,
   ...props
 }) {
   return (
@@ -148,13 +148,13 @@ export function KeyTag({ t }) {
     </span>
   );
 }
-export function Track({ t, children }) {
+export function Track({ t, children, truncationTooltip = false }) {
   return (
     <>
       <Art t={t} />
       <div className="names">
-        <strong dir="auto" title={t.title}>{t.title}</strong>
-        <small dir="auto" title={t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
+        <strong dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.title}>{t.title}</strong>
+        <small dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
       </div>
       {children}
     </>

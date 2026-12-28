@@ -1,3 +1,4 @@
+import { SelectMenu } from "./select-menu";
 import { SettingsDialog } from "./settings";
 import { Preview } from "./preview";
 import { useRef, useState } from "react";
@@ -22,6 +23,34 @@ import { exportedAt, useRekordboxExports } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
 import { matchesText, searchTerms, searchText } from "./track-search.mjs";
 const closeLabel = "Cancel";
+function Queue() {
+  const { rows, tracks, selected, position } = useApp();
+  const [limit, setLimit] = useState(50);
+  const order = rows.length ? rows : tracks;
+  const start = position(order) + 1;
+  const next = order.slice(start, start + limit);
+  return (
+    <Modal title="Queue">
+      {selected && (
+        <div className="queue-current">
+          <small>Current track</small>
+          <div><Track t={selected} /></div>
+        </div>
+      )}
+      {next.length ? (
+        <ol className="queue-list review">
+          {next.map((track, index) => (
+            <li key={start + index}><Track t={track} /></li>
+          ))}
+        </ol>
+      ) : <p>No tracks in the queue.</p>}
+      {start + next.length < order.length && (
+        <Button onClick={() => setLimit(limit + 50)}>Show more tracks</Button>
+      )}
+    </Modal>
+  );
+}
+
 function Actions({ children }) {
   const { setModal } = useApp();
   return (
@@ -412,6 +441,8 @@ export function Dialogs() {
     await run(() => fn(data));
   };
   switch (type) {
+    case "queue":
+      return <Queue />;
     case "preview":
       return <Preview a={m.a} b={m.b} />;
     case "import":
@@ -574,14 +605,14 @@ export function Dialogs() {
             </div>
             <label>
               Rekordbox slot
-              <select name="num" defaultValue={c.num ?? -1}>
+              <SelectMenu name="num" defaultValue={c.num ?? -1}>
                 <option value={-1}>Memory</option>
                 {Array.from({ length: 8 }, (_, i) => (
                   <option value={i} key={i}>
                     Hot cue {String.fromCharCode(65 + i)}
                   </option>
                 ))}
-              </select>
+              </SelectMenu>
             </label>
             <Submit disabled={busy}>Save cue</Submit>
           </form>
@@ -635,14 +666,14 @@ export function Dialogs() {
                     ][i]
                   }
                   {k === "key" ? (
-                    <select name="key" defaultValue={t.key}>
+                    <SelectMenu name="key" defaultValue={t.key}>
                       <option value="">Unknown</option>
                       {keys.map((key) => (
                         <option key={key} value={key}>
                           {key} · {note(key)}
                         </option>
                       ))}
-                    </select>
+                    </SelectMenu>
                   ) : (
                     <input
                       name={k}
@@ -828,7 +859,7 @@ export function Dialogs() {
                     {k === "bpmSource"
                       ? "Tempo source"
                       : k[0].toUpperCase() + k.slice(1)}
-                    <select name={k} defaultValue={filters[k]}>
+                    <SelectMenu name={k} defaultValue={filters[k]}>
                       <option value="">Any</option>
                       {(k === "key"
                         ? keys
@@ -844,7 +875,7 @@ export function Dialogs() {
                       ).map((x) => (
                         <option key={x}>{x}</option>
                       ))}
-                    </select>
+                    </SelectMenu>
                   </label>
                 ),
               )}

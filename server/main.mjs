@@ -342,6 +342,7 @@ const server = http.createServer(async (req, res) => {
         "/aeonik-fono-regular.otf",
         "/outfit-latin-wght-normal.woff2",
         "/geist-mono-latin-wght-normal.woff2",
+        "/JetBrainsMono.woff2",
       ].includes(p)
     )
       return await stream(

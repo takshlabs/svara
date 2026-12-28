@@ -54,7 +54,7 @@
       url("./night-lines.svg") top center / cover no-repeat,
       var(--base);
   }
-  & :is(.top, .shell > footer, .workspace, .inspector, #library-nav) {
+  & :is(.top, .workspace, .inspector, #library-nav) {
     background-color: color-mix(in srgb, var(--side) 83%, transparent);
   }
   & :is(.heading h1, dialog h2, .library-setup h1) {
@@ -68,10 +68,7 @@
     background-color: var(--deck);
   }
   & :is(.transport .icon, .icon.outline) {
-    border-radius: 50%;
-  }
-  & :is(.btn, .library-setup-file) {
-    border-radius: 999px;
+    border-radius: var(--radius-control);
   }
   & :focus-visible {
     outline-color: var(--accent);
@@ -99,12 +96,9 @@
   & .shell .inspector {
     background-color: rgb(var(--sr-panel) / var(--sr-inspector-opacity));
   }
-  & .shell > footer {
-    background-color: rgb(var(--sr-panel) / var(--sr-player-opacity));
-  }
-  & .shell :is(.workspace, #library-nav, .inspector, footer) {
+  & .shell :is(.workspace, #library-nav, .inspector) {
     border: 0;
-    border-radius: 0;
+    border-radius: var(--radius-panel);
   }
   & .table:not(.grid) {
     border: 0;
@@ -116,7 +110,7 @@
   & .trackrow.selected {
     background: var(--active);
     color: var(--active-ink);
-    border-radius: 3px;
+    border-radius: var(--radius-control);
   }
   & .shell :is(.narrow nav, .narrow .inspector),
   & .shell.narrow :is(#library-nav, .inspector) {
@@ -140,142 +134,7 @@
     font-weight: 600;
   }
   & .key {
-    border-radius: 999px;
-  }
-}
-
-/* Keep the control shapes and icon treatment when a library has a saved theme. */
-:root[data-style] {
-  --sr-control-fill: linear-gradient(#343d51, #202638);
-  --sr-control-shadow: inset 0 1px 1px #fff3, inset 0 -1px 1px #0003;
-  --sr-label-weight: 550;
-  &
-    .shell
-    :is(
-      .btn:not(.mode),
-      .top .search,
-      .top .status,
-      .modes,
-      .modes .mode,
-      .pills button
-    ) {
-    border-radius: 999px;
-  }
-  &
-    .shell
-    :is(
-      .top-left > .icon,
-      .controls > .icon,
-      .close-details,
-      .transport > .icon,
-      .tools > .icon
-    ) {
-    border-radius: 50%;
-  }
-  & .shell #library-nav button:not(.icon) {
-    border-radius: 999px;
-  }
-  & .key {
-    border-radius: 999px;
-  }
-
-  &
-    :is(
-      .btn,
-      .pills button,
-      .library-setup-file,
-      .status,
-      .pick-controls select
-    ):not(.mode),
-  &
-    :is(.top-left, .transport, .controls, .board-tools, .board-footer)
-    > button.icon,
-  & .track-picker :is(.pick-add, button.icon),
-  & nav button:not(.icon) {
-    border-radius: 999px;
-    font-weight: var(--sr-label-weight);
-    transition:
-      background-color 120ms ease-out,
-      box-shadow 120ms ease-out;
-  }
-  &
-    :is(.btn:not(.mode), .library-setup-file, .pills button):not(
-      [aria-pressed="true"]
-    ) {
-    background: var(--sr-control-fill);
-    border-color: transparent;
-    box-shadow: var(--sr-control-shadow);
-    color: #f4f6ff;
-  }
-  &
-    :is(.btn.primary, .library-setup-file):is(:not(:disabled), :disabled):not(
-      .mode
-    ),
-  & .shell .top-right .btn.primary {
-    border-radius: 999px;
-    background: radial-gradient(
-      ellipse at 90% 35%,
-      #47596c,
-      #222630 70%,
-      #161820
-    );
-    color: #fff;
-    box-shadow: var(--sr-control-shadow);
-  }
-  &
-    :is(
-      .btn:not(.mode):not(:disabled),
-      .library-setup-file,
-      .pills button
-    ):hover {
-    box-shadow:
-      var(--sr-control-shadow),
-      0 0 0 1px var(--outline);
-  }
-  & .btn:not(.mode) .button-icon {
-    display: inline-grid;
-    order: 1;
-    flex: none;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #c2f2fa;
-    color: #010554;
-  }
-  & .btn:not(.mode) .button-icon > svg {
-    width: 15px;
-    height: 15px;
-    color: inherit;
-  }
-  & .btn:not(.mode):has(.button-icon) {
-    padding-inline: 12px 4px;
-  }
-  & .btn:not(.mode):has(.button-icon):focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-  }
-  & .btn:not(.mode):disabled {
-    background: var(--control);
-    color: var(--muted);
-    box-shadow: none;
-  }
-  & :is(.transport, .tools) > button.icon,
-  & .inspector .close-details {
-    border-radius: 50%;
-  }
-  & .search,
-  & .track-picker input[type="search"],
-  & .pick-search {
-    border-radius: 999px;
-  }
-  & .cover-tile {
-    border-radius: 3px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :root[data-style] :is(.btn, .icon, .pills button, nav button) {
-    transition: none;
+    border-radius: var(--radius-badge);
   }
 }
 
@@ -329,7 +188,7 @@
   & .shell .heading p {
     color: var(--muted);
   }
-  & .shell :is(.top, .thead, .metrics) {
+  & .shell :is(.top, .thead) {
     background: rgb(255 255 255 / 0.48);
   }
 }
@@ -337,17 +196,14 @@
 @media (min-width: 1221px) {
   :root:is([data-style="srava"], [data-style="srava-light"]) .shell {
     --detail: 316px;
-    --bottom: 124px;
-    padding: 0 16px 16px;
+    --brand-shell-inset: 16px;
+    padding-inline: var(--brand-shell-inset);
 
     & #library-nav {
       margin-right: 12px;
     }
     & main:not(.exploring) .inspector {
       margin-left: calc(12px * (1 - var(--closed, 0)));
-    }
-    & > footer {
-      margin-top: 12px;
     }
   }
 }
@@ -361,30 +217,13 @@
   width: 100%;
   cursor: crosshair;
 }
-.wave-detail {
-  display: none;
-}
-@media (min-width: 1221px) and (min-height: 765px) {
-  :root:is([data-style="srava"], [data-style="srava-light"]) .wave-detail {
-    display: block;
-    width: 100%;
-    height: 42px;
-    margin-bottom: 3px;
-  }
-  :root:is([data-style="srava"], [data-style="srava-light"])
-    .wave-stack:has(.wave-detail)
-    .wave {
-    height: 24px;
-    border-radius: 3px;
-  }
-}
 .wave-time {
   position: fixed;
   z-index: 20;
   transform: translateX(-50%);
   pointer-events: none;
   padding: 4px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   color: var(--white);
   background: var(--side);
   font: 12px var(--mono-font);
@@ -418,30 +257,8 @@
   inset: 8px 8px auto auto;
   min-width: 42px;
   padding: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   color: #f4f6ff;
   background: #131726e6;
   font: 11px var(--mono-font);
-}
-
-@media (min-width: 1221px) {
-  :root:is([data-style="srava"], [data-style="srava-light"]) .shell {
-    & :is(.top-right, .controls) .btn:not(.mode),
-    & .transport button.icon {
-      min-height: 40px;
-    }
-    & .transport button.icon {
-      width: 40px;
-    }
-    & .top-right .btn:not(.mode) .button-icon,
-    & .controls .btn:not(.mode) .button-icon {
-      width: 28px;
-      height: 28px;
-    }
-    & .top-right .btn:not(.mode) .button-icon > svg,
-    & .controls .btn:not(.mode) .button-icon > svg {
-      width: 20px;
-      height: 20px;
-    }
-  }
 }

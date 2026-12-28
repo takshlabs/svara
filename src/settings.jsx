@@ -1,3 +1,4 @@
+import { SelectMenu } from "./select-menu";
 import { useRef, useState } from "react";
 import {
   Download,
@@ -51,16 +52,16 @@ function Appearance() {
       </div>
       <label className="style-font">
         Interface font
-        <select
+        <SelectMenu
           value={look.font}
-          onChange={(e) => updateLook({ ...look, font: e.target.value })}
+          onValueChange={(value) => updateLook({ ...look, font: value })}
         >
           {Object.entries(fonts).map(([id, name]) => (
             <option key={id} value={id}>
               {name}
             </option>
           ))}
-        </select>
+        </SelectMenu>
       </label>
     </div>
   );

@@ -228,7 +228,7 @@
   & .shell {
     background: var(--spectrum);
   }
-  & :is(.top, .shell > footer, nav, .inspector) {
+  & :is(.top, nav, .inspector) {
     background: color-mix(in srgb, var(--deck) 88%, transparent);
   }
   &
@@ -261,20 +261,16 @@
   }
   &
     :is(
-      .btn:not(.primary, .mode):hover,
       .overlay,
       .overlay:hover,
       nav button:not(.icon):not(.active):hover
     ) {
     color: var(--white);
   }
-  & .btn:not(.mode):not(.primary):not(:disabled):hover {
-    background: var(--raised);
-  }
   & .row.trackrow:not(.selected, .checked):hover {
     background: var(--control);
   }
-  & :is(.heading p, .metrics small, .metrics b:has(.key)) {
+  & .heading p {
     color: var(--muted);
   }
   &
@@ -283,7 +279,6 @@
       .modes,
       .explore-segmented,
       .top .status,
-      .btn:not(.mode),
       .icon.outline,
       .top-left > .icon,
       .inspector .close-details,
@@ -295,7 +290,7 @@
     background: var(--control);
     border-color: var(--line);
     box-shadow: var(--rim);
-    border-radius: var(--radius);
+    border-radius: var(--radius-control);
   }
   &
     :is(
@@ -305,7 +300,7 @@
       .pills button,
       .explore-select select
     ) {
-    border-radius: var(--radius);
+    border-radius: var(--radius-control);
   }
   & nav button:not(.icon).active {
     background: var(--lit);
@@ -318,8 +313,6 @@
   }
   &
     :is(
-      .btn.primary,
-      .transport .play,
       .modes .mode[aria-pressed="true"],
       .explore-segmented .btn[aria-pressed="true"]
     ) {
@@ -341,7 +334,6 @@
       .set-picks,
       .cover-tile.trackrow,
       .explore-track,
-      .metrics,
       .set-method button,
       .quick-match .mini,
       .explore-track-row,

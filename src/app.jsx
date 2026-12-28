@@ -27,6 +27,7 @@ import {
   ChevronDown,
   RefreshCw,
   ShoppingBasket,
+  ListEnd,
 } from "lucide-react";
 import {
   LibraryBig,
@@ -84,6 +85,8 @@ import "./track-picker.css";
 import "./library-setup.css";
 import "./basket.css";
 import "./brand/theme.css";
+import "./precision.css";
+import "./workspace-polish.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -792,6 +795,7 @@ function App() {
     byId,
     songOf,
     rows,
+    position,
     list,
     selected,
     select,
@@ -895,7 +899,13 @@ function App() {
           }
         }}
       >
-        <header className="top">
+        <header
+          className="top"
+          onMouseDown={(event) => {
+            if (event.button === 0 && !event.target.closest("button, input, [data-no-drag]"))
+              window.webkit?.messageHandlers?.dragWindow?.postMessage(null);
+          }}
+        >
           <div className="top-left">
             <Button
               icon={PanelLeft}
@@ -912,8 +922,8 @@ function App() {
               <i className="brand-mark" aria-hidden="true" />
             </button>
           </div>
-          <div className="search">
-            <Search size={17} />
+          <div className="search" data-no-drag>
+            <Search size={14} />
             <input
               ref={field}
               aria-label="Search"
@@ -937,12 +947,12 @@ function App() {
                 onClick={() => setSearch("")}
               />
             ) : (
-              <kbd>{modKey} K</kbd>
+              <kbd>{modKey === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
             )}
           </div>
           <div className="top-right">
             {job.busy ? (
-              <span className="status" title={job.name} role="status">
+              <span className="status" title={job.name} role="status" data-no-drag>
                 <LoaderCircle size={15} />
                 {job.reconnecting ? "Reconnecting…" : job.total
                   ? (job.stage || "Analyzing") +
@@ -958,8 +968,8 @@ function App() {
                 onClick={() => go("collection")}
                 title="Open library sources"
               >
-                <i />{" "}
-                {library.collection?.root?.split(/[\\/]/).filter(Boolean).at(-1) || "Local library"}
+                <i />
+                <span>{library.collection?.root?.split(/[\\/]/).filter(Boolean).at(-1) || "Local library"}</span>
               </button>
             )}
             {rekordbox?.changed && !job.busy && !job.paused && (
@@ -988,6 +998,9 @@ function App() {
                 <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
               </>
             )}
+            <Button icon={ListEnd} label="Queue" aria-haspopup="dialog" onClick={() => setModal({ type: "queue" })}>
+              <span>Queue</span>
+            </Button>
             <BasketToggle open={basketOpen} setOpen={setBasketOpen} />
             <Button
               icon={Upload}
@@ -1008,7 +1021,7 @@ function App() {
           />
         )}
         <nav id="library-nav" aria-label="Library navigation">
-          <section>
+          <section className="nav-tree">
             <h4>Library</h4>
             {nav.slice(0, 4).map(navButton)}
             <h4>Explore</h4>

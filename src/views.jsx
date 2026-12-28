@@ -1,6 +1,10 @@
+import { createPortal } from "react-dom";
+import { SelectMenu } from "./select-menu";
 import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import {
   BookmarkCheck,
+  ListPlus,
+  ChartColumn,
   Trash2,
   ChevronDown,
   Sparkles,
@@ -10,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   Plus,
+  Flag,
   Play,
   Pause,
   Check,
@@ -221,9 +226,12 @@ function VinylMeta({ track }) {
 
 export function Rows({ rows }) {
   const {
+    page,
     select,
     selected,
     playing,
+    setTab,
+    setPanel,
     setModal,
     toggle,
     sorting,
@@ -238,6 +246,8 @@ export function Rows({ rows }) {
     [top, setTop] = useState(0);
   const grid = layout === "grid",
     dense = layout === "dense";
+  const allTracks = page === "all" && !grid;
+  const [tooltip, setTooltip] = useState(null);
   const [touch, setTouch] = useState(
     () => matchMedia("(pointer: coarse)").matches,
   );
@@ -255,6 +265,7 @@ export function Rows({ rows }) {
   useEffect(() => {
     ref.current?.scrollTo(0, 0);
     setTop(0);
+    setTooltip(null);
     anchor.current = null;
   }, [sorting, terms, filters]);
   // Preserve the top track when the gallery reflows after a resize or panel toggle.
@@ -297,14 +308,35 @@ export function Rows({ rows }) {
       checked.has(id) ? checks.filter((x) => x !== id) : checks.concat(id),
     );
   }
+  function showTooltip(event) {
+    const label = event.target.closest("[data-truncate]");
+    if (event.pointerType === "touch" || !label || label.scrollWidth <= label.clientWidth) return;
+    const box = label.getBoundingClientRect();
+    const above = box.bottom > window.innerHeight - 64;
+    setTooltip({
+      text: label.textContent,
+      above,
+      top: above ? box.top - 5 : box.bottom + 5,
+      left: Math.max(8, Math.min(box.left, window.innerWidth - 348)),
+    });
+  }
+  function hideTooltip(event) {
+    if (event.target.closest("[data-truncate]")) setTooltip(null);
+  }
   return (
     <div
-      className={"table " + layout}
+      className={"table " + layout + (allTracks ? " all-tracks" : "")}
       role="region"
       aria-label={grid ? "Track gallery" : "Track list"}
       tabIndex={0}
       ref={ref}
-      onScroll={(e) => setTop(e.currentTarget.scrollTop)}
+      onScroll={(e) => {
+        setTop(e.currentTarget.scrollTop);
+        if (allTracks) setTooltip(null);
+      }}
+      onPointerOver={allTracks ? showTooltip : undefined}
+      onPointerOut={allTracks ? hideTooltip : undefined}
+      onPointerDown={allTracks ? () => setTooltip(null) : undefined}
     >
       {!grid && (
         <div className="row thead">
@@ -414,6 +446,10 @@ export function Rows({ rows }) {
             >
               {checked.has(t.id) ? (
                 <Check size={16} />
+              ) : active && allTracks ? (
+                <span className="row-equalizer" data-playing={playing} aria-hidden="true">
+                  <i /><i /><i />
+                </span>
               ) : active && playing ? (
                 <AudioLines size={17} />
               ) : grid ? (
@@ -423,6 +459,22 @@ export function Rows({ rows }) {
               )}
             </button>
           );
+          const shortcuts = allTracks && (
+            <span className="row-tools" onClick={(event) => event.stopPropagation()}>
+              <Button icon={Flag} label={"Cues for " + t.title} onClick={() => {
+                select(t);
+                setTab("Cues");
+                setPanel(true);
+              }} />
+              {!t.demo && <Button icon={ChartColumn} label={"Analysis for " + t.title} onClick={() => {
+                select(t);
+                setTab("Analysis");
+                setPanel(true);
+              }} />}
+              <Button icon={ListPlus} label={"Add to list: " + t.title}
+                onClick={() => setModal({ type: "add", ids: [t.id] })} />
+            </span>
+          );
           return (
             <div
               className={
@@ -431,6 +483,7 @@ export function Rows({ rows }) {
                 (checked.has(t.id) ? "checked" : "")
               }
               key={t.id + ":" + i}
+              aria-current={allTracks && active ? true : undefined}
               style={{
                 top: grid ? undefined : size * i,
                 height: size - gap,
@@ -439,9 +492,7 @@ export function Rows({ rows }) {
                 position: grid ? "relative" : "absolute",
               }}
               draggable
-              onDragStart={(e) =>
-                dragTracks(e, checked.has(t.id) ? checks : [t.id])
-              }
+              onDragStart={(e) => dragTracks(e, checked.has(t.id) ? checks : [t.id])}
               onClick={(e) => choose(e, i, t)}
               onDoubleClick={(e) => {
                 if (!e.target.closest("button")) toggle(t);
@@ -492,7 +543,7 @@ export function Rows({ rows }) {
                 <>
                   {number}
                   <div className="trackcell">
-                    <Track t={t} />
+                    <Track t={t} truncationTooltip={allTracks} />
                     <button
                       className="overlay"
                       aria-label={"Play " + t.title}
@@ -504,40 +555,63 @@ export function Rows({ rows }) {
                   </div>
                   <Signal t={t} />
                   <span className="col-bpm">{t.bpm || "—"}</span>
-                  <span>
+                  <span className="col-key">
                     <KeyTag t={t} />
                   </span>
                   <span
                     className="energy"
                     title={"Energy " + t.energy + " / 10"}
                   >
-                    {Array.from({ length: 10 }, (_, k) => (
-                      <i key={k} className={k < t.energy ? "lit" : ""} />
-                    ))}
+                    <span className="energy-bars" aria-hidden="true">
+                      {Array.from({ length: 10 }, (_, k) => (
+                        <i key={k} className={k < t.energy ? "lit" : ""} />
+                      ))}
+                    </span>
                     <small>{t.energy}</small>
                   </span>
-                  <span className="col-dance">{t.dance}/10</span>
-                  <span className="col-genre" title={t.genre}>
+                  <span className="col-dance" title={`Danceability ${t.dance} / 10`}>
+                    <span className="dance-blocks" aria-hidden="true" style={{ "--dance": t.dance }} />
+                    {t.dance}
+                  </span>
+                  <span className="col-genre" data-truncate={allTracks || undefined} title={allTracks ? undefined : t.genre}>
                     {t.genre}
                   </span>
-                  <span className="col-mood">{t.mood}</span>
+                  <span className="col-mood" title={t.mood}>{t.mood}</span>
                   <span className="col-db">
                     {Number.isFinite(t.db) ? t.db.toFixed(1) + " dB" : "—"}
                   </span>
-                  <span className="col-cues">{t.cues.length}</span>
+                  <span className="col-cues">
+                    {t.cues.length}
+
+                  </span>
                   <span className="col-duration">{time(t.duration)}</span>
-                  <Fav t={t} />
-                  {actions}
+                  {allTracks ? (
+                    <span className="row-actions">
+                      {shortcuts}
+                      <Fav t={t} />
+                      {actions}
+                    </span>
+                  ) : <><Fav t={t} />{actions}</>}
                 </>
               )}
             </div>
           );
         })}
       </div>
+      {tooltip && createPortal(
+        <span
+          className="track-tooltip"
+          aria-hidden="true"
+          data-above={tooltip.above}
+          style={{ left: tooltip.left, top: tooltip.top }}
+        >
+          {tooltip.text}
+        </span>,
+        document.body,
+      )}
     </div>
   );
 }
-const GROUP_PAGE = 200;
 export function Groups({ rows }) {
   const { setModal, select } = useApp();
   const [field, setField] = useState("energy");
@@ -567,18 +641,18 @@ export function Groups({ rows }) {
     <div className="scroll content">
       <div className="controls">
         Group by
-        <select
+        <SelectMenu
           aria-label="Group by"
           value={field}
-          onChange={(e) => {
-            setField(e.target.value);
+          onValueChange={(value) => {
+            setField(value);
             setOpen(new Map());
           }}
         >
           {["energy", "bpm", "mood", "genre", "key", "artist"].map((k) => (
             <option key={k}>{k}</option>
           ))}
-        </select>
+        </SelectMenu>
       </div>
       {[...groups].map(([v, ts]) => (
         <details
@@ -759,16 +833,16 @@ export function SetView({ list }) {
           <span className="spacer" />
           <label>
             Target energy{" "}
-            <select
+            <SelectMenu
               value={c.target || 0}
-              onChange={(e) => update({ target: +e.target.value })}
+              onValueChange={(value) => update({ target: +value })}
             >
               {Array.from({ length: 11 }, (_, i) => (
                 <option value={i} key={i}>
                   {i || "Any"}
                 </option>
               ))}
-            </select>
+            </SelectMenu>
           </label>
           <Button
             icon={Download}

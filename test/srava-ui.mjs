@@ -92,22 +92,30 @@ try {
     samples.every((n) => n > 100),
     JSON.stringify(samples),
   );
+  await button("Crate Table").click();
+  const loaded = page.locator(".all-tracks .trackrow.selected");
+  await loaded.locator(".row-equalizer").waitFor();
+  assert.equal(await loaded.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(239, 246, 255)");
+  const readout = page.locator(".inspector .metrics");
+  assert.equal(await readout.evaluate((el) => getComputedStyle(el).borderRadius), "6px");
+  assert.equal(await readout.locator("small").first().evaluate((el) => getComputedStyle(el).color), "rgb(71, 85, 105)");
   const importButton = button("Import Music");
   const control = await importButton.evaluate((el) => {
     const icon = el.querySelector(".button-icon");
     return {
       radius: parseFloat(getComputedStyle(el).borderTopLeftRadius),
       font: getComputedStyle(el).fontFamily,
-      iconLast:
-        icon.getBoundingClientRect().x >
+      iconFirst:
+        icon.querySelector("svg").getBoundingClientRect().x <
         el.querySelector("span").getBoundingClientRect().x,
-      iconRadius: getComputedStyle(icon).borderTopLeftRadius,
+      iconSize: getComputedStyle(icon.querySelector("svg")).width,
+      hasBrandMark: !!document.querySelector(".brand .brand-mark"),
     };
   });
-  assert.ok(control.radius >= 18);
+  assert.equal(control.radius, 6);
   assert.match(control.font, /Outfit/i);
-  assert.equal(control.iconRadius, "50%");
-  assert.ok(control.iconLast);
+  assert.equal(control.iconSize, "14px");
+  assert.ok(control.iconFirst && control.hasBrandMark);
   for (const selector of [
     ".top .search",
     ".heading .modes",
@@ -118,11 +126,18 @@ try {
       await page
         .locator(selector)
         .evaluate((el) => getComputedStyle(el).borderRadius),
-      "999px",
+      "6px",
       selector,
     );
   }
-  await page.locator("footer .wave-detail").waitFor();
+  const overview = await page.locator("footer .phrase-overview").boundingBox();
+  const waveform = await page.locator("footer .wave").boundingBox();
+  assert.equal(overview.height, 12);
+  assert.equal(waveform.height, 28);
+  assert.ok(await page.evaluate(async () =>
+    (await document.fonts.load('11px "JetBrains Mono"')).some((font) => font.status === "loaded"),
+  ));
+  assert.equal(waveform.y - overview.y - overview.height, 6);
   await page.locator("footer .wave").hover();
   assert.match(
     await page.locator(".wave-time:visible").innerText(),
@@ -151,7 +166,7 @@ try {
       player.left,
     ];
   });
-  assert.deepEqual(panelSizes, [212, 12, 316, 12, 112, 16]);
+  assert.deepEqual(panelSizes, [212, 12, 316, 12, 72, 14]);
 
   await button("Settings").click();
   const settings = page.locator("dialog");
@@ -172,7 +187,7 @@ try {
     await importButton
       .locator(".button-icon")
       .evaluate((el) => getComputedStyle(el).borderRadius),
-    "50%",
+    "0px",
   );
   await page.getByRole("button", { name: "Wide set", exact: true }).click();
   const board = page.locator(".flow-board");

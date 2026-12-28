@@ -44,11 +44,58 @@ import { MatchRulesSwitch, useRankedMatches } from "./match-rules";
 import { gridAt, positionOnGrid } from "./grid.mjs";
 import { matchesText, searchTerms } from "./track-search.mjs";
 import { AudioMeasurements, CatalogCheck } from "./audio-profile";
-import { bandColor, lightWaveform, readWave } from "./waveform";
+import { bandColor, readWave } from "./waveform";
+function drawPhraseOverview(canvas, track, samples) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const duration = track.duration;
+  if (!width || !height) return;
+  const ctx = canvasContext(canvas, width, height);
+  if (!(duration > 0) || !samples.length) return;
+
+  function block(start, end) {
+    const x = Math.round(width * start / duration);
+    const right = Math.round(width * end / duration);
+    const first = Math.min(samples.length - 1, Math.floor(samples.length * start / duration));
+    const last = Math.ceil(samples.length * end / duration);
+    let level = 0;
+    for (let i = first; i < last; i++) level += samples[i];
+    const energy = Math.min(1, level / (100 * Math.max(1, last - first)));
+    ctx.fillStyle = `rgba(96, 165, 250, ${0.2 + energy * 0.7})`;
+    ctx.fillRect(x, 0, Math.max(0, right - x - (end < duration ? 1 : 0)), height);
+  }
+
+  let start = 0;
+  while (start < duration) {
+    const grid = gridAt(track, start);
+    const end = Math.min(duration, grid?.next > start ? grid.next : duration);
+    const beat = 60 / grid?.bpm;
+    const phrase = (parseInt(grid?.meter) || 4) * 8 * beat;
+    const minSpan = duration * 4 / width;
+    const span = Number.isFinite(phrase) && phrase > 0
+      ? phrase * Math.max(1, Math.ceil(minSpan / phrase))
+      : Math.max(minSpan, duration / 24);
+    const anchor = grid && Number.isFinite(beat) && Number.isFinite(grid.time)
+      ? grid.time + (grid.barKnown ? (1 - grid.beat) * beat : 0)
+      : start;
+    let boundary = anchor + Math.ceil((start - anchor) / span) * span;
+    while (boundary < end) {
+      if (boundary > start + 0.001) {
+        block(start, boundary);
+        start = boundary;
+      }
+      boundary += span;
+    }
+    block(start, end);
+    start = end;
+  }
+}
+
 export function Wave({ t, progress = 0, seek }) {
   const { look, requestWaveform } = useApp();
   const ref = useRef();
   const detail = useRef();
+  const waveFrame = useRef();
   const tooltip = useRef();
   const pointerTime = (event) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -64,11 +111,21 @@ export function Wave({ t, progress = 0, seek }) {
     label.style.left = Math.max(45, Math.min(innerWidth - 45, event.clientX)) + "px";
     label.style.top = Math.max(0, box.top - 30) + "px";
     label.hidden = false;
+    waveFrame.current.style.setProperty("--hover-position", pointerTime(event) / (t.duration || 1) * 100 + "%");
+    waveFrame.current.dataset.hover = "";
   };
-  const hideTime = () => { tooltip.current.hidden = true; };
+  const hideTime = () => {
+    tooltip.current.hidden = true;
+    delete waveFrame.current.dataset.hover;
+  };
   const [wave, setWave] = useState(null);
   const bands = useMemo(() => readWave(wave?.rgb || t.rgbOverview), [wave?.rgb, t.rgbOverview]);
-  const light = lightWaveform(look.style);
+  const macroSamples = useMemo(
+    () => bands.length
+      ? Array.from({ length: bands.length / 4 }, (_, index) => bands[index * 4] * 100 / 255)
+      : wave?.wave ?? [],
+    [bands, wave],
+  );
   useEffect(() => requestWaveform(t), [t.id, t.path, t.rgbOverview, requestWaveform]);
   useEffect(() => {
     let stale = false;
@@ -84,7 +141,7 @@ export function Wave({ t, progress = 0, seek }) {
   useEffect(() => {
     const el = ref.current;
     const zoom = detail.current;
-    const { accent, secondary } = canvasPalette();
+    const { secondary } = canvasPalette();
     function draw() {
       const w = el.clientWidth,
         h = el.clientHeight;
@@ -104,13 +161,11 @@ export function Wave({ t, progress = 0, seek }) {
         }
         if (!peak) continue;
         const height = Math.max(1, (h - 2) * peak);
-        ctx.fillStyle = bands.length ? bandColor(bands, bin * 4, light) : secondary;
+        ctx.fillStyle = bands.length ? bandColor(bands, bin * 4, false) : secondary;
         ctx.globalAlpha = i / n <= progress ? .78 : 1;
         ctx.fillRect(snap(i * w / n), snap((h - height) / 2), Math.max(1, snap(w / n - .7)), snap(height));
       }
       ctx.globalAlpha = 1;
-      ctx.fillStyle = accent;
-      ctx.fillRect(Math.min(w - 2, w * progress), 2, 2, h - 4);
       for (const cue of t.cues) {
         const x = (w * cue.time) / t.duration;
         ctx.fillStyle = secondary;
@@ -122,31 +177,7 @@ export function Wave({ t, progress = 0, seek }) {
       }
     }
     function drawDetail() {
-      if (!zoom?.clientWidth || !zoom.clientHeight || !t.duration) return;
-      const width = zoom.clientWidth;
-      const height = zoom.clientHeight;
-      const ctx = canvasContext(zoom, width, height);
-      const center = t.duration * progress;
-      const start = center - 4;
-      const pixelsPerSecond = width / 8;
-      const binsPerSecond = bands.length / (4 * t.duration);
-      const binWidth = pixelsPerSecond / binsPerSecond;
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = secondary;
-      for (let second = Math.ceil(start); second <= start + 8; second++) {
-        ctx.fillRect(Math.round((second - start) * pixelsPerSecond), 0, 1, height);
-      }
-      ctx.globalAlpha = 1;
-      for (let bin = Math.max(0, Math.floor(start * binsPerSecond));
-        bin < Math.min(bands.length / 4, Math.ceil((start + 8) * binsPerSecond)); bin++) {
-        const i = bin * 4;
-        const bar = (height - 2) * bands[i] / 255;
-        ctx.fillStyle = bandColor(bands, i, light);
-        const x = (bin / binsPerSecond - start) * pixelsPerSecond;
-        ctx.fillRect(x, (height - bar) / 2, Math.max(1, binWidth - 0.4), bar);
-      }
-      ctx.fillStyle = accent;
-      ctx.fillRect(Math.floor(width / 2), 0, 1, height);
+      drawPhraseOverview(zoom, t, macroSamples);
     }
     function redraw() {
       draw();
@@ -161,10 +192,15 @@ export function Wave({ t, progress = 0, seek }) {
       ro.disconnect();
       window.removeEventListener("resize", redraw);
     };
-  }, [t, progress, wave, look, bands, light]);
+  }, [t, progress, wave, look, bands, macroSamples]);
   return (
-    <div className="wave-stack">
-      {bands.length > 0 && <canvas className="wave-detail" ref={detail} aria-hidden="true" />}
+    <div className="wave-stack dock-wave-stack">
+      <canvas className="wave-detail phrase-overview" ref={detail} aria-hidden="true" />
+      <div
+        className="dock-wave"
+        ref={waveFrame}
+        style={{ "--play-position": progress * 100 + "%" }}
+      >
       <canvas
       ref={ref}
       className="wave"
@@ -196,6 +232,7 @@ export function Wave({ t, progress = 0, seek }) {
       onBlur={hideTime}
       onClick={(event) => seek(pointerTime(event))}
       />
+      </div>
       {createPortal(<span ref={tooltip} className="wave-time" hidden aria-hidden="true" />, document.body)}
     </div>
   );
@@ -236,7 +273,7 @@ export function Player() {
     };
   }, [t?.id, readOnly, t?.away]);
   return (
-    <footer>
+    <footer className="transport-dock" aria-label="Transport Dock">
       {t ? (
         <>
           <div className="now">
@@ -345,12 +382,64 @@ function InspectorArtwork({ track }) {
     ctx.putImageData(pixels, 0, 0);
   }
   return (
-    <div className="inspector-artwork">
+    <div className="cover-frame">
+    <div className="inspector-artwork cover-square">
       <Art t={track} size={400} onLoad={sample} />
       <canvas ref={canvas} width={128} height={128} hidden={!bitmap} aria-hidden="true" />
       <button type="button" aria-label="1-bit artwork" aria-pressed={bitmap} onClick={() => setBitmap(value => !value)}>
-        {bitmap ? "1-bit" : "RGB"}
+        {bitmap ? "1-BIT" : "RGB"}
       </button>
+    </div>
+    </div>
+  );
+}
+
+function MixNext({ track, matches, onAllMatches, onPreview }) {
+  const list = useRef(null);
+  function updateFade() {
+    const element = list.current;
+    if (!element) return;
+    element.toggleAttribute(
+      "data-more",
+      element.scrollTop + element.clientHeight < element.scrollHeight - 1,
+    );
+  }
+  useEffect(() => {
+    const observer = new ResizeObserver(updateFade);
+    observer.observe(list.current);
+    updateFade();
+    return () => observer.disconnect();
+  }, [matches]);
+  return (
+    <div className="quick-match">
+      <header>
+        <h3>Mix next</h3>
+        <button onClick={onAllMatches}>
+          All matches <ChevronRight size={13} />
+        </button>
+      </header>
+      <div
+        className="quick-match-list"
+        role="region"
+        aria-label="Mix next tracks"
+        tabIndex={0}
+        ref={list}
+        onScroll={updateFade}
+      >
+        {matches.slice(0, 3).map((candidate) => (
+          <button
+            key={candidate.id}
+            className="mini"
+            title={describe(track, candidate)}
+            aria-label={"Hear mix with " + candidate.title}
+            onClick={() => onPreview(candidate)}
+          >
+            <Track t={candidate} />
+            <span className="match-score">{match(track, candidate).score}%</span>
+            <span className="match-preview"><Play size={11} /> Preview</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -360,6 +449,7 @@ export function Inspector({ trigger }) {
   const reducedMotion = useReducedMotion();
   const {
     selected: t,
+    rows,
     setPanel,
     setModal,
     tab,
@@ -392,6 +482,7 @@ export function Inspector({ trigger }) {
           ),
     [matches, trackIndex, matchTerms],
   );
+  const index = useMemo(() => rows.findIndex(row => row.id === t?.id), [rows, t?.id]);
   if (!t) return null;
   const patch = (cues) => edit([t.id], { cues });
   const grid = gridAt(t, 0);
@@ -412,25 +503,9 @@ export function Inspector({ trigger }) {
         ease: [0.22, 0.8, 0.25, 1],
       }}
     >
-      <header className={"track-identity" + (tab === "Overview" ? " with-cover" : "")}>
-        {tab === "Overview"
-          ? <InspectorArtwork key={t.id} track={t} />
-          : <Art t={t} size={160} />}
-        <div>
-          <div className="names">
-            <strong title={t.title}>{t.title}</strong>
-            <small title={t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
-          </div>
-          <div className="track-identity-actions">
-            <Button
-              label="Edit track"
-              icon={Pencil}
-              size={16}
-              onClick={() => setModal({ type: "edit", t })}
-            />
-            <Fav t={t} />
-          </div>
-        </div>
+      <header className="spec-strip">
+        <span>{index < 0 ? "Outside view" : `${index + 1}/${rows.length}`}</span>
+        <span className="track-spec">{t.demo ? "Sample" : [t.codec?.toUpperCase(), t.sampleRate && `${t.sampleRate / 1000} kHz`].filter(Boolean).join(" · ")}</span>
         <Button
           className="close-details"
           label="Close details"
@@ -442,6 +517,22 @@ export function Inspector({ trigger }) {
             );
           }}
         />
+      </header>
+      <header className={"track-identity" + (tab === "Overview" ? " with-cover" : "")}>
+        {tab !== "Overview" && <Art t={t} size={160} />}
+        <div className="names">
+          <strong title={t.title}>{t.title}</strong>
+          <small title={t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
+        </div>
+        <div className="track-identity-actions">
+          <Button
+            label="Edit track"
+            icon={Pencil}
+            size={16}
+            onClick={() => setModal({ type: "edit", t })}
+          />
+          <Fav t={t} />
+        </div>
       </header>
       <div className="details" key={t.id}>
         <div className="tabs">
@@ -461,6 +552,7 @@ export function Inspector({ trigger }) {
         </div>
         {tab === "Overview" ? (
           <>
+            <InspectorArtwork key={t.id} track={t} />
             <div className="metrics">
               <div>
                 <small title={t.bpmSource}>BPM</small>
@@ -523,27 +615,12 @@ export function Inspector({ trigger }) {
               )}
             </div>
             {matches.length > 0 && (
-              <div className="quick-match">
-                <header>
-                  <h3>Mix next</h3>
-                  <button onClick={() => setTab("Matches")}>
-                    All matches <ChevronRight size={13} />
-                  </button>
-                </header>
-                {matches.slice(0, 3).map((m) => (
-                  <button
-                    key={m.id}
-                    className="mini"
-                    title={describe(t, m)}
-                    aria-label={"Hear mix with " + m.title}
-                    onClick={() => setModal({ type: "preview", a: t, b: m })}
-                  >
-                    <Track t={m} />
-                    <em>{match(t, m).score}</em>
-                    <Play size={12} />
-                  </button>
-                ))}
-              </div>
+              <MixNext
+                track={t}
+                matches={matches}
+                onAllMatches={() => setTab("Matches")}
+                onPreview={(candidate) => setModal({ type: "preview", a: t, b: candidate })}
+              />
             )}
             <div className="tags">
               {t.tags.map((v, i) => (

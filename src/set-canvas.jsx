@@ -21,7 +21,8 @@ import {
 } from "./brand/icons";
 import { Button, useApp, KeyTag, droppedTracks } from "./common";
 import { Art } from "./art";
-import { describe } from "./music.mjs";
+import { describe, match } from "./music.mjs";
+import { tempoNote } from "./discovery.mjs";
 import { TrackPicker } from "./track-picker";
 
 const spacing = 246;
@@ -46,6 +47,29 @@ function PlayerButton({ track }) {
       label={(active ? "Pause " : "Play ") + track.title}
       onClick={() => toggle(track)}
     />
+  );
+}
+
+function TransitionConnector({ before, after, position, onInsert, onPreview }) {
+  const fit = match(before, after);
+  const delta = Math.round(fit.shift * 1000) / 10;
+  const shift = fit.shift === null ? "—" : (delta < 0 ? "−" : "+") + Math.abs(delta) + "%";
+  return (
+    <div className="set-connector" style={position}>
+      <Button icon={Plus} size={14} label={"Insert before " + after.title} onClick={onInsert} />
+      <button
+        className="connector-match"
+        type="button"
+        aria-label={`Preview the mix from ${before.title} to ${after.title}`}
+        onClick={onPreview}
+      >
+        {shift} · {after.key || "—"}
+      </button>
+      <div className="connector-preview" aria-hidden="true">
+        <strong>{before.title} → {after.title}</strong>
+        <span>{fit.why} · {tempoNote(fit)} · {fit.score}% match</span>
+      </div>
+    </div>
   );
 }
 
@@ -344,6 +368,9 @@ export function SetCanvas({ list, open, setOpen }) {
             label={focus ? "Exit focus view" : "Focus view"}
             onClick={() => setFocus(!focus)}
           />
+          <Button className="primary add-record" icon={Plus} onClick={() => browse(count)}>
+            Add track
+          </Button>
         </div>
         <div
           className={drag ? "record-world dragging" : "record-world"}
@@ -390,20 +417,23 @@ export function SetCanvas({ list, open, setOpen }) {
               );
             })}
           </svg>
-          {!drag &&
-            nodes.slice(1, count).map((p, i) => (
-              <Button
-                key={i}
-                className="bridge"
-                icon={Plus}
-                label={"Insert before " + rows[i + 1].title}
-                style={{
-                  left: (p.x + nodes[i].x) / 2,
-                  top: (p.y + nodes[i].y) / 2,
+          {!drag && nodes.slice(1, count).map((point, i) => {
+            const before = rows[i];
+            const after = rows[i + 1];
+            return (
+              <TransitionConnector
+                key={after.id}
+                before={before}
+                after={after}
+                position={{
+                  left: (point.x + nodes[i].x) / 2,
+                  top: (point.y + nodes[i].y) / 2,
                 }}
-                onClick={() => browse(i + 1)}
+                onInsert={() => browse(i + 1)}
+                onPreview={() => setModal({ type: "preview", a: before, b: after })}
               />
-            ))}
+            );
+          })}
           {nodes.map((p, i) => {
             const { t, original } = ordered[i];
             const style = { transform: `translate(${p.x}px,${p.y}px)` };
@@ -487,13 +517,6 @@ export function SetCanvas({ list, open, setOpen }) {
           />
         </div>
         {count < 2 && <div className="board-hint">Choose two seed tracks</div>}
-        <Button
-          className="primary add-record"
-          icon={Plus}
-          onClick={() => browse(count)}
-        >
-          Add track
-        </Button>
       </div>
       {open && (
         <TrackPicker

@@ -101,7 +101,7 @@ export function zoomRange(points, range) {
 export function bucketPoints(points, project, size) {
   const buckets = new Map();
   for (const p of points) {
-    const [x, y] = project(p.a, p.b);
+    const [x, y] = project(p.a, p.b, p);
     const key = Math.floor(x / size) + ":" + Math.floor(y / size);
     let bucket = buckets.get(key);
     if (!bucket) {

@@ -68,7 +68,7 @@ dialog::backdrop {
   border: 0;
   padding: 0 7px;
   min-height: 34px;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   color: var(--muted);
   font-weight: 520;
   gap: 7px;
@@ -102,7 +102,7 @@ dialog::backdrop {
 }
 .source-card {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   padding: 19px;
   background: var(--control);
   margin: 0 0 14px;
@@ -134,7 +134,7 @@ dialog::backdrop {
   place-items: center;
   background: var(--active);
   color: var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .source-card p {
   color: var(--muted);
@@ -201,10 +201,6 @@ dialog::backdrop {
 .source-folder svg {
   color: var(--muted);
 }
-.more-folders {
-  align-self: flex-start;
-  margin-top: 14px;
-}
 .subhead > small {
   margin-left: 6px;
 }
@@ -217,7 +213,7 @@ dialog::backdrop {
   align-items: center;
   background: color-mix(in srgb, var(--cue, var(--accent)) 17%, var(--side));
   color: var(--cue, var(--accent));
-  border-radius: 5px;
+  border-radius: var(--radius-badge);
   font-size: 10.5px;
 }
 .cueControls .btn {
@@ -251,7 +247,7 @@ dialog::backdrop {
   color: var(--active-ink);
   background: var(--raised);
   padding: 5px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   font-size: 11px;
 }
 .model-tags button:hover {

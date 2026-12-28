@@ -1,3 +1,4 @@
+import { SelectMenu } from "./select-menu";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   Square,
@@ -328,11 +329,11 @@ export function Preview({ a, b }) {
         ].map(([track, key, label]) => (
           <label key={key}>
             {label}
-            <select
+            <SelectMenu
               value={options[key] ?? ""}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 change({
-                  [key]: e.target.value === "" ? undefined : +e.target.value,
+                  [key]: value === "" ? undefined : +value,
                 })
               }
             >
@@ -361,21 +362,21 @@ export function Preview({ a, b }) {
                     {c.name || "Cue"} · {time(c.time)}
                   </option>
                 ))}
-            </select>
+            </SelectMenu>
           </label>
         ))}
         <label>
           Track B target
-          <select
+          <SelectMenu
             value={options.target === null ? "intro" : (options.target ?? "")}
-            onChange={(e) =>
+            onValueChange={(value) =>
               change({
                 target:
-                  e.target.value === "intro"
+                  value === "intro"
                     ? null
-                    : e.target.value === ""
+                    : value === ""
                       ? undefined
-                      : +e.target.value,
+                      : +value,
                 startB: undefined,
               })
             }
@@ -397,7 +398,7 @@ export function Preview({ a, b }) {
                 {c.name || "Cue"} · {time(c.time)}
               </option>
             ))}
-          </select>
+          </SelectMenu>
         </label>
         <div className="fields">
           {[
@@ -406,17 +407,17 @@ export function Preview({ a, b }) {
           ].map(([key, label, choices]) => (
             <label key={key}>
               {label}
-              <select
+              <SelectMenu
                 aria-label={key === "bars" ? "Transition duration" : "Play on"}
                 value={options[key]}
-                onChange={(e) => change({ [key]: +e.target.value })}
+                onValueChange={(value) => change({ [key]: +value })}
               >
                 {choices.map((n) => (
                   <option key={n} value={n}>
                     {n} bars
                   </option>
                 ))}
-              </select>
+              </SelectMenu>
             </label>
           ))}
         </div>

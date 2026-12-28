@@ -10,7 +10,7 @@ let studioSmoke: URL? = {
     return URL(fileURLWithPath: CommandLine.arguments[option + 1], isDirectory: true)
 }()
 #endif
-final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
     var window: NSWindow!
     var web: WKWebView!
     let server = Process()
@@ -22,6 +22,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
     var smokeHome: URL?
     let pickerToken = UUID().uuidString
+    let titlebarButtons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
     #if TAAL_MAC_QA
     var studioSmokeStarted = false
     #endif
@@ -55,6 +56,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(self, name:"save")
+        config.userContentController.add(self, name:"dragWindow")
+        config.userContentController.addUserScript(WKUserScript(
+            source: "document.documentElement.classList.add('native-mac')",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pick")
         web = WKWebView(frame:.zero,configuration:config)
         web.uiDelegate = self
@@ -65,7 +71,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let frame = NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1440,height:900)
         let initialSize = NSSize(width: frame.width - 36, height: frame.height - 64)
         #endif
-        window = NSWindow(contentRect:NSRect(origin: .zero, size: initialSize), styleMask:[.titled,.closable,.resizable,.miniaturizable], backing:.buffered, defer:false)
+        window = NSWindow(contentRect:NSRect(origin: .zero, size: initialSize), styleMask:[.titled,.closable,.resizable,.miniaturizable,.fullSizeContentView], backing:.buffered, defer:false)
         #if TAAL_TRIAL
         window.title = "Srāva Pilot"
         #else
@@ -77,6 +83,10 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #else
         window.minSize = NSSize(width:940,height:620)
         #endif
+        window.delegate = self
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = false
         window.contentView = web
         window.center()
         #if !TAAL_TRIAL
@@ -90,6 +100,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps:true)
         }
+        alignWindowButtons()
         guard let resources = Bundle.main.resourceURL else { return fail("Missing resources.") }
         #if TAAL_TRIAL
         guard let bin = Bundle.main.executableURL?.deletingLastPathComponent().path,
@@ -227,6 +238,22 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             webView.load(URLRequest(url: origin))
         }
     }
+    func alignWindowButtons() {
+        guard !window.styleMask.contains(.fullScreen), let content = window.contentView else { return }
+        // Align the center of the native controls with the 44-point web header.
+        let center = NSPoint(x: 0, y: content.bounds.maxY - 22)
+        for kind in titlebarButtons {
+            guard let button = window.standardWindowButton(kind), let holder = button.superview else { continue }
+            let y = holder.convert(center, from: content).y - button.bounds.height / 2
+            button.setFrameOrigin(NSPoint(x: button.frame.minX, y: y.rounded()))
+        }
+    }
+    func windowDidResize(_ notification: Notification) {
+        alignWindowButtons()
+    }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        alignWindowButtons()
+    }
     func webView(_ webView: WKWebView,didFinish navigation: WKNavigation!) {
         #if TAAL_MAC_QA
         if let studioSmoke {
@@ -259,9 +286,25 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                     guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Library setup did not load.")}
                     webView.evaluateJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Skip for now').click()")
                     DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
-                        webView.evaluateJavaScript("document.body.textContent.includes('Import music to start your library.') && !document.querySelector('.trackrow')") { value,error in
-                            guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Crate Table did not load.")}
-                            print("Native WebKit opened an empty library after setup")
+                        webView.evaluateJavaScript("""
+                            (() => {
+                              const bar = document.querySelector('.top')?.getBoundingClientRect();
+                              return document.body.textContent.includes('Import music to start your library.')
+                                && !document.querySelector('.trackrow') && bar?.top === 0 && bar?.height === 44;
+                            })()
+                            """) { value,error in
+                            guard value as? Bool == true else {
+                                return self.fail(error?.localizedDescription ?? "The library or window bar did not load.")
+                            }
+                            let content = self.window.contentView!
+                            let aligned = self.titlebarButtons.allSatisfy { kind in
+                                guard let button = self.window.standardWindowButton(kind) else { return false }
+                                let point = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+                                let center = content.convert(point, from: button)
+                                return abs(content.bounds.maxY - center.y - 22) <= 0.5
+                            }
+                            guard aligned else { return self.fail("The native window buttons are out of alignment.") }
+                            print("Native WebKit opened the library with the unified window bar")
                             NSApp.terminate(nil)
                         }
                     }
@@ -378,6 +421,15 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         }.resume()
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "dragWindow" {
+            let sender = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, let origin,
+                  sender.host == origin.host, sender.port == origin.port, sender.protocol == origin.scheme,
+                  let event = NSApp.currentEvent, event.type == .leftMouseDown,
+                  event.window == window else { return }
+            window.performDrag(with: event)
+            return
+        }
         guard message.frameInfo.isMainFrame, let body=message.body as? [String:String],let data=body["data"],let name=body["filename"] else {return}
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name

@@ -41,7 +41,7 @@
   background: var(--control);
   color: var(--muted);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 .search:focus-within {
   border-color: var(--accent);
@@ -68,7 +68,7 @@
   padding: 5px 9px;
   font: 11px var(--mono-font);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--control);
   display: block;
   overflow: hidden;
@@ -87,7 +87,7 @@ nav button:not(.icon) {
   height: 35px;
   margin-top: 2px;
   font-weight: 500;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   color: var(--muted);
 }
 nav button:not(.icon):hover,
@@ -113,7 +113,7 @@ nav button small {
 .outline,
 .icon.outline {
   height: 32px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--control);
   border-color: var(--line);
   color: var(--white);
@@ -175,14 +175,14 @@ nav button small {
   padding: 3px;
   background: var(--deck);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 .modes .mode {
   height: 27px;
   padding-inline: 8px;
   gap: 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font-size: 12px;
@@ -204,7 +204,7 @@ nav button small {
   color: var(--active-ink);
   background: var(--active);
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   font-size: 11px;
   max-width: 100%;
   overflow: hidden;
@@ -268,7 +268,7 @@ nav button small {
 }
 .art,
 .overlay {
-  border-radius: 7px;
+  border-radius: var(--radius-control);
 }
 .trackrow .col-cues {
   font-family: var(--mono-font);
@@ -412,7 +412,7 @@ nav button small {
 }
 .table:not(.grid) {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--side);
   margin-bottom: 16px;
 }
@@ -429,7 +429,7 @@ nav button small {
   gap: 12px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--control);
 }
 .cover-tile:hover {
@@ -564,7 +564,7 @@ nav button small {
   min-width: 0;
   height: 28px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--radius-badge);
   background: var(--deck);
   color: var(--secondary);
   cursor: crosshair;
@@ -670,7 +670,7 @@ nav button small {
   width: 64px;
   height: 64px;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
 }
 .track-identity .names strong {
   font: 600 18px / 24px var(--title-font);
@@ -694,7 +694,7 @@ nav button small {
   padding: 12px;
   border: 1px solid var(--line);
   background: var(--control);
-  border-radius: 6px;
+  border-radius: var(--radius-panel);
   margin-bottom: 16px;
 }
 .metrics b {
@@ -762,7 +762,7 @@ nav button small {
   padding: 8px;
   margin-top: 4px;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-panel);
   background: var(--control);
 }
 .quick-match .mini:hover {
@@ -794,7 +794,7 @@ footer {
   width: 40px;
   height: 40px;
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
 }
 .transport {
   gap: 4px;
@@ -810,7 +810,7 @@ footer {
 .wave {
   height: 40px;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-badge);
   background: var(--control);
 }
 .now-metrics {
@@ -832,7 +832,7 @@ footer {
 .timeline {
   padding: 14px;
   background: var(--side);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   border: 1px solid var(--line);
   margin-bottom: 9px;
 }
@@ -914,7 +914,7 @@ footer {
 .suggestions button[aria-label^="Preview"] {
   background: #92dcff11;
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   color: var(--secondary);
   gap: 5px;
 }
@@ -988,12 +988,10 @@ dialog::backdrop {
   backdrop-filter: blur(8px);
 }
 dialog input:not([type="checkbox"]),
-select,
-.cue input,
-.explore-select select {
+.cue input {
   background: var(--deck);
   border-color: #ffffff1a;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 dialog:has(.mix-tape) {
   width: min(735px, 95vw);
@@ -1037,7 +1035,7 @@ dialog:has(.mix-tape) {
 .mix-score {
   font-size: 11px;
 }
-.mix-tape + .fields select {
+.mix-tape + .fields .select-trigger {
   width: 100%;
   min-height: 32px;
 }
@@ -1114,7 +1112,7 @@ dialog:has(.mix-tape) section {
   padding: 12px;
   background: #ffffff05;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius-panel);
 }
 .mix-deck .mini {
   padding: 0;
@@ -1148,7 +1146,7 @@ dialog:has(.mix-tape) section {
   margin: 16px 0;
   background: var(--deck);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   padding: 12px;
 }
 .mix-legend {
@@ -1158,7 +1156,7 @@ dialog:has(.mix-tape) section {
   position: relative;
   margin: 10px 0 0;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background: repeating-linear-gradient(
     90deg,
     #ffffff13 0 1px,
@@ -1265,7 +1263,7 @@ dialog:has(.mix-tape) section {
   .mix-tape progress {
     margin-bottom: 4px;
   }
-  .mix-tape + .fields select {
+  .mix-tape + .fields .select-trigger {
     min-height: 28px;
     padding-block: 3px;
   }
@@ -1282,11 +1280,6 @@ dialog:has(.mix-tape) .actions {
   margin-top: 9px;
   gap: 10px;
   flex-wrap: wrap;
-}
-@media (max-width: 1200px) {
-  .now-metrics {
-    display: none;
-  }
 }
 @media (max-height: 790px) {
   nav h4,
@@ -1406,8 +1399,7 @@ dialog:has(.mix-tape) .actions {
 }
 @media (max-width: 610px) {
   :root {
-    --bottom: 106px;
-    --top: 56px;
+    --bottom: 114px;
     --pad: 10px;
   }
   .shell.narrow {
