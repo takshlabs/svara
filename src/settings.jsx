@@ -1,12 +1,13 @@
+import { SelectMenu } from "./select-menu";
 import { useRef, useState } from "react";
 import {
-  Check,
   Download,
   RotateCcw,
   Palette,
   Database,
   Keyboard,
 } from "lucide-react";
+import { Check } from "./brand/icons";
 import { api, Button, Modal, useApp, modKey } from "./common";
 import { appearance, styles, fonts } from "./appearance.mjs";
 import { MatchRulesSwitch } from "./match-rules";
@@ -51,16 +52,16 @@ function Appearance() {
       </div>
       <label className="style-font">
         Interface font
-        <select
+        <SelectMenu
           value={look.font}
-          onChange={(e) => updateLook({ ...look, font: e.target.value })}
+          onValueChange={(value) => updateLook({ ...look, font: value })}
         >
           {Object.entries(fonts).map(([id, name]) => (
             <option key={id} value={id}>
               {name}
             </option>
           ))}
-        </select>
+        </SelectMenu>
       </label>
     </div>
   );
@@ -117,7 +118,7 @@ function NextTrackRules() {
     <>
       <h3>Next-track rules</h3>
       <p>
-        Classic ranks matches with Svara's rules. Learned tunes the ranking to
+        Classic ranks matches with Srāva's rules. Learned tunes the ranking to
         the order you play tracks in your playlists.
       </p>
       <MatchRulesSwitch />
@@ -156,9 +157,11 @@ function NextTrackRules() {
   );
 }
 
+import { AccountSettings } from "./account";
+import { UserRound } from "lucide-react";
 export function SettingsDialog() {
-  const { library, job, measureAudio } = useApp();
-  const [section, setSection] = useState("Appearance");
+  const { library, job, measureAudio, account, modal } = useApp();
+  const [section, setSection] = useState(modal?.section || "Appearance");
   const [saving, setSaving] = useState(false);
   const [backupError, setBackupError] = useState("");
   const preparing = useRef(false);
@@ -189,6 +192,7 @@ export function SettingsDialog() {
         aria-label="Settings sections"
       >
         {[
+          ...(account.enabled ? [["Account", UserRound]] : []),
           ["Appearance", Palette],
           ["Library", Database],
           ["Shortcuts", Keyboard],
@@ -203,7 +207,7 @@ export function SettingsDialog() {
           </button>
         ))}
       </div>
-      {section === "Appearance" ? (
+      {section === "Account" ? <AccountSettings /> : section === "Appearance" ? (
         <Appearance />
       ) : section === "Library" ? (
         <>
@@ -243,7 +247,7 @@ export function SettingsDialog() {
             Shift + click · Select a range
           </p>
           <p>
-            Svara {version} · Local analysis
+            Srāva {version} · Local analysis
             <br />
             Genre, mood and cue positions are estimates.
           </p>

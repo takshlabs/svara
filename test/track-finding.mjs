@@ -209,7 +209,8 @@ try {
         .waitFor();
       await button("Clear track search", classic).click();
       await button("Favorites only", classic).click();
-      await classic.getByLabel("Sort tracks to add").selectOption("recent");
+      await classic.getByRole("combobox", { name: "Sort tracks to add" }).click();
+      await page.getByRole("option", { name: "Recently added", exact: true }).click();
       assert.equal(
         await classic.locator(".set-pick strong").first().textContent(),
         special[2],
@@ -222,7 +223,7 @@ try {
   await scenario(
     "Library and picker agree on normalized track search",
     async () => {
-      await button("Svara home").click();
+      await button("Srāva home").click();
       await topSearch.fill("after-hours remix bjork");
       await page
         .locator(".cover-tile")

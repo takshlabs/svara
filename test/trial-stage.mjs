@@ -44,4 +44,4 @@ try {
  }
  }
  console.log('Trial checks passed:',browser.browserType().name());
-}finally{await browser?.close();child?.kill();rmSync(root,{recursive:true,force:true});}
+}finally{await browser?.close();if(child&&child.exitCode===null&&child.signalCode===null){child.kill();await once(child,'exit');}rmSync(root,{recursive:true,force:true});}

@@ -118,7 +118,7 @@ function Close-Svara($process) {
 if ($env:SVARA_PILOT_QA_CODE -notmatch '^[a-f0-9-]{36}$') { throw 'A QA access code is required' }
 $app = Start-Process -FilePath $exe -PassThru
 try {
-    $null = Find-SvaraElement 'Activate Svara Pilot'
+    $null = Find-SvaraElement ("Activate Sr" + [char]0x0101 + "va Pilot")
     $entry = Find-SvaraElement 'Access code' $types::Edit
     $entry.GetCurrentPattern($value).SetValue('00000000-0000-0000-0000-000000000000')
     Click-SvaraButton 'Activate'

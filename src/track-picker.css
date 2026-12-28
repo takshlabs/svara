@@ -7,7 +7,7 @@
   padding: 0;
 }
 .track-picker.set-picks {
-  width: clamp(310px, 31%, 390px);
+  width: clamp(310px, 27%, 520px);
   flex: 0 0 auto;
 }
 .track-picker.suggestions {
@@ -75,7 +75,7 @@
 }
 .pick-controls > .btn,
 .pick-controls > .icon,
-.pick-controls select {
+.pick-controls .select-trigger {
   min-height: 30px;
 }
 .pick-controls button[aria-pressed="true"] {
@@ -83,7 +83,7 @@
   background: var(--active);
   border-color: var(--accent);
 }
-.pick-controls select {
+.pick-controls .select-trigger {
   min-width: 0;
   flex: 1;
   padding: 3px 6px;

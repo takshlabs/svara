@@ -78,30 +78,33 @@ export function ticks([lo, hi], metric, count) {
     out.push(rounded(i * step));
   return out;
 }
-export function inRange(p, range) {
+// Raw observations use a/b. Rendered marks use canvas x/y.
+export function inRange({ a, b, x = a, y = b }, range) {
   return (
-    p.a >= range.x[0] &&
-    p.a <= range.x[1] &&
-    p.b >= range.y[0] &&
-    p.b <= range.y[1]
+    x >= range.x[0] && x <= range.x[1] && y >= range.y[0] && y <= range.y[1]
   );
 }
-export function zoomRange(points, range) {
-  const bound = (axis, limits) => {
+export function zoomRange(points, range, xMetric, yMetric) {
+  const bound = (axis, limits, metric) => {
     const values = points.map((p) => p[axis]),
       lo = Math.min(...values),
       hi = Math.max(...values);
-    const pad = Math.max((hi - lo) * 0.065, (limits[1] - limits[0]) * 0.045);
+    // Leave space for ±0.18 energy jitter, even after repeated zooms.
+    const pad = Math.max(
+      (hi - lo) * 0.065,
+      (limits[1] - limits[0]) * 0.045,
+      metric === "energy" ? 0.25 : 0.000001,
+    );
     return [Math.max(limits[0], lo - pad), Math.min(limits[1], hi + pad)];
   };
   return points.length
-    ? { x: bound("a", range.x), y: bound("b", range.y) }
+    ? { x: bound("a", range.x, xMetric), y: bound("b", range.y, yMetric) }
     : range;
 }
 export function bucketPoints(points, project, size) {
   const buckets = new Map();
   for (const p of points) {
-    const [x, y] = project(p.a, p.b);
+    const [x, y] = project(p.a, p.b, p);
     const key = Math.floor(x / size) + ":" + Math.floor(y / size);
     let bucket = buckets.get(key);
     if (!bucket) {

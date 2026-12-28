@@ -1,17 +1,16 @@
 import { build } from "esbuild";
-import { cpSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 cpSync("public", "dist", { recursive: true });
-for (const family of ["outfit", "geist-mono", "inter", "jetbrains-mono"]) {
+for (const family of ["outfit", "geist-mono"]) {
   cpSync(
     `node_modules/@fontsource-variable/${family}/LICENSE`,
     `dist/${family}-LICENSE.txt`,
   );
 }
-cpSync("node_modules/@fontsource/silkscreen/LICENSE", "dist/silkscreen-LICENSE.txt");
 await build({
   entryPoints: ["src/app.jsx"],
   bundle: true,
-  loader: { ".woff2": "file" },
+  loader: { ".woff2": "file", ".svg": "dataurl" },
   assetNames: "[name]",
   external: ["/aeonik-fono-regular.otf"],
   minify: true,
@@ -20,3 +19,11 @@ await build({
   jsx: "automatic",
   target: ["safari17", "chrome116"],
 });
+
+// The commercial interface font is optional in local checkouts.
+if (!existsSync("public/aeonik-fono-regular.otf")) {
+  const css = readFileSync("dist/app.css", "utf8");
+  writeFileSync("dist/app.css", css
+    .replace(/@font-face\{[^}]*aeonik-fono[^}]*\}/i, "")
+    .replaceAll("Aeonik Fono", "Outfit"));
+}

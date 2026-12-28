@@ -42,13 +42,17 @@ try {
     [979, 915],
     [980, 788],
     [1220, 1028],
-    [1221, 997],
-    [1503, 1279],
-    [1504, 1280],
-    [1663, 1439],
-    [1664, 1440],
-    [1920, 1696],
-    [2560, 2336],
+    [1221, 965],
+    [1503, 1247],
+    [1504, 1248],
+    [1535, 1279],
+    [1536, 1280],
+    [1663, 1407],
+    [1664, 1408],
+    [1695, 1439],
+    [1696, 1440],
+    [1920, 1664],
+    [3272, 3016],
   ];
   const failures = [];
   for (const mode of [
@@ -103,7 +107,6 @@ try {
         const rail = box(".scatter-explorer .explore-rail-header");
         return {
           width: frame.width,
-          usable: document.querySelector(selector).clientWidth,
           aligned: frame.x === heading.x && frame.width === heading.width,
           overflow: [...new Set(overflow)],
           map: map?.width,
@@ -115,7 +118,8 @@ try {
           ),
         };
       }, target);
-      const expected = workspace - 28;
+      const margin = workspace < 768 ? 16 : workspace < 1280 ? 20 : workspace < 1440 ? 24 : 32;
+      const expected = workspace - 2 * margin;
       if (
         result.width !== expected ||
         !result.aligned ||
@@ -125,7 +129,7 @@ try {
           (result.bar !== workspace < 1280 ||
             Math.abs(
               result.map -
-                (workspace < 1280 ? expected : ((expected + 24) * 2) / 3 - 24),
+                (workspace < 1280 ? expected : expected - Math.max(320, Math.min(520, expected * .28)) - 24),
             ) > 1))
       )
         failures.push({ mode, width, result });
@@ -135,7 +139,7 @@ try {
           .evaluateAll((items) =>
             items.map((item) => item.getBoundingClientRect()),
           );
-        const cols = result.usable < 576 ? 1 : result.usable < 1152 ? 2 : 4;
+        const cols = Math.max(1, Math.floor((expected + 16) / 288));
         assert.equal(cards.filter((c) => c.y === cards[0].y).length, cols);
         assert.equal(cards[cols].y - cards[0].y, 280);
       }
@@ -144,7 +148,7 @@ try {
           (await page.locator(".trackrow").first().boundingBox()).height,
           40,
         );
-      if ([320, 832, 1504, 1664].includes(width))
+      if ([320, 832, 1504, 1664, 3272].includes(width))
         await page.screenshot({
           path: join(temp, mode + width + ".png"),
           animations: "disabled",

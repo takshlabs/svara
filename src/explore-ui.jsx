@@ -1,12 +1,10 @@
+import { SelectMenu } from "./select-menu";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
-  ChevronDown,
   Maximize2,
-  Pause,
-  Play,
-  Plus,
 } from "lucide-react";
+import { Pause, Play, Plus } from "./brand/icons";
 import { Art } from "./art";
 import { Button, KeyTag, time, useApp } from "./common";
 
@@ -41,16 +39,11 @@ export function FieldSelect({ label, value, options, onChange }) {
   return (
     <label className="explore-select">
       <span>{label}</span>
-      <div>
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
-          {options.map(([v, text]) => (
-            <option key={v} value={v}>
-              {text}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={12} />
-      </div>
+      <SelectMenu value={value} onValueChange={onChange}>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>{text}</option>
+        ))}
+      </SelectMenu>
     </label>
   );
 }
@@ -102,6 +95,7 @@ export function SelectedTrack({
   label = "Selected track",
   children,
   connect,
+  actions,
 }) {
   const { select, setPanel, setModal } = useApp();
   return (
@@ -127,7 +121,7 @@ export function SelectedTrack({
       </div>
       <TrackFacts track={track} />
       {children}
-      <div className="explore-track-buttons">
+      {actions || <div className="explore-track-buttons">
         <PlayTrack
           track={track}
           className="primary"
@@ -150,7 +144,7 @@ export function SelectedTrack({
             onClick={connect}
           />
         )}
-      </div>
+      </div>}
     </section>
   );
 }

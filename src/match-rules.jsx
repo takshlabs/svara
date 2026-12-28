@@ -1,4 +1,4 @@
-// Choose between the two forks of next-track rules: Classic (Svara's own match
+// Choose between the two forks of next-track rules: Classic (Srāva's own match
 // score) and Learned (weights learned from the DJ's ordered playlists).
 import { useEffect, useMemo, useState } from "react";
 import { api, useApp } from "./common";
@@ -59,7 +59,7 @@ function useRules(tracks, active) {
 }
 
 // Tracks to mix after t, best first, by the chosen rules, one copy per song. Classic
-// keeps Svara's own order.
+// keeps Srāva's own order.
 export function useRankedMatches(t, tracks, active) {
   const { songOf } = useApp();
   const { fork, ctx } = useRules(tracks, active);
@@ -115,7 +115,7 @@ export function MatchRulesSwitch() {
       aria-label="Next-track rules"
     >
       {[
-        ["classic", "Classic", "Svara's rules"],
+        ["classic", "Classic", "Srāva's rules"],
         [
           "learned",
           "Learned",

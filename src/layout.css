@@ -50,6 +50,7 @@
 }
 .workspace > * {
   --columns: 4;
+  --margin: 16px;
   --gutter: 16px;
   --section: 24px;
   --card: 16px;
@@ -57,6 +58,7 @@
 @container workspace (min-width: 768px) {
   .workspace > * {
     --columns: 8;
+    --margin: 20px;
     --gutter: 24px;
     --section: 32px;
     --card: 24px;
@@ -65,7 +67,13 @@
 @container workspace (min-width: 1280px) {
   .workspace > * {
     --columns: 12;
+    --margin: 24px;
     --section: 48px;
+  }
+}
+@container workspace (min-width: 1440px) {
+  .workspace > * {
+    --margin: 32px;
   }
 }
 .workspace
@@ -80,7 +88,7 @@
     .library-loading,
     .set-board:not(.expanded)
   ) {
-  width: calc(100% - 2 * var(--inset));
+  width: calc(100% - 2 * var(--margin));
   max-width: none;
   margin-inline: auto;
   padding-inline: 0;
@@ -173,7 +181,7 @@
 }
 .workspace .source-view {
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 16px var(--gutter);
   align-content: start;
   align-items: stretch;
@@ -204,15 +212,8 @@
 .source-view .path {
   overflow-wrap: anywhere;
 }
-@container workspace (min-width: 768px) {
-  .source-view > :is(.source-card, .source-folder) {
-    grid-column: span 4;
-  }
-}
-@container workspace (min-width: 1280px) {
-  .source-view > :is(.source-card, .source-folder) {
-    grid-column: span 6;
-  }
+.workspace .source-view > :is(.source-card, .source-folder) {
+  grid-column: auto;
 }
 .style-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 144px), 1fr));
@@ -311,22 +312,23 @@
 }
 @container workspace (min-width: 1280px) {
   .workspace .explorer {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 28%, 520px);
     grid-template-rows: minmax(440px, 1fr);
   }
   .scatter-explorer .browse-map {
     display: none;
   }
   .explorer > .explore-main {
-    grid-column: span 8;
+    grid-column: 1;
   }
   .explorer > .explore-rail {
-    grid-column: span 4;
+    grid-column: 2;
   }
 }
 
 @container workspace (min-width: 1000px) {
   .workspace .builder {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 36%, 620px);
     gap: var(--gutter);
     padding-bottom: 16px;
   }

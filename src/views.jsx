@@ -1,27 +1,31 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
+import { SelectMenu } from "./select-menu";
+import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import {
-  Plus,
   BookmarkCheck,
-  Check,
-  MoreHorizontal,
   ListPlus,
-  Flag,
   ChartColumn,
-  Play,
-  Pause,
-  AudioLines,
-  GripVertical,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   Trash2,
   ChevronDown,
   Sparkles,
   Download,
   Pencil,
-  X,
   ChevronRight,
 } from "lucide-react";
+import {
+  Plus,
+  Flag,
+  Play,
+  Pause,
+  Check,
+  MoreHorizontal,
+  AudioLines,
+  GripVertical,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  X,
+} from "./brand/icons";
 import {
   useApp,
   Button,
@@ -40,6 +44,7 @@ import { useSize } from "./explore-ui";
 import { onePerSong } from "./copies.mjs";
 import { match, describe, harmony } from "./music.mjs";
 import { TrackPicker } from "./track-picker";
+import { WaveBars, lightWaveform } from "./waveform";
 const signalWidth = 288;
 const strongMatch = 85;
 
@@ -69,25 +74,20 @@ function VinylPlayhead({ track, scale }) {
 }
 
 function Signal({ t, vinyl = false }) {
-  const { seek, selected } = useApp();
-  const d = useMemo(
-    () =>
-      Array.from(atob(t.overview || ""), (s, i) => {
-        const v = Math.max(1, 13 * Math.pow(s.charCodeAt(0) / 100, 1.45));
-        return (
-          "M" +
-          (i * 3 + 1) +
-          " " +
-          (14 - v).toFixed(1) +
-          "v" +
-          (2 * v).toFixed(1)
-        );
-      }).join(""),
-    [t.overview],
-  );
+  const { seek, selected, look, requestWaveform } = useApp();
+  const ref = useRef();
+  useEffect(() => {
+    if (!ref.current || t.rgbOverview || !t.path || t.away) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) requestWaveform(t);
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [t.id, t.path, t.rgbOverview, t.away, requestWaveform]);
   const scale = t.duration ? signalWidth / t.duration : 0;
   return (
     <button
+      ref={ref}
       className={vinyl ? "vinyl-signal" : "col-signal"}
       type="button"
       title="Play from waveform"
@@ -126,7 +126,8 @@ function Signal({ t, vinyl = false }) {
             )}
           </>
         )}
-        <path d={d} stroke="currentColor" strokeWidth={2} />
+        <WaveBars colors={t.rgbOverview} levels={t.rgbOverview ? undefined : t.overview}
+          width={signalWidth} height={28} light={lightWaveform(look.style)} />
         {t.cues.map((c, i) => (
           <line
             key={i}
@@ -225,6 +226,7 @@ function VinylMeta({ track }) {
 
 export function Rows({ rows }) {
   const {
+    page,
     select,
     selected,
     playing,
@@ -244,6 +246,8 @@ export function Rows({ rows }) {
     [top, setTop] = useState(0);
   const grid = layout === "grid",
     dense = layout === "dense";
+  const allTracks = page === "all" && !grid;
+  const [tooltip, setTooltip] = useState(null);
   const [touch, setTouch] = useState(
     () => matchMedia("(pointer: coarse)").matches,
   );
@@ -255,14 +259,26 @@ export function Rows({ rows }) {
   }, []);
   const gap = grid ? 16 : 0;
   // A vinyl card needs room for the waveform and the transport controls.
-  const columns = !grid || width < 576 ? 1 : width < 1152 ? 2 : 4;
+  const columns = grid ? Math.max(1, Math.floor((width + gap) / (272 + gap))) : 1;
   const size = grid ? 264 + gap : dense ? (touch ? 48 : 40) : 56;
   const anchor = useRef(null);
   useEffect(() => {
     ref.current?.scrollTo(0, 0);
     setTop(0);
+    setTooltip(null);
     anchor.current = null;
   }, [sorting, terms, filters]);
+  // Preserve the top track when the gallery reflows after a resize or panel toggle.
+  const lastColumns = useRef(columns);
+  useLayoutEffect(() => {
+    const current = ref.current;
+    if (current && lastColumns.current !== columns) {
+      const index = Math.floor(current.scrollTop / size) * lastColumns.current;
+      current.scrollTop = Math.floor(index / columns) * size;
+      setTop(current.scrollTop);
+    }
+    lastColumns.current = columns;
+  }, [columns, size, ref]);
   const offset = Math.max(0, Math.floor(top / size) - 5) * columns;
   const count = Math.max(24, (Math.ceil(height / size) + 11) * columns);
   const checked = new Set(checks);
@@ -292,14 +308,35 @@ export function Rows({ rows }) {
       checked.has(id) ? checks.filter((x) => x !== id) : checks.concat(id),
     );
   }
+  function showTooltip(event) {
+    const label = event.target.closest("[data-truncate]");
+    if (event.pointerType === "touch" || !label || label.scrollWidth <= label.clientWidth) return;
+    const box = label.getBoundingClientRect();
+    const above = box.bottom > window.innerHeight - 64;
+    setTooltip({
+      text: label.textContent,
+      above,
+      top: above ? box.top - 5 : box.bottom + 5,
+      left: Math.max(8, Math.min(box.left, window.innerWidth - 348)),
+    });
+  }
+  function hideTooltip(event) {
+    if (event.target.closest("[data-truncate]")) setTooltip(null);
+  }
   return (
     <div
-      className={"table " + layout}
+      className={"table " + layout + (allTracks ? " all-tracks" : "")}
       role="region"
       aria-label={grid ? "Track gallery" : "Track list"}
       tabIndex={0}
       ref={ref}
-      onScroll={(e) => setTop(e.currentTarget.scrollTop)}
+      onScroll={(e) => {
+        setTop(e.currentTarget.scrollTop);
+        if (allTracks) setTooltip(null);
+      }}
+      onPointerOver={allTracks ? showTooltip : undefined}
+      onPointerOut={allTracks ? hideTooltip : undefined}
+      onPointerDown={allTracks ? () => setTooltip(null) : undefined}
     >
       {!grid && (
         <div className="row thead">
@@ -409,6 +446,10 @@ export function Rows({ rows }) {
             >
               {checked.has(t.id) ? (
                 <Check size={16} />
+              ) : active && allTracks ? (
+                <span className="row-equalizer" data-playing={playing} aria-hidden="true">
+                  <i /><i /><i />
+                </span>
               ) : active && playing ? (
                 <AudioLines size={17} />
               ) : grid ? (
@@ -418,6 +459,22 @@ export function Rows({ rows }) {
               )}
             </button>
           );
+          const shortcuts = allTracks && (
+            <span className="row-tools" onClick={(event) => event.stopPropagation()}>
+              <Button icon={Flag} label={"Cues for " + t.title} onClick={() => {
+                select(t);
+                setTab("Cues");
+                setPanel(true);
+              }} />
+              {!t.demo && <Button icon={ChartColumn} label={"Analysis for " + t.title} onClick={() => {
+                select(t);
+                setTab("Analysis");
+                setPanel(true);
+              }} />}
+              <Button icon={ListPlus} label={"Add to list: " + t.title}
+                onClick={() => setModal({ type: "add", ids: [t.id] })} />
+            </span>
+          );
           return (
             <div
               className={
@@ -426,6 +483,7 @@ export function Rows({ rows }) {
                 (checked.has(t.id) ? "checked" : "")
               }
               key={t.id + ":" + i}
+              aria-current={allTracks && active ? true : undefined}
               style={{
                 top: grid ? undefined : size * i,
                 height: size - gap,
@@ -434,9 +492,7 @@ export function Rows({ rows }) {
                 position: grid ? "relative" : "absolute",
               }}
               draggable
-              onDragStart={(e) =>
-                dragTracks(e, checked.has(t.id) ? checks : [t.id])
-              }
+              onDragStart={(e) => dragTracks(e, checked.has(t.id) ? checks : [t.id])}
               onClick={(e) => choose(e, i, t)}
               onDoubleClick={(e) => {
                 if (!e.target.closest("button")) toggle(t);
@@ -457,7 +513,7 @@ export function Rows({ rows }) {
                       }}
                     >
                       <strong title={t.title}>{t.title}</strong>
-                      <small title={t.artist}>{t.artist}</small>
+                      <small title={t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
                     </button>
                     <div className="cover-actions">
                       {number}
@@ -487,7 +543,7 @@ export function Rows({ rows }) {
                 <>
                   {number}
                   <div className="trackcell">
-                    <Track t={t} />
+                    <Track t={t} truncationTooltip={allTracks} />
                     <button
                       className="overlay"
                       aria-label={"Play " + t.title}
@@ -499,23 +555,25 @@ export function Rows({ rows }) {
                   </div>
                   <Signal t={t} />
                   <span className="col-bpm">{t.bpm || "—"}</span>
-                  <span>
+                  <span className="col-key">
                     <KeyTag t={t} />
                   </span>
                   <span
                     className="energy"
                     title={"Energy " + t.energy + " / 10"}
                   >
-                    {Array.from({ length: 10 }, (_, k) => (
-                      <i key={k} className={k < t.energy ? "lit" : ""} />
-                    ))}
+                    <span className="energy-bars" aria-hidden="true">
+                      {Array.from({ length: 10 }, (_, k) => (
+                        <i key={k} className={k < t.energy ? "lit" : ""} />
+                      ))}
+                    </span>
                     <small>{t.energy}</small>
                   </span>
                   <span className="col-dance" title={`Danceability ${t.dance} / 10`}>
                     <span className="dance-blocks" aria-hidden="true" style={{ "--dance": t.dance }} />
                     {t.dance}
                   </span>
-                  <span className="col-genre" title={t.genre}>
+                  <span className="col-genre" data-truncate={allTracks || undefined} title={allTracks ? undefined : t.genre}>
                     {t.genre}
                   </span>
                   <span className="col-mood" title={t.mood}>{t.mood}</span>
@@ -524,30 +582,33 @@ export function Rows({ rows }) {
                   </span>
                   <span className="col-cues">
                     {t.cues.length}
-                    <span className="row-tools" onClick={e => e.stopPropagation()}>
-                      <Button icon={Flag} label={"Cues for " + t.title} onClick={() => {
-                        select(t);
-                        setTab("Cues");
-                        setPanel(true);
-                      }} />
-                      {!t.demo && <Button icon={ChartColumn} label={"Analysis for " + t.title} onClick={() => {
-                        select(t);
-                        setTab("Analysis");
-                        setPanel(true);
-                      }} />}
-                      <Button icon={ListPlus} label={"Add to list: " + t.title}
-                        onClick={() => setModal({ type: "add", ids: [t.id] })} />
-                    </span>
+
                   </span>
                   <span className="col-duration">{time(t.duration)}</span>
-                  <Fav t={t} />
-                  {actions}
+                  {allTracks ? (
+                    <span className="row-actions">
+                      {shortcuts}
+                      <Fav t={t} />
+                      {actions}
+                    </span>
+                  ) : <><Fav t={t} />{actions}</>}
                 </>
               )}
             </div>
           );
         })}
       </div>
+      {tooltip && createPortal(
+        <span
+          className="track-tooltip"
+          aria-hidden="true"
+          data-above={tooltip.above}
+          style={{ left: tooltip.left, top: tooltip.top }}
+        >
+          {tooltip.text}
+        </span>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -581,18 +642,18 @@ export function Groups({ rows }) {
     <div className="scroll content">
       <div className="controls">
         Group by
-        <select
+        <SelectMenu
           aria-label="Group by"
           value={field}
-          onChange={(e) => {
-            setField(e.target.value);
+          onValueChange={(value) => {
+            setField(value);
             setOpen(new Map());
           }}
         >
           {["energy", "bpm", "mood", "genre", "key", "artist"].map((k) => (
             <option key={k}>{k}</option>
           ))}
-        </select>
+        </SelectMenu>
       </div>
       {[...groups].map(([v, ts]) => (
         <details
@@ -651,6 +712,8 @@ export function Groups({ rows }) {
 }
 // Width follows file duration. Height shows the energy estimate.
 function SetTimeline({ tracks, chapters, selectChapter }) {
+  const { look } = useApp();
+  const isLight = lightWaveform(look.style);
   const { selected, select, library } = useApp();
   const [hover, setHover] = useState(null);
   const positions = chapters.flatMap((c, i) => c.ids.map(() => i));
@@ -687,14 +750,8 @@ function SetTimeline({ tracks, chapters, selectChapter }) {
               preserveAspectRatio="none"
               aria-hidden="true"
             >
-              <path
-                stroke="currentColor"
-                strokeWidth="2"
-                d={Array.from(atob(t.overview || ""), (s, j) => {
-                  const h = Math.max(1, s.charCodeAt(0) * 0.47);
-                  return "M" + (j * 3 + 1) + " 48v-" + h.toFixed(1);
-                }).join("")}
-              />
+              <WaveBars colors={t.rgbOverview} levels={t.rgbOverview ? undefined : t.overview}
+                width={288} height={48} baseline={48} light={isLight} />
             </svg>
           </button>
         ))}
@@ -777,16 +834,16 @@ export function SetView({ list }) {
           <span className="spacer" />
           <label>
             Target energy{" "}
-            <select
+            <SelectMenu
               value={c.target || 0}
-              onChange={(e) => update({ target: +e.target.value })}
+              onValueChange={(value) => update({ target: +value })}
             >
               {Array.from({ length: 11 }, (_, i) => (
                 <option value={i} key={i}>
                   {i || "Any"}
                 </option>
               ))}
-            </select>
+            </SelectMenu>
           </label>
           <Button
             icon={Download}

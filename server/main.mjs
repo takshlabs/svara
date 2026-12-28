@@ -1,3 +1,6 @@
+import { Account } from "./account.mjs";
+import { Sync } from "./sync.mjs";
+import { access, changeAllowed } from "./policy.mjs";
 import http from "node:http";
 import { createReadStream } from "node:fs";
 import { join, extname, basename, dirname, isAbsolute } from "node:path";
@@ -15,11 +18,14 @@ import { killChildren, limiter, run } from "./processes.mjs";
 import { canRestoreLibrary, exportLibrary, restoreLibrary } from "./library-transfer.mjs";
 import { describe as describeLearn, learnInWorker, learnSettings } from "./learning.mjs";
 const conversions = new Map();
+const waveJobs = new Map();
+const measureWave = limiter(1);
 // Replaced after each stop so work can resume if the pilot is activated again.
 let pilotWork = new AbortController();
 // Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
 const conversionSlot = limiter(2);
 async function fallback(t) {
+  if (t.away) throw Error("Track is unavailable");
   if (t.demo) return library.source(t);
   const dest = join(root, "audio", t.id + ".m4a");
   // Reuse a transcode only while it is at least as new as its source.
@@ -81,14 +87,31 @@ const dataDir = mac
   ? join(homedir(), "Library/Application Support")
   : process.env.LOCALAPPDATA || join(homedir(), ".local/share");
 const previousLibrary = join(dataDir, "Taalsamhit");
-const root = process.env.TAAL_HOME || (existsSync(join(previousLibrary, "library.sqlite"))
+const dataRoot = process.env.TAAL_HOME || (existsSync(join(previousLibrary, "library.sqlite"))
   ? previousLibrary
   : join(dataDir, "Svara"));
+// A local preview must never connect the pilot library to a test account.
+const root = process.env.TAAL_PARENT && process.env.SVARA_CLOUD_URL?.startsWith("http://127.0.0.1:")
+  ? join(dataRoot, "Preview-0.8.0") : dataRoot;
 const library = new Library(root),
   uploads = new Map(),
   sources = new Map(),
   sourceTokens = new Map();
 let backup, preparingBackup = false, restoring = false, reviewing = 0, learning = false;
+const account = new Account({ dir: root, cloud: process.env.SVARA_CLOUD_URL,
+  site: process.env.SVARA_SITE_URL, passKey: process.env.SVARA_PASS_KEY });
+const sync = account.enabled ? new Sync({ library, account }) : null;
+account.startTimers((ok) => { if (!ok) stopPilotWork(); });
+startSync();
+// Pulling lists during initial setup would prevent the user from restoring a backup.
+function startSync() {
+  if (!library.setting("setupPending")) sync?.start();
+}
+function accountInfo() {
+  if (!account.enabled) return { enabled: false };
+  return { enabled: true, signedIn: !!account.token, email: account.user?.email,
+    entitlement: account.status(), offline: account.offline, site: account.site, sync: sync.status() };
+}
 function releaseBackup(item) {
   if (!item) return;
   item.expired = true;
@@ -288,6 +311,12 @@ const server = http.createServer(async (req, res) => {
     const { pathname: p, searchParams: q } = new URL(req.url, origin);
     // Only the trial packager injects this middleware.
     if (typeof trialGate !== "undefined" && await trialGate(req, res, p, root, body, stopPilotWork)) return;
+    const deny = () => {
+      res.writeHead(402, { "Content-Type": "application/json" });
+      res.end(req.method === "POST" ? JSON.stringify({ error: account.blockedMessage(), code: "plan" }) : "");
+    };
+    const blocked = () => !account.entitled() && access(req.method, p) === "blocked";
+    if (blocked()) return deny();
     if (p === "/library-backup" && (req.method === "GET" || req.method === "HEAD")) {
       if (!backup || q.get("id") !== backup.id) {
         res.writeHead(404);
@@ -309,12 +338,11 @@ const server = http.createServer(async (req, res) => {
         "/app.js",
         "/app.css",
         "/logo.svg",
+        "/favicon.svg",
         "/aeonik-fono-regular.otf",
-        "/inter-latin-wght-normal.woff2",
-        "/jetbrains-mono-latin-wght-normal.woff2",
-        "/silkscreen-latin-400-normal.woff2",
         "/outfit-latin-wght-normal.woff2",
         "/geist-mono-latin-wght-normal.woff2",
+        "/JetBrainsMono.woff2",
       ].includes(p)
     )
       return await stream(
@@ -368,6 +396,7 @@ const server = http.createServer(async (req, res) => {
       if (restoring || !canRestoreLibrary(library))
         throw Error("Restore the backup during setup in a new Svara library.");
       restoring = true;
+      sync?.stop();
       const controller = new AbortController();
       res.once("close", () => controller.abort());
       let dir;
@@ -387,6 +416,7 @@ const server = http.createServer(async (req, res) => {
         return send(await restoreLibrary(library, path, controller.signal));
       } finally {
         restoring = false;
+        startSync();
         if (dir) await rm(dir, { recursive: true, force: true });
       }
     }
@@ -407,7 +437,31 @@ const server = http.createServer(async (req, res) => {
     const b = await body(req);
     if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/refresh-collection", "/audio-profiles"].includes(p))
       throw Error("Wait for the library restore to finish.");
+    if (blocked() || (p === "/change" && !account.entitled() && !changeAllowed(b.action))) return deny();
+    if (p.startsWith("/account/") && !account.enabled) {
+      res.statusCode = 404;
+      return send({ error: "Accounts are not enabled in this build." });
+    }
+    if (restoring && p.startsWith("/account/")) throw Error("Wait for the library restore to finish.");
     switch (p) {
+      case "/account": return send(accountInfo());
+      case "/account/start": await account.start(b.email); return send(accountInfo());
+      case "/account/verify":
+        await account.verify(b.email, b.code);
+        if (!library.setting("setupPending")) void sync.run();
+        return send(accountInfo());
+      case "/account/sync":
+        if (library.setting("setupPending")) throw Error("Finish library setup before you sync.");
+        await sync.run();
+        return send(accountInfo());
+      case "/account/open": await account.open(b.page); return send(accountInfo());
+      case "/account/refresh": await account.refresh(); return send(accountInfo());
+      case "/account/redeem": await account.redeem(b.code); return send(accountInfo());
+      case "/account/signout":
+        sync.stop();
+        await account.signOut();
+        startSync();
+        return send(accountInfo());
       case "/save-mix":
         return send(library.saveMix(b));
       case "/transition":
@@ -468,10 +522,18 @@ const server = http.createServer(async (req, res) => {
         }
       }
       case "/wave": {
-        const track = library.get(b.id);
-        return send(b.bands && track.audioProfile?.waveBands
-          ? { samples: track.wave, bands: track.audioProfile?.waveBands }
-          : track.wave);
+        const t = library.get(b.id);
+        return send(b.rgb ? { wave: t.wave, rgb: t.waveColors?.full } : t.wave);
+      }
+      case "/waveform-colors": {
+        if (typeof b.id !== "string") throw Error("Select a track.");
+        if (waveJobs.has(b.id)) return send(await waveJobs.get(b.id));
+        if (waveJobs.size >= 8 || restoring) return send(null);
+        const signal = pilotWork.signal;
+        const job = measureWave(() => library.measureWaveform(b.id, signal))
+          .finally(() => waveJobs.delete(b.id));
+        waveJobs.set(b.id, job);
+        return send(await job);
       }
       case "/status":
         return send(library.job);
@@ -481,6 +543,7 @@ const server = http.createServer(async (req, res) => {
         if (preparingBackup && b.action === "remove")
           throw Error("Wait for the library backup to finish before removing tracks.");
         library.mutate(b);
+        if (b.action === "complete-setup") startSync();
         return send();
       case "/import-control":
         return send(library.controlImport(b.action));
@@ -566,6 +629,8 @@ let stopping = false;
 function shutdown(code = 0) {
   if (stopping) return;
   stopping = true;
+  account.stopTimers();
+  sync?.stop();
   killChildren();
   server.close();
   try {

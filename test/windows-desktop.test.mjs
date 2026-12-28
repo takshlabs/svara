@@ -56,7 +56,7 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
   assert.ok(picker);
   assert.deepEqual(tracks, []);
   assert.equal(setupPending, true);
-  assert.equal(appearance.style, 'ink');
+  assert.equal(appearance.style, 'srava');
   assert.equal(layout, 'list');
   assert.equal((await call('/pick', { body: { folder: true } })).headers['x-taal-picker'], 'folder');
   assert.equal((await call('/pick', { body: { folder: false } })).headers['x-taal-picker'], 'files');

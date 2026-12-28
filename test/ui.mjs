@@ -37,8 +37,12 @@ try {
   await page.goto(url);
   const btn = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
+  const choose = async (name, option) => {
+    await page.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
   await page.getByRole("heading", { name: "Set up your library" }).waitFor();
-  assert.equal(await page.locator("html").getAttribute("data-style"), "ink");
+  assert.equal(await page.locator("html").getAttribute("data-style"), "srava");
   await btn("Skip for now");
   await page.locator(".table.list .trackrow").first().waitFor();
   await btn("Vinyl Grid");
@@ -48,43 +52,21 @@ try {
     const cover = document.querySelector(".cover-art img");
     return cover?.naturalWidth > 0;
   });
-  const loadedFont = await page.evaluate(async () => {
-    const faces = await document.fonts.load('13px "Aeonik Fono"');
-    return faces.some((face) => face.status === "loaded");
-  });
-  assert.ok(loadedFont, "Aeonik Fono must load from the local server");
+  const loadedFonts = await page.evaluate(async () =>
+    Promise.all(["Outfit", "Geist Mono"].map(async name =>
+      (await document.fonts.load(`13px "${name}"`)).some(face => face.status === "loaded"))),
+  );
+  assert.ok(loadedFonts.every(Boolean), "Srāva fonts must load from the local server");
   const waitForDock = () =>
     page.waitForFunction(() => {
       const panel = document.querySelector(".inspector");
       return (
         panel &&
         getComputedStyle(panel).opacity === "1" &&
-        panel.getBoundingClientRect().right === innerWidth - 14
+        panel.getBoundingClientRect().right === innerWidth - parseFloat(getComputedStyle(document.querySelector(".shell")).paddingRight)
       );
     });
   await waitForDock();
-  for (const name of ["Inter", "JetBrains Mono", "Silkscreen"]) {
-    assert.ok(await page.evaluate(async (family) =>
-      (await document.fonts.load(`13px "${family}"`)).length > 0, name));
-  }
-  await page.locator(".cover-strip i").last().waitFor();
-  const scrubber = page.locator("footer canvas.wave");
-  await scrubber.hover();
-  await page.locator(".wave-tip:visible").waitFor();
-  assert.match(await page.locator(".wave-tip:visible").innerText(), /^\d+:\d{2}\.\d$/);
-  await page.locator(".table").focus();
-  const initialTrack = await page.locator(".track-identity strong").innerText();
-  await page.keyboard.press("j");
-  assert.notEqual(await page.locator(".track-identity strong").innerText(), initialTrack);
-  await page.keyboard.press("k");
-  assert.equal(await page.locator(".track-identity strong").innerText(), initialTrack);
-  await page.keyboard.press("c");
-  await page.locator(".tabs .active").filter({ hasText: "Cues" }).waitFor();
-  await btn("Overview");
-  await btn("1-bit artwork");
-  assert.ok(await page.locator(".cover-frame canvas").isVisible());
-  await btn("1-bit artwork");
-  assert.ok(await page.locator(".cover-frame canvas").isHidden());
   await page.screenshot({
     path: join(temp, "vinyl.png"),
     animations: "disabled",
@@ -199,7 +181,7 @@ try {
   await modal.locator("input[name=name]").fill("Check loop");
   await modal.locator("input[name=time]").fill("12");
   await modal.locator("input[name=end]").fill("16");
-  await modal.locator("select[name=num]").selectOption("5");
+  await choose("Rekordbox slot", "Hot cue F");
   await btn("Save cue");
   await page.waitForFunction(() =>
     [...document.querySelectorAll(".cue input")].some(
@@ -237,10 +219,18 @@ try {
   await page.waitForFunction(
     () => document.querySelector(".scatter-canvas canvas").height > 400,
   );
-  await page.getByRole("combobox", { name: "X axis" }).selectOption("duration");
-  await page.getByRole("combobox", { name: "X axis" }).selectOption("bpm");
+  await choose("X axis", "Duration");
+  await choose("X axis", "Tempo");
   await page.getByRole("button", { name: "Points", exact: true }).click();
   await page.getByRole("button", { name: "Density", exact: true }).click();
+  const tempoZone = page.getByRole("button", { name: "120–130 BPM", exact: true });
+  await tempoZone.click();
+  assert.equal(await tempoZone.getAttribute("aria-pressed"), "true");
+  await scatter.hover({ position: { x: 120, y: 80 } });
+  await page.locator(".map-crosshair").waitFor();
+  assert.match(await page.locator(".map-tooltip strong").innerText(), /BPM · Energy [\d.]+ · \d+ tracks?/);
+  await tempoZone.click();
+  assert.equal(await tempoZone.getAttribute("aria-pressed"), "false");
   const plot = await scatter.boundingBox();
   await page.mouse.move(plot.x + 58, plot.y + 32);
   await page.mouse.down();
@@ -264,6 +254,12 @@ try {
   await page.screenshot({ path: join(temp, "scatter.png") });
   await page.getByText("Track Graph", { exact: true }).first().click();
   await page.locator(".graph-node").first().waitFor();
+  assert.match(await page.locator(".graph-beam-match").innerText(), /^\d+%$/);
+  const graphControls = await page.locator(".graph-actions button").evaluateAll((buttons) =>
+    buttons.map((button) => button.getBoundingClientRect().top),
+  );
+  assert.equal(graphControls.length, 4);
+  assert.ok(graphControls.every((top) => top === graphControls[0]));
   await page.screenshot({ path: join(temp, "graph.png") });
   await btn("More matches");
   await page.getByText(/^9–16 of/).waitFor();
@@ -294,9 +290,7 @@ try {
     await page.locator(".graph-anchor-name strong").innerText(),
     oldAnchor,
   );
-  await page
-    .getByRole("combobox", { name: "Compatibility" })
-    .selectOption("key");
+  await choose("Compatibility", "Compatible keys");
   await btn("New DJ set");
   await modal.locator("input").fill("Test set");
   await btn("Create");
@@ -313,7 +307,7 @@ try {
   await modal.locator("input[name=seconds]").fill("65.5");
   await btn("Set target");
   await btn("+10 ms");
-  await modal.getByLabel("Play on").selectOption("4");
+  await choose("Play on", "4 bars");
   await btn("Save mix");
   await modal.getByText("Reset saved mix").waitFor();
   await btn("Close");
@@ -321,13 +315,14 @@ try {
   await btn("Test set");
   await btn("Preview transition to Solar Flare");
   await modal.getByText("Reset saved mix").waitFor();
-  assert.equal(await modal.getByLabel("Play on").inputValue(), "4");
+  assert.equal(await modal.getByRole("combobox", { name: "Play on" }).textContent(), "4 bars");
   await modal.getByText(/Adjust timing.*10 ms/).waitFor();
   await btn("Play crossfade");
   await page.waitForFunction(
     () => document.querySelector("progress").value > 0,
   );
   await btn("Pause preview");
+  assert.equal(await modal.locator('.mix-wave [data-waveform="rgb"]').count(), 2);
   await btn("Jump to target");
   await btn("Resume");
   await page.waitForFunction(
@@ -388,11 +383,9 @@ try {
     ),
   );
   const record = await records.first().boundingBox();
-  const neighbor = await records.nth(1).boundingBox();
-  const last = await records.nth(2).boundingBox();
   await page.mouse.move(record.x + 30, record.y + 62);
   await page.mouse.down();
-  await page.mouse.move((neighbor.x + last.x) / 2 + 30, record.y + 62, { steps: 12 });
+  await page.mouse.move(record.x + 350, record.y - 45, { steps: 12 });
   await page.mouse.up();
   await page.locator(".moving").waitFor({ state: "detached" });
   // Wait for the saved set to return from the server before reloading.
@@ -471,13 +464,13 @@ try {
     );
   }
   const fontSaved = page.waitForResponse((r) => r.url().endsWith("/change"));
-  await modal.getByLabel("Interface font").selectOption("mono");
+  await choose("Interface font", "Geist Mono");
   await fontSaved;
   await page.reload();
   await page.waitForSelector('html[data-style="jade"][data-font="mono"]');
   await btn("Settings");
   await chooseStyle("Reset");
-  await page.waitForSelector('html[data-style="ink"][data-font="auto"]');
+  await page.waitForSelector('html[data-style="srava"][data-font="auto"]');
   await modal.getByRole("button", { name: "Library", exact: true }).click();
   const [backup] = await Promise.all([
     page.waitForEvent("download"),
@@ -485,6 +478,44 @@ try {
   ]);
   assert.equal(backup.suggestedFilename(), "Svara-Library.svara");
   assert.equal(await backup.failure(), null);
+  await page.route("**/library", async (route) => {
+    const response = await route.fetch();
+    const library = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...library,
+        tracks: library.tracks.map((track, index) => ({
+          ...track,
+          folder: `Folder ${index % 12 + 1}`,
+        })),
+        collection: {
+          root: "/Music/Test Library",
+          xml: "/Music/rekordbox.xml",
+          date: Date.now(),
+          total: 100,
+          matched: 95,
+          lists: 2,
+          relinked: 0,
+          aliasCueDifferences: 0,
+          external: 0,
+          issues: [],
+        },
+      },
+    });
+  });
+  await page.reload();
+  await btn("Sources");
+  await page.getByRole("heading", { name: "Rekordbox snapshot" }).waitFor();
+  await page.getByText(/95 \/ 100 matched · 95\.0%/).waitFor();
+  const folders = page.locator(".source-folder-grid button");
+  assert.equal(await folders.count(), 8);
+  await btn("View all 12 folders");
+  assert.equal(await folders.count(), 12);
+  await page.getByRole("searchbox", { name: "Filter folders" }).fill("Folder 12");
+  assert.equal(await folders.count(), 1);
+  await folders.first().click();
+  await page.getByRole("heading", { name: "All Tracks" }).waitFor();
   assert.deepEqual(errors, []);
   console.log("UI checks passed");
 } finally {

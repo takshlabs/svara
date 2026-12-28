@@ -59,3 +59,25 @@ test("Matching filters distinguish harmony, speed and energy direction", () => {
   const halfMatch = compareTracks(all, base, "key", "fall")[0];
   assert.equal(tempoNote(halfMatch), "Double-time · No shift");
 });
+
+test("A tight scatter brush selects the visible mark and all tracks in its cluster", () => {
+  const a = { a: 172, b: 4 },
+    b = { a: 172, b: 4 };
+  const marks = [
+    { x: 80, y: 122, items: [a, b] },
+    { x: 80, y: 110, items: [{}] },
+  ];
+  const range = { x: [77, 83], y: [119, 125] };
+  assert.deepEqual(
+    marks.filter((m) => inRange(m, range)).flatMap((m) => m.items),
+    [a, b],
+  );
+});
+
+test("Zoom on a single energy row leaves room for the energy jitter", () => {
+  const point = { a: 172, b: 4 };
+  let range = { x: [120, 180], y: [1, 10] };
+  for (let i = 0; i < 3; i++)
+    range = zoomRange([point], range, "bpm", "energy");
+  assert.ok(range.y[0] <= 3.82 && range.y[1] >= 4.18);
+});

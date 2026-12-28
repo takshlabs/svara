@@ -10,7 +10,7 @@ let studioSmoke: URL? = {
     return URL(fileURLWithPath: CommandLine.arguments[option + 1], isDirectory: true)
 }()
 #endif
-final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
     var window: NSWindow!
     var web: WKWebView!
     let server = Process()
@@ -22,6 +22,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
     var smokeHome: URL?
     let pickerToken = UUID().uuidString
+    let titlebarButtons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
     #if TAAL_MAC_QA
     var studioSmokeStarted = false
     #endif
@@ -32,7 +33,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     func fail(_ reason: String) {
         if smoke { fputs(reason+"\n", stderr); exit(1) }
         let alert = NSAlert()
-        alert.messageText = "Svara could not start."
+        alert.messageText = "Srāva could not start."
         alert.informativeText = reason
         alert.runModal()
         NSApp.terminate(nil)
@@ -40,7 +41,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit Svara", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Srāva", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let item = NSMenuItem()
         menu.addItem(item)
         item.submenu = appMenu
@@ -59,6 +60,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         config.userContentController.addUserScript(WKUserScript(
             source: "document.documentElement.classList.add('native-mac')",
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pick")
         web = WKWebView(frame:.zero,configuration:config)
         web.uiDelegate = self
@@ -69,11 +71,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let frame = NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1440,height:900)
         let initialSize = NSSize(width: frame.width - 36, height: frame.height - 64)
         #endif
-        window = NSWindow(contentRect:NSRect(origin: .zero, size: initialSize), styleMask:[.titled,.closable,.resizable,.miniaturizable], backing:.buffered, defer:false)
+        window = NSWindow(contentRect:NSRect(origin: .zero, size: initialSize), styleMask:[.titled,.closable,.resizable,.miniaturizable,.fullSizeContentView], backing:.buffered, defer:false)
         #if TAAL_TRIAL
-        window.title = "Svara Pilot"
+        window.title = "Srāva Pilot"
         #else
-        window.title = "Svara"
+        window.title = "Srāva"
         #endif
         window.appearance = NSAppearance(named:.darkAqua)
         #if TAAL_TRIAL
@@ -81,20 +83,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         #else
         window.minSize = NSSize(width:940,height:620)
         #endif
-        window.styleMask.insert(.fullSizeContentView)
+        window.delegate = self
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        let material = NSVisualEffectView(frame: window.contentView!.bounds)
-        material.material = .sidebar
-        material.blendingMode = .behindWindow
-        material.state = .followsWindowActiveState
-        web.frame = material.bounds
-        web.autoresizingMask = [.width, .height]
-        if #available(macOS 12, *) { web.underPageBackgroundColor = .clear }
-        material.addSubview(web)
-        window.contentView = material
+        window.isMovableByWindowBackground = false
+        window.contentView = web
         window.center()
         #if !TAAL_TRIAL
         if !smoke { window.setFrameAutosaveName("SvaraStudio") }
@@ -107,6 +100,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps:true)
         }
+        alignWindowButtons()
         guard let resources = Bundle.main.resourceURL else { return fail("Missing resources.") }
         #if TAAL_TRIAL
         guard let bin = Bundle.main.executableURL?.deletingLastPathComponent().path,
@@ -166,7 +160,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         do {try server.run()} catch {fail(error.localizedDescription)}
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
             if self.origin == nil && !self.closing {
-                self.fail("The local library did not start. Open Svara again.")
+                self.fail("The local library did not start. Open Srāva again.")
             }
         }
         if smoke {
@@ -238,11 +232,27 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let now = ProcessInfo.processInfo.systemUptime
         rendererReloads.removeAll { now - $0 > 60 }
         if rendererReloads.count >= 3 {
-            fail("The display service stopped. Open Svara again.")
+            fail("The display service stopped. Open Srāva again.")
         } else if let origin {
             rendererReloads.append(now)
             webView.load(URLRequest(url: origin))
         }
+    }
+    func alignWindowButtons() {
+        guard !window.styleMask.contains(.fullScreen), let content = window.contentView else { return }
+        // Align the center of the native controls with the 44-point web header.
+        let center = NSPoint(x: 0, y: content.bounds.maxY - 22)
+        for kind in titlebarButtons {
+            guard let button = window.standardWindowButton(kind), let holder = button.superview else { continue }
+            let y = holder.convert(center, from: content).y - button.bounds.height / 2
+            button.setFrameOrigin(NSPoint(x: button.frame.minX, y: y.rounded()))
+        }
+    }
+    func windowDidResize(_ notification: Notification) {
+        alignWindowButtons()
+    }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        alignWindowButtons()
     }
     func webView(_ webView: WKWebView,didFinish navigation: WKNavigation!) {
         #if TAAL_MAC_QA
@@ -266,19 +276,35 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         if smoke {
             DispatchQueue.main.asyncAfter(deadline:.now()+1.5) {
                 #if TAAL_TRIAL
-                webView.evaluateJavaScript("!!document.querySelector('input#invite')?.getClientRects().length") { value,error in
-                    guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Trial invite did not load.")}
-                    print("Native WebKit loaded trial invite")
+                webView.evaluateJavaScript("document.querySelector('.signin-card input[type=email]') ? 'account' : document.querySelector('input#invite') ? 'trial' : ''") { value,error in
+                    guard let mode = value as? String, !mode.isEmpty else {return self.fail(error?.localizedDescription ?? "Sign-in did not load.")}
+                    print(mode == "trial" ? "Native WebKit loaded trial invite" : "Native WebKit loaded account sign-in")
                     NSApp.terminate(nil)
                 }
                 #else
-                webView.evaluateJavaScript("document.querySelector('#setup-title')?.textContent === 'Set up your library' && document.documentElement.dataset.style === 'ink'") { value,error in
+                webView.evaluateJavaScript("document.querySelector('#setup-title')?.textContent === 'Set up your library' && document.documentElement.dataset.style === 'srava'") { value,error in
                     guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Library setup did not load.")}
                     webView.evaluateJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Skip for now').click()")
                     DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
-                        webView.evaluateJavaScript("document.body.textContent.includes('Import music to start your library.') && !document.querySelector('.trackrow')") { value,error in
-                            guard value as? Bool == true else {return self.fail(error?.localizedDescription ?? "Crate Table did not load.")}
-                            print("Native WebKit opened an empty library after setup")
+                        webView.evaluateJavaScript("""
+                            (() => {
+                              const bar = document.querySelector('.top')?.getBoundingClientRect();
+                              return document.body.textContent.includes('Import music to start your library.')
+                                && !document.querySelector('.trackrow') && bar?.top === 0 && bar?.height === 44;
+                            })()
+                            """) { value,error in
+                            guard value as? Bool == true else {
+                                return self.fail(error?.localizedDescription ?? "The library or window bar did not load.")
+                            }
+                            let content = self.window.contentView!
+                            let aligned = self.titlebarButtons.allSatisfy { kind in
+                                guard let button = self.window.standardWindowButton(kind) else { return false }
+                                let point = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+                                let center = content.convert(point, from: button)
+                                return abs(content.bounds.maxY - center.y - 22) <= 0.5
+                            }
+                            guard aligned else { return self.fail("The native window buttons are out of alignment.") }
+                            print("Native WebKit opened the library with the unified window bar")
                             NSApp.terminate(nil)
                         }
                     }
@@ -345,10 +371,10 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             panel.message = "Select a Rekordbox XML file."
             panel.allowedContentTypes = [.xml]
         case "library-backup":
-            panel.message = "Select a Svara library backup."
+            panel.message = "Select a Srāva library backup."
             if let type = UTType(filenameExtension: "svara") { panel.allowedContentTypes = [type] }
         default:
-            panel.message = folder ? "Select a music folder." : "Select files for Svara."
+            panel.message = folder ? "Select a music folder." : "Select files for Srāva."
         }
         #if TAAL_MAC_QA
         let fixture = studioSmoke?.appendingPathComponent("Pick").appendingPathComponent(mode)
@@ -385,12 +411,12 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: ["mode": mode, "paths": urls.map(\.path)])
         } catch {
-            return reply(["error": "Svara could not read the selection. Try again."], nil)
+            return reply(["error": "Srāva could not read the selection. Try again."], nil)
         }
         URLSession.shared.dataTask(with: request) { data, _, _ in
             let result = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
             DispatchQueue.main.async {
-                reply(result ?? ["error": "Svara could not read the selection. Try again."], nil)
+                reply(result ?? ["error": "Srāva could not read the selection. Try again."], nil)
             }
         }.resume()
     }

@@ -80,7 +80,7 @@ test("The trial gate survives service errors, a torn state file and a new code a
 
   const page = await get("/");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Activate Svara Pilot/);
+  assert.match(await page.text(), /Activate Srāva Pilot/);
   assert.equal(JSON.parse(await readFile(join(home, "trial.json"), "utf8")).device, device);
 
   assert.equal((await trial(first)).active, true);

@@ -30,7 +30,6 @@ test("both loudness and spectrum survive opposite-phase stereo", async (t) => {
   near(audioProfile.truePeakDbtp, -6, 0.2);
   near(audioProfile.loudnessRangeLu, 0, 0.2);
   assert.equal(audioProfile.spectrum.channels, 2);
-  assert.match(audioProfile.waveBands, /^1+$/);
   assert.ok(audioProfile.spectrum.mid > 99);
   near(audioProfile.spectrum.centroidHz, 1000, 3);
 });
@@ -39,10 +38,8 @@ test("spectral measures separate a bass tone from a high tone", async (t) => {
   const bass = await analyze({ path: await fixture(t, "sine=f=100:r=48000:d=4") });
   const high = await analyze({ path: await fixture(t, "sine=f=14000:r=48000:d=4") });
   assert.ok(bass.audioProfile?.spectrum && high.audioProfile?.spectrum, "missing spectral measures");
-  assert.match(bass.audioProfile.waveBands, /^0+$/);
   assert.ok(bass.audioProfile.spectrum.low > 99);
   near(bass.audioProfile.spectrum.centroidHz, 100, 3);
-  assert.match(high.audioProfile.waveBands, /^2+$/);
   assert.ok(high.audioProfile.spectrum.high > 99);
   near(high.audioProfile.spectrum.centroidHz, 14000, 3);
   assert.equal(high.audioProfile.spectrum.upperHz, 20000);
@@ -93,7 +90,9 @@ test("backfill reads existing files without changing metadata, edits or grids", 
   assert.equal(job.done, 2);
   assert.equal(job.updated, 1);
   assert.equal(job.errors.length, 1);
-  const { audioProfile, ...unchanged } = lib.get(existing.id);
+  const { audioProfile, waveColors, ...unchanged } = lib.get(existing.id);
+  assert.ok(waveColors.full);
+  assert.equal(lib.library().tracks.find(t => t.id === existing.id).rgbOverview, waveColors.overview);
   assert.deepEqual(unchanged, existing);
   assert.ok(Number.isFinite(audioProfile.integratedLufs));
   assert.equal(lib.library().pendingProfiles, 1);

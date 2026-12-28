@@ -38,7 +38,7 @@ try {
   });
   await page.goto(url);
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await page.getByRole("alert").getByText("Svara could not open the library.").waitFor();
+  await page.getByRole("alert").getByText("Srāva could not open the library.").waitFor();
   await button("Try again").click();
   await page.getByRole("heading", { name: "Set up your library" }).waitFor();
   assert.equal(await button("Review import").isDisabled(), true);
@@ -103,7 +103,7 @@ try {
     await route.continue();
   });
   await confirm.click();
-  await page.getByText("Reconnecting to Svara…", { exact: true }).waitFor();
+  await page.getByText("Reconnecting to Srāva…", { exact: true }).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("heading", { name: "All Tracks" }).waitFor();
   await page.locator(".table.list .trackrow").getByText("Fixture").waitFor();
@@ -114,8 +114,8 @@ try {
   await page.reload();
   await page.locator(".table.list .trackrow").getByText("Fixture").waitFor();
   assert.equal(await setup.count(), 0);
-  assert.equal(await page.title(), "Svara");
-  assert.equal(await page.locator("html").getAttribute("data-style"), "ink");
+  assert.equal(await page.title(), "Srāva");
+  assert.equal(await page.locator("html").getAttribute("data-style"), "srava");
   assert.equal(submissions, 2);
   assert.ok(statusChecks > 1);
   assert.deepEqual(errors, []);

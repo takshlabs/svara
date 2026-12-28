@@ -18,7 +18,7 @@
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--explore-line);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   overflow: hidden;
   background: var(--explore-card);
 }
@@ -41,40 +41,19 @@
   font-size: 11px;
   white-space: nowrap;
 }
-.explore-select div {
-  position: relative;
-  min-width: 0;
-}
-.explore-select select {
-  appearance: none;
-  padding: 6px 22px 6px 8px;
-  width: 100%;
-  min-width: 0;
-  font-size: 11px;
-  font-weight: 540;
-  background: var(--control);
-  border: 1px solid var(--outline);
-}
-.explore-select div svg {
-  position: absolute;
-  right: 7px;
-  top: 8px;
-  pointer-events: none;
-  color: var(--muted);
-}
 .explore-segmented {
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: var(--deck);
   border: 1px solid var(--line);
 }
 .explore-segmented .btn {
   border: 1px solid transparent;
   height: 25px;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   padding: 0 7px;
   background: transparent;
   color: var(--muted);
@@ -93,7 +72,7 @@
   flex: 1;
   margin-inline: 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-panel);
   background: var(--deck);
 }
 .graph-canvas {
@@ -107,17 +86,6 @@
 }
 .tempo-zones:empty {
   display: none;
-}
-.tempo-zones span {
-  flex: 1;
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--zone-color) 27%, var(--line));
-  border-radius: 4px;
-  color: var(--zone-color);
-  background: color-mix(in srgb, var(--zone-color) 6%, var(--control));
-  text-align: center;
-  font: 11px var(--mono-font);
-  white-space: nowrap;
 }
 .tempo-zones:not(:empty) {
   margin-bottom: 8px;
@@ -141,7 +109,7 @@
   background: var(--control);
   border: 1px solid var(--line);
   box-shadow: 0 6px 16px #07071088;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   width: 172px;
   padding: 9px 10px;
   display: grid;
@@ -212,7 +180,7 @@
   transform: translate(-50%, -50%);
   background: var(--side);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
 }
 .explore-overlay h3,
 .explore-empty h3 {
@@ -249,7 +217,7 @@
 }
 .explore-track {
   border: 1px solid color-mix(in srgb, var(--accent) 46%, var(--line));
-  border-radius: 6px;
+  border-radius: var(--radius-panel);
   margin: 8px 12px;
   padding: 9px 11px 11px;
   background: var(--control);
@@ -273,7 +241,7 @@
 .explore-track-identity .art {
   width: 44px;
   height: 44px;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
 }
 .explore-track-identity div {
   min-width: 0;
@@ -371,7 +339,7 @@
   width: 100%;
   border: 1px solid var(--line);
   white-space: nowrap;
-  border-radius: 4px;
+  border-radius: var(--radius-panel);
   background: var(--control);
 }
 .explore-track-row + .explore-track-row {
@@ -388,7 +356,7 @@
 .anchor-strip .art {
   height: 26px;
   width: 26px;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
 }
 .explore-row-name {
   display: grid;
@@ -472,7 +440,7 @@
   max-width: 148px;
   padding: 3px 6px;
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   color: var(--active-ink);
   background: var(--active);
   font: 11px var(--mono-font);
@@ -497,7 +465,7 @@
   justify-content: flex-start;
   text-align: left;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--control);
 }
 .graph-node:is(.current, :hover, :focus-visible) {
@@ -618,9 +586,6 @@ main.exploring .inspector {
     gap: 4px;
     font-size: 10px;
   }
-  .explore-select select {
-    padding-left: 5px;
-  }
   .explore-status {
     gap: 7px;
   }
@@ -645,14 +610,6 @@ main.exploring .inspector {
     max-height: 240px;
   }
 }
-.graph-explorer .explore-track-buttons .btn:first-child {
-  background: var(--control);
-  border-color: var(--line);
-  color: var(--white);
-}
-.graph-explorer .explore-track-buttons .btn:first-child:hover {
-  background: var(--raised);
-}
 .graph-pager {
   display: flex;
   gap: 3px;
@@ -669,9 +626,6 @@ main.exploring .inspector {
 @media (max-width: 1150px) {
   .explore-track-row {
     gap: 6px;
-  }
-  .graph-actions .btn {
-    padding-inline: 6px;
   }
 }
 @media (max-height: 820px) {
@@ -696,10 +650,6 @@ main.exploring .inspector {
   }
   .tempo-zones {
     padding-inline: 6px;
-  }
-  .tempo-zones span {
-    padding-inline: 3px;
-    font-size: 9px;
   }
   .explore-status .map-count {
     margin-inline-start: 0;

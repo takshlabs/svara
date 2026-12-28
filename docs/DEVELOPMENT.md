@@ -57,3 +57,28 @@ The Aeonik Fono font is a local licensed asset. The browser uses fallback fonts 
 The browser tests require the Playwright browser binaries. Install them with `npx playwright install chromium webkit` if necessary.
 
 See the [original engineering and research notes](ENGINEERING.md) for the 0.1 design and the [0.2 validation report](REKORDBOX-VALIDATION.md) for current results.
+
+## Accounts and sync in 0.8.0
+
+Use `npm run preview` from the project root. This starts the local test service on port 18780 and the app on port 18781. Use a test email address. The terminal shows the code. No email is sent. Stop the preview with Ctrl+C.
+
+The preview saves its keys in `release/local.env`. It saves accounts, sync records and a separate app library in `release/preview-data`. Keep the keys private. Do not use them for a public build. Use `node desktop/preview.mjs --service-only` with the test installers. Run `node desktop/test-service.mjs` to prepare the two launcher scripts.
+
+| Part | Source |
+| --- | --- |
+| Account and billing APIs | `cloud/worker.mjs`, `cloud/billing.mjs` |
+| Sync storage | `cloud/vault.mjs` |
+| Account client and read-only rules | `server/account.mjs`, `server/policy.mjs` |
+| Sync engine and song IDs | `server/sync.mjs`, `server/sid.mjs`, `src/portable.mjs` |
+| Account controls | `src/account.jsx`, `src/account.mjs` |
+
+Run `npm run build`, `npm test`, `npm run test:account-ui` and `npm run test:preview`. The browser test needs Playwright Chromium. Set `WEBKIT=1` to use WebKit. The preview test needs both ports free.
+
+For a configured build, set these environment variables before you run `bash desktop/trial-mac.sh` or `bash desktop/windows.sh` on the Mac build host.
+
+- Set `SVARA_CLOUD_URL` to the HTTPS origin of the account service.
+- Set `SVARA_SITE_URL` to the separate account portal origin. The app opens the account and device links there.
+- Set `SVARA_PASS_KEY` to the base64 public key from `node cloud/keys.mjs`. Keep the signing key on the service.
+- Leave `TRIAL_URL` unset. The staging script rejects both access modes together.
+
+The desktop packager includes the interface and uses Outfit. In a development build, you can put the licensed font in `public/aeonik-fono-regular.otf`. The file is outside Git. A normal `npm run dev` without account configuration keeps the original unrestricted development mode.

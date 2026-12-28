@@ -1,0 +1,56 @@
+.planbar,
+.account-panel div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.planbar {
+  justify-content: space-between;
+  padding: 6px var(--pad);
+  background: var(--side);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.planbar.warn {
+  color: var(--warning);
+}
+.planbar .btn {
+  color: var(--accent);
+  min-height: 28px;
+}
+.signin-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  margin: 20px 0;
+  background: var(--side);
+}
+.account-panel,
+.account-panel form,
+.account-panel label {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.account-panel {
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.account-panel input {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--base);
+  border: 1px solid var(--outline);
+  width: 100%;
+  color: var(--white);
+}
+.account-panel p[role="alert"] {
+  color: var(--error);
+}
+.account-panel h3 {
+  margin: 10px 0 0;
+}
+.settings-sections {
+  flex-wrap: wrap;
+}

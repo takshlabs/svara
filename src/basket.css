@@ -148,13 +148,10 @@
 .basket-add[aria-pressed="true"] {
   color: var(--accent);
 }
-/* Shown over the title on hover, so it takes no room from titles until used. */
+/* Reserve the hit area so the basket never covers a draggable title. */
 @media (hover: hover) {
   .trackcell .basket-add:not([aria-pressed="true"]) {
-    position: absolute;
-    right: 4px;
-    opacity: 0;
-    background: var(--control);
+    opacity: 0.35;
   }
   .trackrow:hover .trackcell .basket-add,
   .trackcell .basket-add:focus-visible {

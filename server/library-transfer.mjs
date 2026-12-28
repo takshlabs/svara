@@ -45,6 +45,7 @@ export async function exportLibrary(library, transfer, signal) {
   const archive = new DatabaseSync(path);
   try {
     archive.exec(`
+      PRAGMA secure_delete=ON;
       PRAGMA application_id=${applicationId};
       CREATE TABLE svara_backup(version INTEGER NOT NULL, platform TEXT NOT NULL);
       CREATE TABLE svara_audio(id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -53,7 +54,8 @@ export async function exportLibrary(library, transfer, signal) {
       CREATE TABLE svara_checksums(kind TEXT, name TEXT, digest TEXT NOT NULL,
         PRIMARY KEY(kind, name));
       BEGIN;
-      DELETE FROM settings WHERE k IN ('importQueue','importProgress');
+      DELETE FROM sync_state;
+      DELETE FROM settings WHERE k IN ('importQueue','importProgress','syncAccount','syncCursor');
     `);
     archive.prepare("INSERT INTO svara_backup VALUES (?, ?)").run(formatVersion, process.platform);
     const insert = archive.prepare("INSERT INTO svara_assets VALUES (?, ?, ?, ?)");
@@ -211,6 +213,7 @@ export async function restoreLibrary(library, path, signal) {
       for (const { id, data } of lists) list.run(id, data);
       for (const { k, v } of settings)
         if (k !== "importQueue" && k !== "importProgress") setting.run(k, v);
+      library.clearSyncState();
       library.setting("initialized", true);
       library.setting("setupPending", false);
     });

@@ -1,5 +1,11 @@
+import { SelectMenu } from "./select-menu";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, FileMusic, FolderOpen, Upload, X } from "lucide-react";
+import {
+  ArrowRight,
+  FileMusic,
+  Upload,
+} from "lucide-react";
+import { FolderOpen, X } from "./brand/icons";
 import { api, Button, useApp } from "./common";
 
 const choices = [
@@ -51,13 +57,14 @@ export function useRekordboxExports(enabled = true) {
   return { found, scanning, failed, scanAgain: () => setScan((value) => value + 1) };
 }
 
+import { SignInCard } from "./account";
 export function LibrarySetup() {
-  const { library, change, job, setModal, finishRestore, controlImport } = useApp();
+  const { readOnly, library, change, job, setModal, finishRestore, controlImport } = useApp();
   const [sources, setSources] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const working = useRef(false);
-  const blocked = !!status || job.busy || job.paused;
+  const blocked = readOnly || !!status || job.busy || job.paused;
   const { found, scanning, failed, scanAgain } = useRekordboxExports();
   const selected = Object.values(sources).filter(Boolean);
 
@@ -123,10 +130,10 @@ export function LibrarySetup() {
     <main className="library-setup" aria-labelledby="setup-title">
       <div className="library-setup-content">
         <div className="library-setup-brand">
-          <img src="/logo.svg" alt="" width="32" height="32" />
-          <span>Svara</span>
+          <i className="brand-mark" role="img" aria-label="Srāva" />
         </div>
         <h1 id="setup-title">Set up your library</h1>
+        {readOnly && <SignInCard />}
         <p className="library-setup-intro">
           Add music, a Rekordbox collection, or both.
         </p>
@@ -157,7 +164,7 @@ export function LibrarySetup() {
                     {role === "xml" && !source && (
                       <p className="library-setup-found" aria-live="polite">
                         {scanning ? "Looking for Rekordbox exports…"
-                          : failed ? "Svara could not finish the scan."
+                          : failed ? "Srāva could not finish the scan."
                           : "No Rekordbox XML exports found."}
                       </p>
                     )}
@@ -170,15 +177,15 @@ export function LibrarySetup() {
                       </p>
                     )}
                     {role === "xml" && found.length > 0 && (found.length > 1 || !fromScan) && (
-                      <select
+                      <SelectMenu
                         className="library-setup-exports"
                         aria-label="Rekordbox export"
                         disabled={blocked}
                         value={fromScan ? source.token : ""}
-                        onChange={(event) =>
+                        onValueChange={(value) =>
                           setSource(
                             role,
-                            found.find((x) => x.token === event.target.value) ||
+                            found.find((x) => x.token === value) ||
                               null,
                           )
                         }
@@ -191,7 +198,7 @@ export function LibrarySetup() {
                             {x.name} · {x.folder} · {exportedAt(x.modified)}
                           </option>
                         ))}
-                      </select>
+                      </SelectMenu>
                     )}
                   </div>
                   <div className="library-setup-source-actions">
@@ -257,7 +264,7 @@ export function LibrarySetup() {
         {(status || job.busy) && (
           <div role="status" className="library-setup-progress">
             {status ||
-              (job.reconnecting ? "Reconnecting to Svara…" : job.total
+              (job.reconnecting ? "Reconnecting to Srāva…" : job.total
                 ? `Analyzing tracks (${job.done}/${job.total})`
                 : "Starting import…")}
             {job.busy && job.total > 0 && (
@@ -267,7 +274,7 @@ export function LibrarySetup() {
         )}
         {job.paused && (
           <div className="library-setup-actions">
-            <p>Import interrupted. Svara checked {job.done} of {job.total} tracks.</p>
+            <p>Import interrupted. Srāva checked {job.done} of {job.total} tracks.</p>
             <Button onClick={() => controlImport("discard")}>Keep imported tracks only</Button>
             <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
           </div>

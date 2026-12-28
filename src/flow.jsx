@@ -6,16 +6,18 @@ import {
   Minimize2,
   Minus,
   Network,
-  Pause,
-  Play,
-  Plus,
   Redo2,
   RotateCcw,
   Spline,
   Trash2,
   Undo2,
-  X,
 } from "lucide-react";
+import {
+  Pause,
+  Play,
+  Plus,
+  X,
+} from "./brand/icons";
 import {
   Button,
   KeyTag,
@@ -797,6 +799,11 @@ export function FlowView({ list, open, setOpen }) {
             label={focus ? "Exit focus view" : "Focus view"}
             onClick={() => setFocus(!focus)}
           />
+          {!open && (
+            <Button className="primary add-record" icon={Plus} onClick={browse}>
+              Add track
+            </Button>
+          )}
         </div>
         <div className="board-footer">
           <Button icon={Minus} label="Zoom out" onClick={() => zoom(0.8)} />
@@ -810,10 +817,11 @@ export function FlowView({ list, open, setOpen }) {
             onClick={() => setCamera(null)}
           />
         </div>
-        <div className="board-hint flow-hint" role="status">
+        <div className={"board-hint flow-hint" + (!flow.nodes.length ? " empty-flow" : "")} role="status">
           {hint && (
             <>
-              <Spline size={14} aria-hidden="true" /> {hint}
+              <Spline size={!flow.nodes.length ? 28 : 14} aria-hidden="true" />
+              {!flow.nodes.length ? <div><strong>Start your set</strong><p><span>{hint}</span>{open ? " or select a track in Add tracks." : "."}</p></div> : hint}
             </>
           )}
         </div>
@@ -836,11 +844,6 @@ export function FlowView({ list, open, setOpen }) {
               Save as playlist
             </Button>
           </div>
-        )}
-        {!open && (
-          <Button className="primary add-record" icon={Plus} onClick={browse}>
-            Add track
-          </Button>
         )}
       </div>
       {open && (

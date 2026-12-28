@@ -1,0 +1,47 @@
+name = "svara-cloud"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "svara-cloud"
+database_id = "REPLACE_WITH_D1_ID"
+migrations_dir = "migrations"
+
+# Optional pilot codes
+# [[d1_databases]]
+# binding = "PILOT_DB"
+# database_name = "taalsamhit-trials"
+# database_id = "REPLACE_WITH_PILOT_ID"
+
+[[durable_objects.bindings]]
+name = "VAULT"
+class_name = "SyncVault"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncVault"]
+
+[[r2_buckets]]
+binding = "PACKAGES"
+bucket_name = "REPLACE_WITH_BUCKET"
+
+# Enable this binding after you verify the email domain.
+# [[send_email]]
+# name = "EMAIL"
+
+[triggers]
+crons = ["17 3 * * *"]
+
+[vars]
+MAIL_PROVIDER = "cloudflare"
+MAIL_FROM = "Svara <signin@REPLACE_WITH_DOMAIN>"
+BILLING_PROVIDER = ""
+RELEASE = ""
+PLAN_MONTHLY_PRICE = ""
+
+# Set these secrets with wrangler secret put
+# AUTH_SECRET, PASS_PRIVATE_KEY
+# RESEND_API_KEY (for Resend)
+# RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, RAZORPAY_PLAN_MONTHLY

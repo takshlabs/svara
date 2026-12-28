@@ -34,7 +34,9 @@ import {
   available as soundAvailable,
   soundVector,
 } from "../ml/clap.mjs";
-import { alikeCandidates, pairsFrom } from "../src/copies.mjs";
+import { TRACK_FIELDS } from "../src/portable.mjs";
+import { computeSid } from "./sid.mjs";
+import { alikeCandidates, pairsFrom, songKey } from "../src/copies.mjs";
 import { encodeVector, soundModel, trackVector } from "../src/sound.mjs";
 import { cleanFlow, remove as removePlaces, withFlow } from "../src/flow.mjs";
 import { validateTransition } from "./transition.mjs";
@@ -92,13 +94,16 @@ function catalogReference({ link, bpm, key, genre, length }) {
 }
 // Compact overview for the browser. Keep the original waveform on disk.
 function summary(t) {
+  if (t.away) {
+    t.tags ??= [];
+    t.cues ??= [];
+    t.artist ??= "";
+    t.genre ??= "";
+    t.duration ??= 0;
+  }
   if (needsProfile(t)) t.audioProfilePending = true;
   // Sound vectors load separately (soundVectors()), only when Learned needs them.
   delete t.sound;
-  if (t.audioProfile?.waveBands) {
-    const { waveBands, ...profile } = t.audioProfile;
-    t.audioProfile = profile;
-  }
   if (t.wave?.length) {
     const bins = Buffer.alloc(96);
     for (let i = 0; i < bins.length; i++) {
@@ -110,14 +115,37 @@ function summary(t) {
     }
     t.overview = bins.toString("base64");
   }
+  t.rgbOverview = t.waveColors?.overview;
+  delete t.waveColors;
   delete t.wave;
   return t;
 }
+const manualSource = {
+  bpm: "bpmSource", bpmSource: "bpmSource",
+  key: "keySource", keySource: "keySource",
+  energy: "energySource", energySource: "energySource", dance: "energySource",
+};
+
+function applyFields(track, fields, previous = {}) {
+  for (const key of TRACK_FIELDS) {
+    const source = manualSource[key];
+    if (track.path && source && fields[source] !== "Manual") continue;
+    if (Object.hasOwn(fields, key)) track[key] = fields[key];
+    else if (Object.hasOwn(previous, key)) delete track[key];
+  }
+  if (track.away && fields.hints)
+    track.hints = { name: fields.hints.name, size: fields.hints.size };
+  return track;
+}
+
 // Each entry upgrades the schema by one version. Never edit a shipped migration; append a new one.
 const migrations = [
   `CREATE TABLE IF NOT EXISTS tracks(id TEXT PRIMARY KEY,path TEXT UNIQUE, data TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS lists(id TEXT PRIMARY KEY,data TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT);`,
+  `CREATE TABLE IF NOT EXISTS sync_state(
+    kind TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL, hash TEXT NOT NULL,
+    base TEXT, PRIMARY KEY(kind,id));`,
 ];
 export const schemaVersion = migrations.length;
 const keptBackups = 10;
@@ -375,6 +403,94 @@ export class Library {
       return null;
     }
   }
+  syncState(kind, id) {
+    const row = this.db.prepare("SELECT seq,hash,base FROM sync_state WHERE kind=? AND id=?").get(kind, id);
+    return row ? { ...row, base: JSON.parse(row.base) } : null;
+  }
+  setSyncState(kind, id, { seq, hash, base }) {
+    this.db.prepare("INSERT OR REPLACE INTO sync_state VALUES(?,?,?,?,?)")
+      .run(kind, id, seq, hash, JSON.stringify(base ?? null));
+  }
+  allSyncState() {
+    return new Map(this.db.prepare("SELECT kind,id,seq,hash FROM sync_state").all()
+      .map(({ kind, id, seq, hash }) => [kind + "\0" + id, { seq, hash }]));
+  }
+  clearSyncState() {
+    this.db.exec("DELETE FROM sync_state; DELETE FROM settings WHERE k IN ('syncCursor','syncAccount')");
+  }
+  async ensureSids(check = () => {}) {
+    const rows = this.db.prepare("SELECT id,path,json_extract(data,'$.sid') AS sid FROM tracks ORDER BY rowid").all();
+    const used = new Set(rows.map((row) => row.sid));
+    const pending = rows.filter((row) => !row.sid);
+    let assigned = 0;
+    for (let i = 0; i < pending.length; i += 64) {
+      const batch = pending.slice(i, i + 64);
+      const sizes = await Promise.all(batch.map(({ path }) =>
+        path ? stat(path).then((s) => s.size, () => undefined) : undefined));
+      check();
+      this.atomic(() => {
+        for (const [index, row] of batch.entries()) {
+          // Read again after stat in case the user edited or removed this track.
+          if (!this.db.prepare("SELECT 1 FROM tracks WHERE id=?").get(row.id)) continue;
+          const track = this.get(row.id);
+          if (track.sid || track.path !== row.path) continue;
+          const sid = computeSid(track, sizes[index]);
+          track.sid = sid;
+          for (let n = 2; used.has(track.sid); n++) track.sid = sid + "." + n;
+          used.add(track.sid);
+          if (sizes[index] != null) track.sidSize = sizes[index];
+          this.save(track);
+          assigned++;
+        }
+      });
+    }
+    return assigned;
+  }
+  trackBySid() {
+    const result = new Map();
+    for (const row of this.db.prepare("SELECT path,data FROM tracks ORDER BY rowid").iterate()) {
+      const track = JSON.parse(row.data);
+      if (track.sid) result.set(track.sid, { ...track, path: row.path });
+    }
+    return result;
+  }
+  createPlaceholder(sid, fields, unresolved = false) {
+    const id = uid();
+    this.save(applyFields({ id, sid, away: true, ...(unresolved && { unresolved }), added: Date.now(), seed: parseInt(id.slice(0, 6), 16) }, fields));
+    return id;
+  }
+  applyRemoteTrack(id, fields, previous) {
+    const track = applyFields(this.get(id), fields, previous);
+    delete track.unresolved;
+    this.save(track);
+    return track;
+  }
+  claimPlaceholder({ path, size, title, artist, duration }) {
+    const sid = path && Number.isFinite(size) ? computeSid({ path }, size) : null;
+    const song = songKey(artist, title);
+    let match = null;
+    for (const row of this.db.prepare("SELECT data FROM tracks WHERE path IS NULL").iterate()) {
+      const t = JSON.parse(row.data);
+      if (!t.away) continue;
+      if (sid && t.sid === sid) return t.id;
+      if (song && Number.isFinite(duration) && Number.isFinite(t.duration) &&
+          Math.abs(duration - t.duration) <= 1.5 && songKey(t.artist, t.title) === song)
+        match = match === null ? t.id : false;
+    }
+    return match || null;
+  }
+  // A matching file takes the place of the synced row. Keep local measurements.
+  importedTrack(track, size, claim) {
+    const id = claim || this.claimPlaceholder({ ...track, size });
+    if (!id) return track;
+    const placeholder = this.get(id);
+    if (!placeholder.away) return track;
+    const { year, duration, ...fields } = placeholder;
+    const result = applyFields({ ...track, id, sid: placeholder.sid, seed: placeholder.seed }, fields);
+    if (track.id !== id && existsSync(this.cover(track.id)))
+      renameSync(this.cover(track.id), this.cover(id));
+    return result;
+  }
   // Remove caches and copies that no track refers to, and files left by an interrupted write.
   sweep() {
     const stale = Date.now() - 3600e3;
@@ -429,6 +545,10 @@ export class Library {
     return { ...JSON.parse(row.data), path: row.path };
   }
   save({ path, ...t }) {
+    if (path && t.sid) {
+      const hidden = this.setting("syncHidden");
+      if (hidden?.includes(t.sid)) this.setting("syncHidden", hidden.filter((sid) => sid !== t.sid));
+    }
     this.db
       .prepare(
         "INSERT INTO tracks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, path=COALESCE(excluded.path, tracks.path)",
@@ -441,6 +561,12 @@ export class Library {
         "INSERT INTO lists VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
       )
       .run(list.id, JSON.stringify(list));
+  }
+  saveRemoteList(list, stored, valid) {
+    const record = cleanList(list, stored, valid);
+    // The edit may have come from a computer that has the same XML export.
+    if (record.origin === "rekordbox") record.localEdits = true;
+    this.saveList(record);
   }
   lists() {
     return this.db
@@ -463,7 +589,10 @@ export class Library {
     if (this.cache?.revision !== revision) {
       // Retain samples referenced by custom sets, even when the starter library is hidden.
       const retained = new Set(
-        lists.flatMap((l) => l.chapters.flatMap((c) => c?.ids || [])),
+        lists.flatMap((l) => [
+          ...l.chapters.flatMap((c) => c?.ids || []),
+          ...(l.flow?.nodes?.map((n) => n.id) || []),
+        ]),
       );
       const tracks = [],
         heard = [];
@@ -482,7 +611,7 @@ export class Library {
           heard.push({ id: t.id, title: t.title, duration: t.duration, sound: t.sound });
         }
         else if (t.path && !t.demo) soundPending++;
-        if (!t.demo || retained.has(t.id))
+        if ((!t.demo && !t.hidden) || retained.has(t.id))
           tracks.push(summary(t));
       }
       // Comparing sounds takes seconds on a large library. It depends only on vectors and lengths,
@@ -512,6 +641,7 @@ export class Library {
       collection: this.setting("collection"),
       appearance: appearance(this.setting("appearance")),
       layout: this.setting("layout") || "list",
+      localOnly: this.setting("localOnly") === true,
       setupPending: this.setting("setupPending") === true,
       recovery: this.setting("recovery"),
       mixes: this.setting("mixes") || {},
@@ -572,7 +702,7 @@ export class Library {
           if (t.key !== patch.key) t.keySource = "Manual";
           t.key = patch.key;
         }
-        if (t.edits.includes("energy")) t.energySource = "Manual";
+        if (t.edits.includes("energy") || t.edits.includes("dance")) t.energySource = "Manual";
         if (patch.bpm !== undefined && t.bpm !== previousBpm)
           t.bpmSource = "Manual";
         if (typeof patch.fav === "boolean") t.fav = patch.fav;
@@ -604,7 +734,7 @@ export class Library {
     else mixes[key] = options;
     return this.setting("mixes", mixes);
   }
-  mutate({ action, list, id, ids, value }) {
+  mutate({ action, list, id, ids, value }, remote = false) {
     if (action === "remove" && (this.job.busy || this.job.paused))
       throw Error("Finish the current library job before removing tracks.");
     if (action === "remove") this.autoSnapshot(3600e3);
@@ -624,6 +754,8 @@ export class Library {
         this.setting("appearance", appearance(value));
       else if (action === "layout" && ["list", "dense", "grid"].includes(value))
         this.setting("layout", value);
+      else if (action === "local-only" && typeof value === "boolean")
+        this.setting("localOnly", value);
       else if (action === "match-fork" && ["classic", "learned"].includes(value))
         this.setting("matchFork", value);
       else if (action === "basket" && ["add", "remove"].includes(value)) {
@@ -649,6 +781,17 @@ export class Library {
         this.db.prepare("DELETE FROM lists WHERE id=?").run(id);
       else if (action === "remove") {
         const removed = new Set(ids);
+        const hidden = new Set(this.setting("syncHidden") || []);
+        if (!remote) for (const row of this.db.prepare("SELECT id,data FROM tracks WHERE path IS NULL").all()) {
+          if (!removed.has(row.id)) continue;
+          const t = JSON.parse(row.data);
+          if (!t.away) continue;
+          removed.delete(row.id);
+          hidden.add(t.sid);
+          this.save({ ...t, hidden: true });
+        }
+        if (hidden.size) this.setting("syncHidden", [...hidden]);
+        if (!removed.size) return;
         removedFiles = this.db
           .prepare("SELECT id,path FROM tracks")
           .all()
@@ -697,6 +840,21 @@ export class Library {
       .finally(() => (job.busy = false));
     return job;
   }
+  async measureWaveform(id, signal) {
+    const t = this.get(id);
+    if (t.waveColors?.full) return t.waveColors;
+    if (t.away || !t.path || this.job.busy) return null;
+    const before = await stat(t.path);
+    const { waveColors } = await decode({ path: t.path, waveformOnly: true }, signal);
+    signal?.throwIfAborted();
+    const after = await stat(t.path);
+    const current = this.get(id);
+    if (!waveColors.full || current.path !== t.path ||
+      after.size !== before.size || after.mtimeMs !== before.mtimeMs) return null;
+    if (current.waveColors?.full) return current.waveColors;
+    this.save({ ...current, waveColors });
+    return waveColors;
+  }
   backfillProfiles(id) {
     if (this.job.busy || this.job.paused)
       throw Error("Wait for the active library job to finish.");
@@ -729,9 +887,9 @@ export class Library {
           const track = this.get(id);
           job.name = track.title;
           if (!existsSync(track.path)) throw Error("Audio file unavailable");
-          const { audioProfile } = await decode({ path: track.path }, signal);
+          const { audioProfile, waveColors } = await decode({ path: track.path }, signal);
           signal.throwIfAborted();
-          this.save({ ...this.get(id), audioProfile });
+          this.save({ ...this.get(id), audioProfile, waveColors });
           job.updated++;
         } catch (error) {
           job.errors.push(job.name + " — " + error.message.slice(0, 200));
@@ -1059,7 +1217,7 @@ export class Library {
       // A relinked file keeps the id, cues and edits of the track at its old location.
       const moved = !prior.has(key) && from ? prior.get(from) : undefined;
       const old = prior.get(key) ?? moved;
-      const id = old || uid();
+      let id = old;
       job.name = meta.filename || basename(path);
       const next = {
         total: job.total, done: job.done + 1, setup: job.setup,
@@ -1082,6 +1240,9 @@ export class Library {
             next.updated++;
           }
         } else {
+          const { size } = await stat(path);
+          const claim = this.claimPlaceholder({ ...meta, path, size });
+          id = claim || uid();
           const result = await decode({
             path, meta, filename: meta.filename, cover: this.cover(id),
           }, signal);
@@ -1092,15 +1253,18 @@ export class Library {
               report(error);
             }
           }
-          track = { ...result, id, path, added: Date.now(), seed: parseInt(id.slice(0, 6), 16) };
+          track = this.importedTrack({
+            ...result, id, path, added: Date.now(), seed: parseInt(id.slice(0, 6), 16),
+          }, size, claim);
+          id = track.id;
           next.added++;
         }
         valid = true;
       } catch (error) {
-        if (!old) rmSync(this.cover(id), { force: true });
+        if (!old && id) rmSync(this.cover(id), { force: true });
         report(error);
       }
-      if (signal.aborted && !old) rmSync(this.cover(id), { force: true });
+      if (signal.aborted && !old && id) rmSync(this.cover(id), { force: true });
       signal.throwIfAborted();
       // Save the track and advance the restart position in the same transaction.
       this.atomic(() => {
@@ -1169,13 +1333,14 @@ export class Library {
     return join(this.dir, "covers", id + ".jpg");
   }
   source(t) {
+    if (t.away) throw Error("Track is unavailable");
     if (!t.demo) return t.path;
     const path = join(this.dir, "samples", t.id + ".wav");
     if (!existsSync(path)) writeFileSync(path, render(t));
     return path;
   }
   export({ ids, name, type, listId }) {
-    const tracks = ids.map((id) => this.get(id));
+    const tracks = ids.map((id) => this.get(id)).filter((t) => t.path || t.demo);
     if (type !== "csv")
       for (const t of tracks) {
         t.path = this.source(t);

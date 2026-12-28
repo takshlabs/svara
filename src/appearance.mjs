@@ -1,4 +1,6 @@
 export const styles = {
+  srava: "Srāva",
+  "srava-light": "Srāva Light",
   studio: "Studio",
   paper: "Paper",
   olive: "Olive",
@@ -20,7 +22,7 @@ export function appearance(value) {
     style:
       typeof value?.style === "string" && Object.hasOwn(styles, value.style)
         ? value.style
-        : "ink",
+        : "srava",
     font:
       typeof value?.font === "string" && Object.hasOwn(fonts, value.font)
         ? value.font

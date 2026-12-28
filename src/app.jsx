@@ -9,40 +9,43 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  LibraryBig,
   Rows3,
   Rows4,
   LayoutGrid,
-  Heart,
-  History,
-  ChartScatter,
-  Waypoints,
   Layers3,
-  ListMusic,
-  Search,
-  Plus,
   Settings2,
-  Settings,
   Upload,
   Download,
   Sparkles,
-  SlidersHorizontal,
-  PanelRight,
-  X,
-
+  LoaderCircle,
   Pencil,
   Trash2,
   Command,
   ChevronRight,
   Music2,
-  FolderOpen,
-  Disc3,
   Menu,
   ChevronDown,
-  PanelLeft,
   RefreshCw,
   ShoppingBasket,
+  ListEnd,
 } from "lucide-react";
+import {
+  LibraryBig,
+  Heart,
+  History,
+  ChartScatter,
+  ListMusic,
+  Search,
+  Plus,
+  Settings,
+  PanelLeft,
+  Waypoints,
+  SlidersHorizontal,
+  PanelRight,
+  X,
+  FolderOpen,
+  Disc3,
+} from "./brand/icons";
 import {
   Context,
   api,
@@ -59,6 +62,8 @@ import { TrackGraph } from "./track-graph";
 import { Inspector, Player } from "./deck";
 import { Collection, PlaylistTree } from "./collection";
 import { Dialogs } from "./dialogs";
+import { PlanBar } from "./account";
+import { planBar } from "./account.mjs";
 import { LibrarySetup } from "./library-setup";
 import { harmony } from "./music.mjs";
 import { songGroups } from "./copies.mjs";
@@ -79,7 +84,9 @@ import "./layout.css";
 import "./track-picker.css";
 import "./library-setup.css";
 import "./basket.css";
-import "./crate.css";
+import "./brand/theme.css";
+import "./precision.css";
+import "./workspace-polish.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -179,6 +186,46 @@ function App() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 4800);
   }, []);
+  const [account, setAccount] = useState({ enabled: false });
+  const readOnly = account.enabled && !account.entitlement?.entitled;
+  const waveformQueue = useRef(Promise.resolve());
+  const requestedWaveforms = useRef(new Map());
+  const requestWaveform = useCallback((track) => {
+    if (readOnly || job.busy || !track?.path || track.away || track.rgbOverview) return;
+    const previous = requestedWaveforms.current.get(track.id);
+    if (previous && Date.now() - previous < 30000) return;
+    requestedWaveforms.current.set(track.id, Date.now());
+    waveformQueue.current = waveformQueue.current.then(async () => {
+      const data = await api("waveform-colors", { id: track.id });
+      if (data?.overview) setLibrary(current => ({
+        ...current,
+        tracks: current.tracks.map(t => t.id === track.id && t.path === track.path && !t.rgbOverview
+          ? { ...t, rgbOverview: data.overview } : t),
+      }));
+    }).catch(() => {});
+  }, [readOnly, job.busy]);
+
+  const refreshAccount = () => api("account").then(setAccount).catch(() => {});
+  useEffect(() => {
+    refreshAccount();
+    const timer = setInterval(refreshAccount, 30000);
+    window.addEventListener("focus", refreshAccount);
+    window.addEventListener("svara:plan", refreshAccount);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refreshAccount);
+      window.removeEventListener("svara:plan", refreshAccount);
+    };
+  }, []);
+  useEffect(() => {
+    if (account.sync?.last) void reload();
+  }, [account.sync?.last]);
+  function denied(t) {
+    if (readOnly) notify(planBar(account)?.text || "Srāva is read-only.");
+    else if (t?.away) notify("This track is not on this computer. Add the file to play it.");
+    else return false;
+    return true;
+  }
   const reviewPending = useRef(false);
   const importControlPending = useRef(false);
   const [rekordbox, setRekordbox] = useState(null);
@@ -193,14 +240,15 @@ function App() {
   async function openLibrary() {
     setStartupError(false);
     try {
+      await refreshAccount();
       const lib = await reload();
       setLook(lib.appearance);
       setLayout(lib.layout);
       setJob(lib.job);
       if (lib.recovery) {
         const message = lib.recovery.backup
-          ? "Svara opened the latest usable library snapshot. Recent changes can be missing."
-          : "Svara saved the damaged library and opened a new library.";
+          ? "Srāva opened the latest usable library snapshot. Recent changes can be missing."
+          : "Srāva saved the damaged library and opened a new library.";
         notify(message);
       }
     } catch {
@@ -221,6 +269,7 @@ function App() {
     };
   }, []);
   async function readImport(message, work) {
+    if (readOnly) return denied();
     if (reviewPending.current) return;
     if (job.busy || job.paused) {
       notify(job.paused
@@ -333,7 +382,7 @@ function App() {
                   .slice(0, 50)
               : tracks;
     }
-    items = items.filter(query);
+    items = items.filter(t => (list || (!t.hidden && !(library.localOnly && t.away))) && query(t));
     if (order) {
       const pos = new Map(order.map((id, i) => [id, i]));
       items.sort(
@@ -353,7 +402,7 @@ function App() {
       );
     }
     return items;
-  }, [page, list, tracks, byId, recent, query, order, sorting]);
+  }, [page, list, tracks, byId, recent, query, order, sorting, library.localOnly]);
   const selected = byId.get(active) || rows[0] || tracks[0];
   const cursor = useRef(-1);
   function position(q) {
@@ -402,6 +451,7 @@ function App() {
     setSorting({});
   };
   const edit = async (ids, patch) => {
+    if (readOnly) return denied();
     const updated = new Map(
       (await api("edit", { ids, patch })).map((t) => [t.id, t]),
     );
@@ -411,6 +461,7 @@ function App() {
     }));
   };
   const change = async (payload) => {
+    if (readOnly && !["appearance", "layout"].includes(payload.action)) throw Error(planBar(account)?.text || "Srāva is read-only.");
     await pendingSaves.current;
     await api("change", payload);
     await reload();
@@ -430,6 +481,7 @@ function App() {
       });
   }
   function changeBasket(value, ids, update) {
+    if (readOnly) return denied();
     setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
     queueSave(
       { action: "basket", value, ids },
@@ -437,6 +489,7 @@ function App() {
     );
   }
   function saveFlow(list, flow) {
+    if (readOnly) return denied();
     const next = withFlow(list, flow);
     setLibrary((lib) => ({
       ...lib,
@@ -457,6 +510,14 @@ function App() {
   };
   function load(t) {
     const a = audio.current;
+    if (readOnly || t?.away) {
+      if (!a.paused && a.dataset.id === t?.id && account.signedIn) return;
+      a.pause();
+      a.removeAttribute("src");
+      a.dataset.id = "";
+      a.load();
+      return;
+    }
     if (a.dataset.id === t?.id) return;
     a.pause();
     a.dataset.id = t?.id || "";
@@ -469,8 +530,9 @@ function App() {
     if (library.setupPending) return;
     load(selected);
     setActive(selected?.id || null);
-  }, [selected?.id, library.setupPending]);
-  const play = () => {
+  }, [selected?.id, selected?.away, library.setupPending, readOnly, account.signedIn]);
+  const play = (t) => {
+    if (denied(t)) return;
     const a = audio.current;
     a.dataset.auto = "true";
     a.play().catch((e) => {
@@ -479,11 +541,12 @@ function App() {
   };
   function select(t, auto = false, index) {
     if (!t) return;
+    if (auto === true && denied(t)) return;
     cursor.current =
       index ?? (t === selected ? position(rows) : rows.indexOf(t));
     setActive(t.id);
     load(t);
-    if (auto === true) play();
+    if (auto === true) play(t);
   }
   function toggle(track) {
     const t = track?.id ? track : selected;
@@ -499,11 +562,11 @@ function App() {
     select(q[j], auto, j);
   }
   function seek(n, auto = false, track = selected) {
-    if (!track) return;
+    if (!track || denied(track)) return;
     if (track !== selected) select(track);
     else load(selected);
     audio.current.currentTime = n;
-    if (auto) play();
+    if (auto) play(track);
   }
   useEffect(() => {
     const key = (e) => {
@@ -528,19 +591,19 @@ function App() {
       )
         return;
       if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.isComposing) {
-        if (e.key === "j" || e.key === "k") {
+        if (e.code === "KeyJ" || e.code === "KeyK") {
           e.preventDefault();
-          step(e.key === "j" ? 1 : -1, playing);
+          step(e.code === "KeyJ" ? 1 : -1, playing);
           return;
         }
-        if (selected && !canvas && e.key === "c") {
+        if (e.code === "KeyC" && selected && !canvas) {
           (exploring ? setExplorePanel : setPanel)(true);
           setTab("Cues");
           return;
         }
-        if (selected && !e.repeat && /^[1-5]$/.test(e.key)) {
+        if (selected && !readOnly && !e.repeat && /^[1-5]$/.test(e.key)) {
           const rating = Number(e.key);
-          edit([selected.id], { rating }).then(() => notify(`${selected.title} · ${rating}/5`));
+          void edit([selected.id], { rating }).then(() => notify(`${selected.title} · ${rating}/5`));
           return;
         }
       }
@@ -670,6 +733,8 @@ function App() {
     }
   }
   const store = {
+    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform,
+    openSettings: section => setModal({ type: "settings", section }),
     finishRestore: async ({ missing }) => {
       const restored = await reload();
       setLook(restored.appearance);
@@ -679,7 +744,7 @@ function App() {
         setModal({
           type: "report",
           title: "Library restored",
-          msg: [`Svara could not find ${missing} audio ${missing === 1 ? "file" : "files"}. Put the files back in their original locations.`],
+          msg: [`Srāva could not find ${missing} audio ${missing === 1 ? "file" : "files"}. Put the files back in their original locations.`],
         });
       } else notify("Library restored.");
     },
@@ -730,6 +795,7 @@ function App() {
     byId,
     songOf,
     rows,
+    position,
     list,
     selected,
     select,
@@ -833,10 +899,13 @@ function App() {
           }
         }}
       >
-        <header className="top" onMouseDown={e => {
-          if (e.button === 0 && !e.target.closest("button,input,.search,.status"))
-            window.webkit?.messageHandlers?.dragWindow?.postMessage(null);
-        }}>
+        <header
+          className="top"
+          onMouseDown={(event) => {
+            if (event.button === 0 && !event.target.closest("button, input, [data-no-drag]"))
+              window.webkit?.messageHandlers?.dragWindow?.postMessage(null);
+          }}
+        >
           <div className="top-left">
             <Button
               icon={PanelLeft}
@@ -848,14 +917,13 @@ function App() {
             <button
               className="brand"
               onClick={() => go("all")}
-              aria-label="Svara home"
+              aria-label="Srāva home"
             >
-              <img src="/logo.svg" alt="" />
-              <span>Svara</span>
+              <i className="brand-mark" aria-hidden="true" />
             </button>
           </div>
-          <div className="search">
-            <Search size={17} />
+          <div className="search" data-no-drag>
+            <Search size={14} />
             <input
               ref={field}
               aria-label="Search"
@@ -879,14 +947,13 @@ function App() {
                 onClick={() => setSearch("")}
               />
             ) : (
-              <kbd>{modKey} K</kbd>
+              <kbd>{modKey === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
             )}
           </div>
           <div className="top-right">
             {job.busy ? (
-              <span className="status" title={job.name} role="status">
-                <progress className="pixel-progress" aria-label={job.stage || "Import"}
-                  max={job.total || 1} value={job.total ? job.done || 0 : undefined} />
+              <span className="status" title={job.name} role="status" data-no-drag>
+                <LoaderCircle size={15} />
                 {job.reconnecting ? "Reconnecting…" : job.total
                   ? (job.stage || "Analyzing") +
                     " " +
@@ -901,8 +968,8 @@ function App() {
                 onClick={() => go("collection")}
                 title="Open library sources"
               >
-                <i />{" "}
-                {library.collection?.root?.split(/[\\/]/).filter(Boolean).at(-1) || "Local library"}
+                <i />
+                <span>{library.collection?.root?.split(/[\\/]/).filter(Boolean).at(-1) || "Local library"}</span>
               </button>
             )}
             {rekordbox?.changed && !job.busy && !job.paused && (
@@ -931,6 +998,9 @@ function App() {
                 <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
               </>
             )}
+            <Button icon={ListEnd} label="Queue" aria-haspopup="dialog" onClick={() => setModal({ type: "queue" })}>
+              <span>Queue</span>
+            </Button>
             <BasketToggle open={basketOpen} setOpen={setBasketOpen} />
             <Button
               icon={Upload}
@@ -951,7 +1021,7 @@ function App() {
           />
         )}
         <nav id="library-nav" aria-label="Library navigation">
-          <section>
+          <section className="nav-tree">
             <h4>Library</h4>
             {nav.slice(0, 4).map(navButton)}
             <h4>Explore</h4>
@@ -1029,10 +1099,8 @@ function App() {
         </nav>
         <main className={exploring ? "exploring" : undefined}>
           <div className="workspace">
+            <PlanBar />
             <div className="heading">
-              {!exploring && page !== "collection" && (!list || list.origin) && (
-                <span className="crate-count" aria-hidden="true">{rows.length}</span>
-              )}
               <div className="heading-title">
                 <h1>
                   <span title={title}>{title}</span>
@@ -1052,6 +1120,7 @@ function App() {
                     </span>
                     {flow && <span>{rows.length} on the main path</span>}
                     <span>{total(rows)}</span>
+                    {page === "all" && tracks.some(t => t.away) && <label><input type="checkbox" checked={!!library.localOnly} disabled={readOnly} onChange={e=>change({action:"local-only",value:e.target.checked})}/> On this computer</label>}
                     {tempo && <span>{tempo}</span>}
                   </p>
                 )}
@@ -1266,7 +1335,7 @@ function App() {
               <TrackGraph key={graphSeed || "current"} rows={rows} />
             ) : startupError ? (
               <Empty>
-                <p role="alert">Svara could not open the library.</p>
+                <p role="alert">Srāva could not open the library.</p>
                 <Button onClick={openLibrary}>Try again</Button>
               </Empty>
             ) : !loaded ? (
@@ -1332,7 +1401,7 @@ function App() {
         <Toast notice={notice} />
         {busy && (
           <div className="busy">
-            <progress className="pixel-progress" aria-label={String(busy)} />
+            <LoaderCircle />
             {busy}
           </div>
         )}

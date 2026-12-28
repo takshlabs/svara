@@ -1,9 +1,16 @@
 import { createContext, useContext, useEffect, useId, useRef } from "react";
-import { Heart, X, Music2, ShoppingBasket } from "lucide-react";
+import {
+  Music2,
+  ShoppingBasket,
+} from "lucide-react";
+import {
+  Heart,
+  X,
+} from "./brand/icons";
 import { Art } from "./art";
 import { note } from "./music.mjs";
 // Shortcut label for the platform's command key. Handlers accept both Ctrl and ⌘.
-export const modKey = /Mac|iPhone|iPad/.test(
+export const modKey = /Mac|iPhone|iPad/i.test(
   navigator.userAgentData?.platform ?? navigator.platform,
 )
   ? "⌘"
@@ -28,7 +35,7 @@ export async function api(path, data = {}, signal) {
   } catch (error) {
     // Callers distinguish timeouts and cancellation by name.
     if (error?.name === "AbortError" || error?.name === "TimeoutError") throw error;
-    throw Error("Svara is not responding. Try again.");
+    throw Error("Srāva is not responding. Try again.");
   }
   // Empty or non-JSON bodies (a stopped service, a destroyed stream) must not surface parser errors.
   const text = await res.text().catch(() => "");
@@ -36,12 +43,13 @@ export async function api(path, data = {}, signal) {
   try {
     result = text ? JSON.parse(text) : null;
   } catch {}
+  if (res.status === 402 && result?.code === "plan") window.dispatchEvent(new Event("svara:plan"));
   if (!res.ok)
     throw Error(
       (typeof result?.error === "string" && result.error) ||
-        `Svara could not finish this request (${res.status}). Try again.`,
+        `Srāva could not finish this request (${res.status}). Try again.`,
     );
-  if (result === null) throw Error("Svara sent an unreadable reply. Try again.");
+  if (result === null) throw Error("Srāva sent an unreadable reply. Try again.");
   return result;
 }
 // Canvas drawing uses six-digit palette values with optional alpha suffixes.
@@ -72,7 +80,7 @@ export function Button({
   label,
   children,
   className = "",
-  size = 17,
+  size = children ? 14 : 17,
   ...props
 }) {
   return (
@@ -83,7 +91,7 @@ export function Button({
       {...props}
       className={(children ? "btn " : "icon ") + className}
     >
-      {Icon && <Icon size={size} />}
+      {Icon && <i className="button-icon" aria-hidden="true"><Icon size={size} /></i>}
       {children}
     </button>
   );
@@ -140,13 +148,13 @@ export function KeyTag({ t }) {
     </span>
   );
 }
-export function Track({ t, children, onArtLoad }) {
+export function Track({ t, children, truncationTooltip = false }) {
   return (
     <>
-      <Art t={t} onLoad={onArtLoad} />
+      <Art t={t} />
       <div className="names">
-        <strong dir="auto" title={t.title}>{t.title}</strong>
-        <small dir="auto" title={t.artist}>{t.artist}</small>
+        <strong dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.title}>{t.title}</strong>
+        <small dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
       </div>
       {children}
     </>

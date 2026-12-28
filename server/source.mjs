@@ -277,8 +277,9 @@ export async function sync(
     for (const { path, meta, stamp, folder } of queue) {
       if (signal?.aborted) break;
       const key = pathKey(path),
-        existing = prior.get(key),
-        id = existing || randomUUID();
+        existing = prior.get(key);
+      // Decode to a unique cover file. Concurrent imports can match the same placeholder.
+      let id = existing || randomUUID();
       job.name = basename(path);
       try {
         const previous = existing ? lib.get(id) : null;
@@ -310,8 +311,9 @@ export async function sync(
             data = applyXml(data, { ...t, rekordbox: t.rekordbox });
         }
         if (!analysis || t) data = applyXml(data, meta);
-        const record = {
+        let record = {
           ...data,
+          ...(t?.sid && { sid: t.sid }),
           id,
           path,
           folder,
@@ -320,6 +322,10 @@ export async function sync(
           added: t?.added || Date.now(),
           seed: parseInt(id.slice(0, 6), 16),
         };
+        if (!existing) {
+          record = lib.importedTrack(record, stamp.size);
+          id = record.id;
+        }
         // A rescan of an unchanged collection should not rewrite every row.
         if (fresh || JSON.stringify(record) !== JSON.stringify(t)) lib.save(record);
         known.set(key, id);

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ListMusic,
   Crosshair,
   Scan,
   Layers3,
@@ -11,6 +10,7 @@ import {
   Download,
   MousePointer2,
 } from "lucide-react";
+import { ListMusic } from "./brand/icons";
 import { canvasPalette, Button, KeyTag, useApp } from "./common";
 import {
   canvasContext,
@@ -22,8 +22,8 @@ import {
 import {
   bucketPoints,
   chartData,
-  inRange,
   metrics,
+  inRange,
   scaleDomain,
   ticks,
   zoomRange,
@@ -34,14 +34,18 @@ const count = (n) => n.toLocaleString();
 const extent = (a, b) => [Math.min(a, b), Math.max(a, b)];
 const inside = (x, y, plot) =>
   x >= plot.left && x <= plot.right && y >= plot.top && y <= plot.bottom;
-const tempoZones = (pointColor, selectionColor, clusterColor) => [
-  { range: [120, 130], color: pointColor },
-  { range: [131, 145], color: selectionColor },
-  { range: [170, 178], color: clusterColor },
-];
-const clusterRadius = 15;
+const tempoZones = [[120, 130], [131, 145], [170, 178]];
+const cobalt = "#1E40FF";
+const pointBlue = "#8CA2FF";
+const clusterRadius = 19;
 const markRadius = (size, density) =>
-  density && size >= 4 ? clusterRadius : size > 1 ? 4 : 3.5;
+  density && size >= 4 ? (size >= 80 ? 19 : size >= 24 ? 17 : 14) : size > 1 ? 4 : 3.5;
+
+function energyOffset(id) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash, 31) + id.charCodeAt(i);
+  return ((hash >>> 0) % 361 - 180) / 1000;
+}
 
 function mapMarks(points, project, plot, density) {
   const buckets = bucketPoints(points, project, density ? 10 : 4);
@@ -92,29 +96,20 @@ function draw(
   density,
 ) {
   const { left, right, top, bottom } = plot;
-  const {
-    accent: selectionColor,
-    secondary: pointColor,
-    warning: clusterColor,
-    ink: text,
-    font,
-  } = canvasPalette();
+  const { ink: text, font } = canvasPalette();
+  const selectionColor = cobalt;
   const grid = text + "32";
   c.lineWidth = 1;
   c.font = `11px ${font}`;
 
   if (x === "bpm") {
-    for (const { range, color } of tempoZones(
-      pointColor,
-      selectionColor,
-      clusterColor,
-    )) {
+    for (const range of tempoZones) {
       const [start] = project(range[0], domain.y[0]);
       const [end] = project(range[1], domain.y[0]);
       const edge = Math.max(left, start);
       const span = Math.min(right, end) - edge;
       if (span <= 0) continue;
-      c.fillStyle = color + "0a";
+      c.fillStyle = cobalt + "12";
       c.fillRect(edge, top, span, bottom - top);
     }
   }
@@ -167,26 +162,31 @@ function draw(
     const emphasized = b.items.some((p) => marked.has(p.id));
     const size = b.items.length;
     const cluster = density && size >= 4;
-    const color = emphasized
-      ? selectionColor
-      : cluster
-        ? clusterColor
-        : pointColor;
+    const color = emphasized ? selectionColor : pointBlue;
     const radius = markRadius(size, density);
     c.beginPath();
     c.arc(b.x, b.y, radius, 0, Math.PI * 2);
-    c.fillStyle =
-      color + (cluster ? "25" : emphasized ? "ff" : marked.size ? "68" : "dc");
+    c.fillStyle = cluster
+      ? size >= 80 ? "#BBCBFF" : size >= 24 ? "#D3DEFF" : "#E5ECFF"
+      : color + (emphasized ? "ff" : marked.size ? "68" : "dc");
     c.fill();
     if (cluster) {
-      c.strokeStyle = color;
+      c.strokeStyle = cobalt;
+      c.lineWidth = 1.5;
       c.stroke();
-      c.fillStyle = color;
-      c.fillText(String(size), b.x, b.y + 0.5, 2 * clusterRadius - 6);
+      if (emphasized) {
+        c.beginPath();
+        c.arc(b.x, b.y, radius - 3, 0, Math.PI * 2);
+        c.lineWidth = 1;
+        c.stroke();
+      }
+      c.fillStyle = "#0F172A";
+      c.font = '700 10px "JetBrains Mono", monospace';
+      c.fillText(count(size), b.x, b.y + 0.5, 2 * radius - 5);
     }
   }
   if (focus) {
-    const [fx, fy] = project(focus.a, focus.b);
+    const [fx, fy] = project(focus.a, focus.b, focus);
     if (inside(fx, fy, plot)) {
       c.beginPath();
       c.moveTo(left, fy);
@@ -268,9 +268,11 @@ export function ScatterMap({ rows }) {
   };
   const pw = plot.right - plot.left,
     ph = plot.bottom - plot.top;
-  const project = (a, b) => [
-    plot.left + (pw * (a - domain.x[0])) / (domain.x[1] - domain.x[0]),
-    plot.bottom - (ph * (b - domain.y[0])) / (domain.y[1] - domain.y[0]),
+  const offset = (metric, value, point) =>
+    metric === "energy" && point ? value + energyOffset(point.id) : value;
+  const project = (a, b, point) => [
+    plot.left + (pw * (offset(x, a, point) - domain.x[0])) / (domain.x[1] - domain.x[0]),
+    plot.bottom - (ph * (offset(y, b, point) - domain.y[0])) / (domain.y[1] - domain.y[0]),
   ];
   const unproject = ([a, b]) => [
     domain.x[0] + ((a - plot.left) / pw) * (domain.x[1] - domain.x[0]),
@@ -278,9 +280,15 @@ export function ScatterMap({ rows }) {
   ];
   const buckets = useMemo(
     () => mapMarks(visible, project, plot, density),
-    [visible, width, height, domain, density],
+    [visible, width, height, domain, density, x, y],
   );
-  const hovered = buckets.find((b) => b.key === hover);
+  const hovered = hover?.mark;
+  const availableZones = useMemo(
+    () => x === "bpm" ? tempoZones.map((range) =>
+      data.some((point) => inRange(point, { x: range, y: bounds.y }))
+    ) : [],
+    [data, bounds, x],
+  );
   const trackList = useRef(null);
   const browsable = selectedPoints.length ? selectedPoints : visible;
   const [limit, setLimit] = useState(35);
@@ -289,6 +297,7 @@ export function ScatterMap({ rows }) {
     setHover(null);
   };
   function reset() {
+
     setZoom(null);
     setIds(null);
     setFocusId(null);
@@ -357,6 +366,7 @@ export function ScatterMap({ rows }) {
   function start(e) {
     const p = cursor(e);
     if (e.button !== 0 || !inside(...p, plot)) return;
+    setHover(null);
     e.currentTarget.setPointerCapture(e.pointerId);
     gesture.current = p;
   }
@@ -369,7 +379,7 @@ export function ScatterMap({ rows }) {
         setHover(null);
         setBox([gesture.current, p]);
       }
-    } else setHover(inside(...p, plot) ? nearest(p)?.key : null);
+    } else setHover(inside(...p, plot) ? { point: p, mark: nearest(p) } : null);
   }
   function release(e) {
     const first = gesture.current;
@@ -378,10 +388,11 @@ export function ScatterMap({ rows }) {
     if (!first) return;
     const last = cursor(e, true);
     if (Math.hypot(last[0] - first[0], last[1] - first[1]) > 5) {
-      const [xa, ya] = unproject(first),
-        [xb, yb] = unproject(last),
-        range = { x: extent(xa, xb), y: extent(ya, yb) };
-      const chosen = visible.filter((p) => inRange(p, range));
+      const range = {
+        x: extent(first[0], last[0]),
+        y: extent(first[1], last[1]),
+      };
+      const chosen = buckets.filter((mark) => inRange(mark, range)).flatMap((mark) => mark.items);
       setIds(chosen.map((p) => p.id));
       setFocusId(chosen[0]?.id ?? null);
       setLimit(35);
@@ -389,6 +400,7 @@ export function ScatterMap({ rows }) {
     }
     const hit = nearest(last);
     if (hit) {
+
       setIds(hit.items.map((p) => p.id));
       choose(hit.items[0]);
       setLimit(35);
@@ -396,6 +408,13 @@ export function ScatterMap({ rows }) {
   }
   const mapOptions = options.filter(([key]) => key !== x);
   const unknown = rows.length - data.length;
+  const coordinate = (metric, value) =>
+    metric === "bpm" ? `${value.toFixed(1)} BPM`
+      : metric === "energy" ? `Energy ${value.toFixed(2)}`
+        : `${metrics[metric].label} ${metrics[metric].format(value)}`;
+  // Jitter separates marks on screen. Read track values from the library.
+  const single = hovered?.items.length === 1 ? hovered.items[0] : null;
+  const reading = single ? [single.a, single.b] : hover && unproject(hover.point);
   return (
     <div className="explorer scatter-explorer">
       <section className="explore-main" aria-label="Scatter map workspace">
@@ -445,17 +464,21 @@ export function ScatterMap({ rows }) {
           />
         </div>
         {x === "bpm" && (
-          <div className="tempo-zones" aria-label="Tempo ranges">
-            {tempoZones("var(--secondary)", "var(--accent)", "var(--warning)")
-              .filter(
-                ({ range }) =>
-                  range[0] <= domain.x[1] && range[1] >= domain.x[0],
-              )
-              .map(({ range, color }) => (
-                <span key={range[0]} style={{ "--zone-color": color }}>
-                  {range[0]}–{range[1]} BPM
-                </span>
-              ))}
+          <div className="tempo-zones" role="group" aria-label="Tempo ranges">
+            {tempoZones.map((range, index) => (
+              <button
+                key={range[0]}
+                type="button"
+                disabled={!availableZones[index]}
+                aria-pressed={zoom?.x === range}
+                onClick={() => {
+                  reset();
+                  if (zoom?.x !== range) setZoom({ x: range, y: bounds.y });
+                }}
+              >
+                {range[0]}–{range[1]} BPM
+              </button>
+            ))}
           </div>
         )}
         <div className="scatter-canvas" ref={frame}>
@@ -484,23 +507,26 @@ export function ScatterMap({ rows }) {
               <p>Select different axes or change the filters.</p>
             </div>
           )}
-          {!!hovered && !box && (
+          {hover && !box && (
+            <>
+            <div className="map-crosshair" aria-hidden="true" style={{
+              inset: `${plot.top}px ${width - plot.right}px ${height - plot.bottom}px ${plot.left}px`,
+              "--pointer-x": `${hover.point[0] - plot.left}px`,
+              "--pointer-y": `${hover.point[1] - plot.top}px`,
+            }} />
             <div
               className="map-tooltip"
               style={{
-                left: Math.min(width - 184, Math.max(8, hovered.x + 13)),
-                top: Math.min(height - 65, Math.max(7, hovered.y - 45)),
+                left: Math.max(8, Math.min(width - 228, hover.point[0] + 12)),
+                top: Math.min(height - 56, Math.max(7, hover.point[1] - 46)),
               }}
             >
-              <strong>
-                {hovered.items.length > 1
-                  ? count(hovered.items.length) + " tracks"
-                  : hovered.items[0].track.title}
-              </strong>
-              {hovered.items.length === 1 && (
-                <small>{hovered.items[0].track.artist}</small>
+              <strong>{coordinate(x, reading[0])} · {coordinate(y, reading[1])} · {count(hovered?.items.length ?? 0)} {hovered?.items.length === 1 ? "track" : "tracks"}</strong>
+              {hovered?.items.length === 1 && (
+                <small>{hovered.items[0].track.title} · {hovered.items[0].track.artist}</small>
               )}
             </div>
+            </>
           )}
         </div>
         <div className="explore-status">
@@ -550,6 +576,7 @@ export function ScatterMap({ rows }) {
               icon={Scan}
               label="Clear map selection"
               onClick={() => {
+
                 setIds(null);
                 setFocusId(null);
                 setLimit(35);
@@ -569,7 +596,7 @@ export function ScatterMap({ rows }) {
               icon={ZoomIn}
               size={15}
               onClick={() => {
-                setZoom(zoomRange(selectedPoints, domain));
+                setZoom(zoomRange(selectedPoints, domain, x, y));
                 setHover(null);
               }}
             >

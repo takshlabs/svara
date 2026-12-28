@@ -51,7 +51,7 @@ export function candidates(hasSound) {
               triplet: trip,
               bpmZeroPct: zero,
             });
-  // Svara's own score alone: the Classic order, so learning can always keep it.
+  // Srāva's own score alone: the Classic order, so learning can always keep it.
   out.push({ ...learnedStart, classic: 1, sound: 0, key: 0, bpm: 0 });
   return out;
 }

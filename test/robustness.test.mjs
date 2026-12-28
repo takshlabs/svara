@@ -25,6 +25,33 @@ test("A new library records its schema version and refuses a newer one", () => {
   assert.throws(() => new Library(dir), /newer version of Svara/);
 });
 
+test("Libraries from the schema 2 desktop build open and retain their sync state", (t) => {
+  const dir = home();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const original = new Library(dir);
+  const track = { ...demo().tracks[0], demo: false };
+  original.save(track);
+  original.db.exec(`
+    CREATE TABLE IF NOT EXISTS sync_state(
+      kind TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL, hash TEXT NOT NULL,
+      base TEXT, PRIMARY KEY(kind,id));
+    INSERT INTO sync_state VALUES ('track', 'fixture', 4, 'saved-hash', '{"rating":4}');
+    PRAGMA user_version=2;
+  `);
+  original.db.close();
+
+  const reopened = new Library(dir);
+  try {
+    assert.equal(reopened.get(track.id).title, track.title);
+    assert.deepEqual(
+      { ...reopened.db.prepare("SELECT seq, hash, base FROM sync_state WHERE id='fixture'").get() },
+      { seq: 4, hash: "saved-hash", base: '{"rating":4}' },
+    );
+  } finally {
+    reopened.db.close();
+  }
+});
+
 test("A damaged database is moved aside and the newest backup is restored", () => {
   const dir = home();
   const lib = new Library(dir);

@@ -46,7 +46,7 @@ async function readPCM(stream, samplesPerFrame, consume) {
   }
   if (rest.length) throw Error("Incomplete PCM frame");
 }
-export async function analyze({ path, filename, meta = {}, cover }, signal) {
+export async function analyze({ path, filename, meta = {}, cover, waveformOnly }, signal) {
   const input = [
     "-protocol_whitelist",
     "file",
@@ -101,12 +101,41 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
       art = true;
     } catch {}
   signal?.throwIfAborted();
-  const dsp = analyzer();
+
   const spectralRate = Math.min(Number(audio.sample_rate), 48000);
   const channels = audio.channels;
   if (!Number.isInteger(channels) || channels < 1 || !(spectralRate > 0))
     throw Error("Unknown audio channel count or sample rate");
   const spectral = spectrumMeter(spectralRate, channels);
+  if (waveformOnly) {
+    const child = track(spawn("ffmpeg", [
+      "-nostdin", "-v", "error", ...input, "-map", "0:a:0",
+      "-ac", String(channels), "-ar", String(spectralRate),
+      "-f", "f32le", "pipe:1",
+    ], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true, signal }));
+    const done = new Promise(resolve => {
+      child.once("error", () => resolve(-1));
+      child.once("close", resolve);
+    });
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastAudio >= STALL_MS) child.kill();
+    }, 1000);
+    let lastAudio = Date.now();
+    try {
+      const [code] = await Promise.all([done, readPCM(child.stdout, channels, samples => {
+        spectral.push(samples);
+        lastAudio = Date.now();
+      })]);
+      signal?.throwIfAborted();
+      if (code !== 0) throw Error("Could not measure waveform.");
+      return { waveColors: spectral.waveforms() };
+    } finally {
+      clearInterval(watchdog);
+      if (child.exitCode === null) child.kill();
+    }
+  }
+  const dsp = analyzer();
+
   const child = track(spawn(
     "ffmpeg",
     [
@@ -214,9 +243,9 @@ export async function analyze({ path, filename, meta = {}, cover }, signal) {
     audioProfile: {
       version: audioProfileVersion,
       ...loudness(log, analysis.duration),
-      waveBands: spectral.bands(),
       spectrum: spectral.finish(),
     },
+    waveColors: spectral.waveforms(),
     version: 2,
     rekordbox: meta.rekordbox,
     bpmSource:

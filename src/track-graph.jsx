@@ -3,9 +3,10 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  AudioLines,
   RotateCcw,
 } from "lucide-react";
+import { Plus } from "./brand/icons";
+import { onePerSong } from "./copies.mjs";
 import { canvasPalette, Button, KeyTag, useApp } from "./common";
 import {
   canvasContext,
@@ -15,7 +16,6 @@ import {
   SmallArt,
   useSize,
 } from "./explore-ui";
-import { onePerSong } from "./copies.mjs";
 import { compareTracks, relation, signed, tempoNote } from "./discovery.mjs";
 
 const colors = {
@@ -28,8 +28,8 @@ function graphNodes(candidates, width, height) {
   const cx = width / 2,
     cy = height / 2;
   const compact = width <= 600;
-  const x = Math.max(40, cx - (width < 420 ? 40 : compact ? 64 : 90)),
-    y = Math.max(52, cy - 33);
+  const x = Math.max(34, cx - (width <= 420 ? 40 : compact ? 68 : 94)),
+    y = Math.max(52, cy - 34);
   return candidates.map((candidate, i) => {
     // Spread the highest ranks across the canvas to keep their labels distinct.
     const order =
@@ -49,6 +49,19 @@ function graphNodes(candidates, width, height) {
     };
   });
 }
+function beamBetween(cx, cy, x, y) {
+  const dx = x - cx;
+  const dy = y - cy;
+  const mx = cx + dx / 2 - dy * 0.1;
+  const my = cy + dy / 2 + dx * 0.1;
+  return {
+    controlX: mx,
+    controlY: my,
+    badgeX: (cx + mx * 6 + x) / 8,
+    badgeY: (cy + my * 6 + y) / 8,
+  };
+}
+
 function drawNetwork(c, width, height, nodes, active, hover) {
   const { accent, success, secondary, ink } = canvasPalette();
   const palette = { same: accent, compatible: success, other: secondary };
@@ -68,13 +81,23 @@ function drawNetwork(c, width, height, nodes, active, hover) {
   c.setLineDash([]);
   for (const { candidate, x, y } of nodes) {
     const id = candidate.track.id;
-    const selected = id === active || id === hover;
     const color = palette[relation(candidate)];
-    c.lineWidth = selected ? 1.5 : 1;
-    c.strokeStyle = color + (selected ? "ef" : "62");
+    c.lineWidth = id === hover ? 1.5 : 1;
+    c.strokeStyle = color + (id === hover ? "ef" : "62");
     c.beginPath();
     c.moveTo(cx, cy);
     c.lineTo(x, y);
+    c.stroke();
+  }
+  const selected = nodes.find(({ candidate }) => candidate.track.id === active);
+  if (selected) {
+    const { x, y } = selected;
+    const { controlX, controlY } = beamBetween(cx, cy, x, y);
+    c.beginPath();
+    c.moveTo(cx, cy);
+    c.bezierCurveTo(controlX, controlY, controlX, controlY, x, y);
+    c.strokeStyle = "#1E40FF";
+    c.lineWidth = 3;
     c.stroke();
   }
 }
@@ -119,6 +142,8 @@ export function TrackGraph({ rows }) {
   const canvas = useRef(null);
   const nodes = graphNodes(graphMatches, width, height);
   const activeId = active?.track.id;
+  const activeNode = nodes.find(({ candidate }) => candidate.track.id === activeId);
+  const beam = activeNode && beamBetween(width / 2, height / 2, activeNode.x, activeNode.y);
   useEffect(() => {
     if (!canvas.current || !width || !height) return;
     drawNetwork(
@@ -194,6 +219,15 @@ export function TrackGraph({ rows }) {
           aria-label="Top transition matches"
         >
           <canvas ref={canvas} aria-hidden="true" />
+          {width > 0 && beam && (
+            <span
+              className="graph-beam-match"
+              style={{ left: beam.badgeX, top: beam.badgeY }}
+              aria-hidden="true"
+            >
+              {active.score}%
+            </span>
+          )}
           <div
             className="graph-anchor"
             title={anchor.title + " · " + anchor.artist}
@@ -227,6 +261,7 @@ export function TrackGraph({ rows }) {
                     " out of 100"
                   }
                   aria-pressed={activeId === id}
+                  title={m.track.title}
                   onMouseEnter={() => setHover(id)}
                   onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(id)}
@@ -309,7 +344,32 @@ export function TrackGraph({ rows }) {
         </div>
         {active ? (
           <>
-            <SelectedTrack track={active.track} label="Selected match">
+            <SelectedTrack track={active.track} label="Selected match" actions={
+              <div className="graph-actions" role="group" aria-label="Selected match actions">
+                <Button
+                  className="primary"
+                  onClick={() => setModal({ type: "preview", a: anchor, b: active.track })}
+                >
+                  Preview transition
+                </Button>
+                <PlayTrack
+                  label={"Audition " + active.track.title}
+                  track={active.track}
+                />
+                <Button
+                  icon={ArrowUpRight}
+                  size={15}
+                  label="Use selected track as anchor"
+                  onClick={() => pin(active.track.id)}
+                />
+                <Button
+                  icon={Plus}
+                  size={15}
+                  label={"Add " + active.track.title + " to a set"}
+                  onClick={() => setModal({ type: "add", ids: [active.track.id] })}
+                />
+              </div>
+            }>
               <div className="transition-reasons">
                 <span>
                   <small>Score</small>
@@ -330,26 +390,6 @@ export function TrackGraph({ rows }) {
                   <small>Energy change</small>
                   <strong>{signed(active.delta)}</strong>
                 </span>
-              </div>
-              <div className="graph-actions">
-                <Button
-                  icon={AudioLines}
-                  size={15}
-                  className="primary"
-                  onClick={() =>
-                    setModal({ type: "preview", a: anchor, b: active.track })
-                  }
-                >
-                  Preview transition
-                </Button>
-                <Button
-                  icon={ArrowUpRight}
-                  size={15}
-                  label="Use selected track as anchor"
-                  onClick={() => pin(active.track.id)}
-                >
-                  Set anchor
-                </Button>
               </div>
             </SelectedTrack>
             <div
