@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { verifyPass } from "./pass.mjs";
 import { openVault } from "./vault.mjs";
+import { startLoopback } from "./google.mjs";
 
 const unreachable =
   "Svara could not reach Svara Cloud. Check your connection and try again.";
@@ -61,6 +62,8 @@ export class Account {
     vault,
     monotonic = () => performance.now(),
     libraryFile,
+    googleClientId = process.env.SVARA_GOOGLE_CLIENT_ID,
+    googleTimeoutMs = 300000,
   }) {
     Object.assign(this, {
       cloud,
@@ -74,6 +77,8 @@ export class Account {
       checkMs,
       monotonic,
       libraryFile,
+      googleClientId,
+      googleTimeoutMs,
       enabled: Boolean(cloud && passKey),
       offline: false,
       usage: 0,
@@ -261,20 +266,90 @@ export class Account {
       throw Object.assign(Error(json?.error || "Sign in again."), { status });
     return json;
   }
-  start(email) {
-    return this.post("auth/start", { email });
+  start(email, purpose = "signin") {
+    return this.post("auth/start", { email, purpose });
   }
-  async verify(email, code) {
-    const { token, user } = await this.post("auth/verify", {
-      email,
-      code,
+  // Every sign-in route answers {token, user}; the session is stored, then a pass is fetched.
+  async session(path, body, persistent = true) {
+    persistent = persistent !== false;
+    const { token, user } = await this.post(path, {
+      ...body,
       device: this.device,
       name: this.hostname,
       platform: this.platform,
+      persistent: persistent && this.vault.available,
     });
     if (!token || !user?.id) throw Error("Could not sign in. Try again.");
-    this.storeSession(token, user);
+    this.storeSession(token, user, persistent);
     return this.refresh();
+  }
+  verify(email, code, persistent) {
+    return this.session("auth/verify", { email, code }, persistent);
+  }
+  signIn(email, password, persistent) {
+    return this.session("auth/password", { email, password }, persistent);
+  }
+  signUpStart(email) {
+    return this.start(email, "signup");
+  }
+  signUpFinish(email, code, password, persistent) {
+    return this.session("auth/verify", { email, code, password }, persistent);
+  }
+  resetStart(email) {
+    return this.start(email, "reset");
+  }
+  resetFinish(email, code, password, persistent) {
+    return this.session("auth/verify", { email, code, password }, persistent);
+  }
+  async google(persistent) {
+    this.cancelGoogle();
+    const flow = (this.googleFlow = startLoopback({
+      clientId: this.googleClientId,
+      launch: this.launch,
+      timeoutMs: this.googleTimeoutMs,
+    }));
+    try {
+      await flow.ready;
+      const { code } = await flow.result;
+      return await this.session(
+        "auth/google",
+        { code, verifier: flow.verifier, redirectUri: flow.redirectUri },
+        persistent,
+      );
+    } finally {
+      if (this.googleFlow === flow) this.googleFlow = null;
+    }
+  }
+  cancelGoogle() {
+    this.googleFlow?.cancel();
+    this.googleFlow = null;
+  }
+  // Google is offered only when this build has a client id and the cloud has its secret.
+  async config() {
+    const vault = Boolean(this.vault?.available);
+    if (!this.googleClientId) return { google: false, vault };
+    const now = this.now();
+    if (!this.googleConfig || now - this.googleConfig.at > 600e3) {
+      try {
+        const response = await this.fetch(this.cloud + "/api/auth/config", {
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        });
+        const json = await response.json();
+        this.googleConfig = { at: now, google: response.ok && json?.google === true };
+      } catch {
+        return { google: false, vault };
+      }
+    }
+    return { google: this.googleConfig.google, vault };
+  }
+  // A session the user chose not to keep ends when Srāva quits.
+  async shutdown() {
+    this.cancelGoogle();
+    if (!this.enabled || this.persistent || !this.token) return;
+    const signout = this.post("auth/signout").catch(() => {});
+    await Promise.race([signout, new Promise((r) => setTimeout(r, 2000).unref())]);
+    this.signOutLocal();
   }
   // persistent=false (or no usable vault) keeps the token in memory only.
   storeSession(token, user, persistent = true) {

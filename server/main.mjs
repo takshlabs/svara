@@ -111,7 +111,8 @@ function startSync() {
 function accountInfo() {
   if (!account.enabled) return { enabled: false };
   return { enabled: true, signedIn: !!account.token, email: account.user?.email,
-    entitlement: account.status(), offline: account.offline, site: account.site, sync: sync.status() };
+    entitlement: account.status(), offline: account.offline, site: account.site, sync: sync.status(),
+    persistent: account.persistent, vault: Boolean(account.vault?.available) };
 }
 function releaseBackup(item) {
   if (!item) return;
@@ -447,11 +448,25 @@ const server = http.createServer(async (req, res) => {
     if (restoring && p.startsWith("/account/")) throw Error("Wait for the library restore to finish.");
     switch (p) {
       case "/account": return send(accountInfo());
+      case "/account/config": return send(await account.config());
       case "/account/start": await account.start(b.email); return send(accountInfo());
+      case "/account/signup/start": await account.signUpStart(b.email); return send(accountInfo());
+      case "/account/reset/start": await account.resetStart(b.email); return send(accountInfo());
+      case "/account/google/cancel": account.cancelGoogle(); return send(accountInfo());
       case "/account/verify":
-        await account.verify(b.email, b.code);
+      case "/account/password":
+      case "/account/signup/finish":
+      case "/account/reset/finish":
+      case "/account/google": {
+        const keep = b.persistent !== false;
+        if (p === "/account/verify") await account.verify(b.email, b.code, keep);
+        else if (p === "/account/password") await account.signIn(b.email, b.password, keep);
+        else if (p === "/account/signup/finish") await account.signUpFinish(b.email, b.code, b.password, keep);
+        else if (p === "/account/reset/finish") await account.resetFinish(b.email, b.code, b.password, keep);
+        else await account.google(keep);
         if (!library.setting("setupPending")) void sync.run();
         return send(accountInfo());
+      }
       case "/account/sync":
         if (library.setting("setupPending")) throw Error("Finish library setup before you sync.");
         await sync.run();
@@ -644,13 +659,15 @@ if (desktopPipe) {
 }
 let stopping = false;
 // End helpers, stop accepting requests, and close the database so WAL is checkpointed.
-function shutdown(code = 0) {
+async function shutdown(code = 0) {
   if (stopping) return;
   stopping = true;
   account.stopTimers();
   sync?.stop();
   killChildren();
   server.close();
+  // A session the user chose not to keep is signed out (bounded to about 2 seconds).
+  await account.shutdown().catch(() => {});
   try {
     library.db.close();
   } catch {}
