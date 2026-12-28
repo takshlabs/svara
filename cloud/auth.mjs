@@ -1,4 +1,4 @@
-// Email-code sign-in, sessions and devices. Every function that depends on time takes `now` (ms since epoch).
+// Email-code and password sign-in, sessions and devices. Every function that depends on time takes `now` (ms since epoch).
 
 import {
   hmacHex,
@@ -10,7 +10,14 @@ import {
 import { DAY, TRIAL_DAYS } from "./entitlement.mjs";
 import { HttpError, cookie } from "./http.mjs";
 import { hit, used } from "./limits.mjs";
-import { sendCode } from "./mail.mjs";
+import { SIGN_IN_PURPOSES, sendCode } from "./mail.mjs";
+import {
+  DUMMY_HASH,
+  PASSWORD_MAX,
+  checkPassword,
+  hashPassword,
+  verifyPassword,
+} from "./password.mjs";
 
 export const CODE_TTL = 10 * 60_000;
 export const CODE_ATTEMPTS = 5;
@@ -41,7 +48,8 @@ function expired() {
   );
 }
 
-export async function startSignIn(env, { email, ip }, now) {
+// `purpose` (signin, signup or reset) only changes the wording of the email.
+export async function startSignIn(env, { email, ip, purpose }, now) {
   const address = normalizeEmail(email);
   if (!address) throw badEmail();
   const { DB } = env;
@@ -63,7 +71,12 @@ export async function startSignIn(env, { email, ip }, now) {
       now + CODE_TTL,
     )
     .run();
-  await sendCode(env, address, code);
+  await sendCode(
+    env,
+    address,
+    code,
+    SIGN_IN_PURPOSES.includes(purpose) ? purpose : "signin",
+  );
   return { ok: true };
 }
 
@@ -76,15 +89,136 @@ function label(value) {
   return typeof value === "string" ? value.trim().slice(0, 80) || null : null;
 }
 
+function badDevice() {
+  return new HttpError(
+    400,
+    "Svara could not identify this computer. Update Svara and try again.",
+    "device",
+  );
+}
+
+function wrongPassword() {
+  return new HttpError(400, "Email or password is incorrect.", "password");
+}
+
+// The user with this (normalized) email, created with a trial when there is none. A trial is
+// given once per email address, even after the account was deleted.
+export async function findOrCreateUser(env, address, now) {
+  const { DB } = env;
+  const user = await DB.prepare(
+    "SELECT id, email, created, trial_end FROM users WHERE email = ?",
+  )
+    .bind(address)
+    .first();
+  if (user) return user;
+
+  const emailDigest = await sha256Hex(address);
+  const seen = await DB.prepare(
+    "SELECT 1 AS seen FROM trials WHERE email_digest = ?",
+  )
+    .bind(emailDigest)
+    .first();
+  const created = {
+    id: crypto.randomUUID(),
+    email: address,
+    created: now,
+    trial_end: seen ? now : now + TRIAL_DAYS * DAY,
+  };
+  await DB.batch([
+    DB.prepare(
+      "INSERT INTO users (id, email, created, trial_end) VALUES (?, ?, ?, ?)",
+    ).bind(created.id, created.email, created.created, created.trial_end),
+    DB.prepare(
+      "INSERT OR IGNORE INTO trials (email_digest, at) VALUES (?, ?)",
+    ).bind(emailDigest, now),
+  ]);
+  return created;
+}
+
+// A new session for `user`. With a device id it is an app session: the device cap applies and
+// signing in again from the same device replaces its session. Without one it is a web session.
+export async function createSession(
+  env,
+  user,
+  { device, name, platform, persistent } = {},
+  now,
+) {
+  const { DB } = env;
+  const app = device !== undefined && device !== null;
+  if (app && !isDevice(device)) throw badDevice();
+
+  if (app) {
+    // Another computer, not this one: signing in again from the same device replaces its session.
+    const others = await DB.prepare(
+      "SELECT COUNT(*) AS n FROM sessions WHERE user = ? AND kind = 'app' AND revoked = 0 AND last_seen > ? AND device != ?",
+    )
+      .bind(user.id, now - SESSION_IDLE * DAY, device)
+      .first("n");
+    const cap = maxDevices(env);
+    if (others >= cap)
+      throw new HttpError(
+        409,
+        `Svara is signed in on ${cap} ${cap === 1 ? "computer" : "computers"}. Sign one out on your account page, then try again.`,
+        "devices",
+      );
+  }
+
+  const token = randomToken(32);
+  const session = {
+    id: await sha256Hex(token),
+    user: user.id,
+    device: app ? device : null,
+    name: label(name),
+    platform: label(platform),
+    kind: app ? "app" : "web",
+    created: now,
+    last_seen: now,
+    revoked: 0,
+    persistent: persistent === false ? 0 : 1,
+  };
+  const insert = DB.prepare(
+    "INSERT INTO sessions (id, user, device, name, platform, kind, created, last_seen, revoked, persistent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+  ).bind(
+    session.id,
+    session.user,
+    session.device,
+    session.name,
+    session.platform,
+    session.kind,
+    session.created,
+    session.last_seen,
+    session.persistent,
+  );
+  await DB.batch(
+    app
+      ? [
+          DB.prepare(
+            "UPDATE sessions SET revoked = 1 WHERE user = ? AND device = ? AND revoked = 0",
+          ).bind(user.id, device),
+          insert,
+        ]
+      : [insert],
+  );
+  return { token, user, session };
+}
+
+// With `password`, a verified code also sets the password (sign-up) or replaces it (reset).
+// A reset signs out every other session of the user.
 export async function verifySignIn(
   env,
-  { email, code, device, name, platform },
+  { email, code, password, device, name, platform, persistent },
   now,
 ) {
   const address = normalizeEmail(email);
   if (!address) throw badEmail();
   const { DB } = env;
   const failKey = "fail:" + address;
+
+  // Checked before the code is spent, so a weak password does not cost the code.
+  if (password !== undefined && password !== null) {
+    const problem = checkPassword(password, address);
+    if (problem) throw new HttpError(400, problem, "weak");
+  }
 
   if ((await used(DB, failKey, DAY, now)) >= FAIL_BUDGET)
     throw new HttpError(
@@ -125,93 +259,99 @@ export async function verifySignIn(
     .first();
   if (!spent) throw expired();
 
-  const app = device !== undefined && device !== null;
-  if (app && !(typeof device === "string" && /^[0-9a-f-]{36}$/.test(device)))
+  if (device !== undefined && device !== null && !isDevice(device))
+    throw badDevice();
+
+  const user = await findOrCreateUser(env, address, now);
+
+  if (password !== undefined && password !== null) {
+    const hash = await hashPassword(password);
+    const had = await DB.prepare(
+      "SELECT 1 AS had FROM passwords WHERE user = ?",
+    )
+      .bind(user.id)
+      .first();
+    const save = DB.prepare(
+      "INSERT INTO passwords (user, hash, updated) VALUES (?, ?, ?) ON CONFLICT(user) DO UPDATE SET hash = excluded.hash, updated = excluded.updated",
+    ).bind(user.id, hash, now);
+    // Revoking first means a reset is never blocked by the device cap.
+    await DB.batch(
+      had
+        ? [
+            save,
+            DB.prepare(
+              "UPDATE sessions SET revoked = 1 WHERE user = ? AND revoked = 0",
+            ).bind(user.id),
+          ]
+        : [save],
+    );
+  }
+
+  return createSession(env, user, { device, name, platform, persistent }, now);
+}
+
+function isDevice(device) {
+  return typeof device === "string" && /^[0-9a-f-]{36}$/.test(device);
+}
+
+// Unknown email, an account without a password and a wrong password give the same error and
+// take the same time: each runs one Argon2id check.
+export async function passwordSignIn(
+  env,
+  { email, password, ip, device, name, platform, persistent },
+  now,
+) {
+  const address = normalizeEmail(email);
+  if (!address) throw badEmail();
+  const { DB } = env;
+  const failKey = "fail:" + address;
+
+  if ((await used(DB, failKey, DAY, now)) >= FAIL_BUDGET)
     throw new HttpError(
-      400,
-      "Svara could not identify this computer. Update Svara and try again.",
-      "device",
+      429,
+      "Too many wrong tries. Try again tomorrow, or sign in with a code.",
+      "rate",
+    );
+  const allowed =
+    (await hit(DB, "pw:ip:" + (ip || "local"), 30, HOUR, now)) &&
+    (await hit(DB, "pw:hour:" + address, 10, HOUR, now));
+  if (!allowed)
+    throw new HttpError(
+      429,
+      "Too many tries. Wait an hour, or sign in with a code.",
+      "rate",
     );
 
-  let user = await DB.prepare(
-    "SELECT id, email, created, trial_end FROM users WHERE email = ?",
+  if (device !== undefined && device !== null && !isDevice(device))
+    throw badDevice();
+
+  const row = await DB.prepare(
+    "SELECT users.id, users.email, users.created, users.trial_end, passwords.hash FROM users JOIN passwords ON passwords.user = users.id WHERE users.email = ?",
   )
     .bind(address)
     .first();
-  if (!user) {
-    const emailDigest = await sha256Hex(address);
-    const seen = await DB.prepare(
-      "SELECT 1 AS seen FROM trials WHERE email_digest = ?",
-    )
-      .bind(emailDigest)
-      .first();
-    user = {
-      id: crypto.randomUUID(),
-      email: address,
-      created: now,
-      trial_end: seen ? now : now + TRIAL_DAYS * DAY,
-    };
-    await DB.batch([
-      DB.prepare(
-        "INSERT INTO users (id, email, created, trial_end) VALUES (?, ?, ?, ?)",
-      ).bind(user.id, user.email, user.created, user.trial_end),
-      DB.prepare(
-        "INSERT OR IGNORE INTO trials (email_digest, at) VALUES (?, ?)",
-      ).bind(emailDigest, now),
-    ]);
+  const usable =
+    typeof password === "string" &&
+    password.length > 0 &&
+    Array.from(password).length <= PASSWORD_MAX;
+  const { ok, rehash } = await verifyPassword(
+    row?.hash ?? DUMMY_HASH,
+    usable ? password : "",
+  );
+  if (!row || !usable || !ok) {
+    await hit(DB, failKey, FAIL_BUDGET, DAY, now);
+    throw wrongPassword();
   }
 
-  if (app) {
-    // Another computer, not this one: signing in again from the same device replaces its session.
-    const others = await DB.prepare(
-      "SELECT COUNT(*) AS n FROM sessions WHERE user = ? AND kind = 'app' AND revoked = 0 AND last_seen > ? AND device != ?",
+  if (rehash)
+    await DB.prepare(
+      "UPDATE passwords SET hash = ?, updated = ? WHERE user = ? AND hash = ?",
     )
-      .bind(user.id, now - SESSION_IDLE * DAY, device)
-      .first("n");
-    const cap = maxDevices(env);
-    if (others >= cap)
-      throw new HttpError(
-        409,
-        `Svara is signed in on ${cap} ${cap === 1 ? "computer" : "computers"}. Sign one out on your account page, then try again.`,
-        "devices",
-      );
-  }
+      .bind(await hashPassword(password), now, row.id, row.hash)
+      .run();
 
-  const token = randomToken(32);
-  const session = {
-    id: await sha256Hex(token),
-    user: user.id,
-    device: app ? device : null,
-    name: label(name),
-    platform: label(platform),
-    kind: app ? "app" : "web",
-    created: now,
-    last_seen: now,
-    revoked: 0,
-  };
-  const insert = DB.prepare(
-    "INSERT INTO sessions (id, user, device, name, platform, kind, created, last_seen, revoked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
-  ).bind(
-    session.id,
-    session.user,
-    session.device,
-    session.name,
-    session.platform,
-    session.kind,
-    session.created,
-    session.last_seen,
-  );
-  await DB.batch(
-    app
-      ? [
-          DB.prepare(
-            "UPDATE sessions SET revoked = 1 WHERE user = ? AND device = ? AND revoked = 0",
-          ).bind(user.id, device),
-          insert,
-        ]
-      : [insert],
-  );
-  return { token, user, session };
+  const { hash: _hash, ...user } = row;
+  return createSession(env, user, { device, name, platform, persistent }, now);
 }
 
 export async function authenticate(env, request, now) {
