@@ -8,11 +8,12 @@ fi
 bundle="$name.app"
 app="$bundle/Contents"
 res="$app/Resources"
-mkdir -p "$app/MacOS" "$res/src" "$res/node_modules/@xmldom"
+mkdir -p "$app/MacOS" "$res/src" "$res/node_modules/@xmldom" "$res/node_modules/@napi-rs"
 cp -R dist server "$res/"
 cp src/*.mjs "$res/src/"
 cp -R node_modules/@xmldom/xmldom "$res/node_modules/@xmldom/"
 cp -R node_modules/fft.js "$res/node_modules/"
+cp -R node_modules/@napi-rs/keyring node_modules/@napi-rs/keyring-darwin-arm64 "$res/node_modules/@napi-rs/"
 bash ml/package.sh "$res/ml"
 version=$(node -p 'require("./package.json").version')
 cat > "$app/Info.plist" <<PLIST

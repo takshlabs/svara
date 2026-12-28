@@ -68,7 +68,14 @@ await build({
         },
       }),
 });
+// The OS vault binding loads lazily from resources/node_modules; the service runs without it.
+const keyring = [
+  "node_modules/@napi-rs/keyring",
+  "node_modules/@napi-rs/keyring-darwin-arm64",
+  "node_modules/@napi-rs/keyring-win32-x64-msvc",
+].filter((p, i) => i === 0 || existsSync(p));
 for (const p of [
+  ...keyring,
   "node_modules/@xmldom/xmldom",
   "node_modules/fft.js",
   "dist/app.js.LEGAL.txt",

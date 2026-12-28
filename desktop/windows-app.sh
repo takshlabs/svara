@@ -21,13 +21,14 @@ trap 'rm -rf "$work"' EXIT
 cache=${TAAL_WINDOWS_CACHE:-$TMPDIR/taal-win}
 app="$work/$key"
 res="$app/resources"
-mkdir -p "$cache" "$res/src" "$res/node_modules/@xmldom" "$res/bin" "$app/notices"
+mkdir -p "$cache" "$res/src" "$res/node_modules/@xmldom" "$res/node_modules/@napi-rs" "$res/bin" "$app/notices"
 
 # The same payload as the macOS app bundle.
 cp -R dist server "$res/"
 cp src/*.mjs "$res/src/"
 cp -R node_modules/@xmldom/xmldom "$res/node_modules/@xmldom/"
 cp -R node_modules/fft.js "$res/node_modules/"
+cp -R node_modules/@napi-rs/keyring node_modules/@napi-rs/keyring-win32-x64-msvc "$res/node_modules/@napi-rs/"
 bash ml/package.sh "$res/ml"
 
 # The macOS app uses Node.js and FFmpeg from Homebrew. Windows has no equivalent, so the app

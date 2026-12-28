@@ -69,6 +69,7 @@ test("staged app enforces account policy from sign-in through expiry and backup"
       TAAL_HOME: home,
       PORT: "0",
       TAAL_REKORDBOX_DISCOVERY: "0",
+      TAAL_VAULT: "memory",
     },
     stdio: ["ignore", "pipe", "inherit"],
   });

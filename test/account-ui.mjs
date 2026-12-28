@@ -28,6 +28,7 @@ const app = spawn(process.execPath, ["server/main.mjs"], {
     TAAL_HOME: dir,
     PORT: "0",
     TAAL_REKORDBOX_DISCOVERY: "0",
+    TAAL_VAULT: "memory",
     SVARA_CLOUD_URL: server.url,
     SVARA_PASS_KEY: c.publicKey,
   },

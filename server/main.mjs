@@ -99,7 +99,8 @@ const library = new Library(root),
   sourceTokens = new Map();
 let backup, preparingBackup = false, restoring = false, reviewing = 0, learning = false;
 const account = new Account({ dir: root, cloud: process.env.SVARA_CLOUD_URL,
-  site: process.env.SVARA_SITE_URL, passKey: process.env.SVARA_PASS_KEY });
+  site: process.env.SVARA_SITE_URL, passKey: process.env.SVARA_PASS_KEY,
+  libraryFile: join(root, "library.sqlite") });
 const sync = account.enabled ? new Sync({ library, account }) : null;
 account.startTimers((ok) => { if (!ok) stopPilotWork(); });
 startSync();

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Account } from "../server/account.mjs";
 import { createCloud } from "./helpers/cloud.mjs";
+process.env.TAAL_VAULT = "memory";
 const email = "local@example.org",
   DAY = 864e5;
 async function setup(t) {
