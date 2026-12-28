@@ -3,7 +3,6 @@ import {
   AlignHorizontalSpaceAround,
   ArrowLeft,
   ArrowRight,
-  Disc3,
   Focus,
   Maximize2,
   Minimize2,
@@ -11,10 +10,15 @@ import {
   RotateCcw,
   Square,
   Trash2,
-  AudioLines,
   ListPlus,
 } from "lucide-react";
-import { Pause, Play, Plus } from "./brand/icons";
+import {
+  Pause,
+  Play,
+  Plus,
+  Disc3,
+  AudioLines,
+} from "./brand/icons";
 import { Button, useApp, KeyTag, droppedTracks } from "./common";
 import { Art } from "./art";
 import { describe } from "./music.mjs";

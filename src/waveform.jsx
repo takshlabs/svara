@@ -86,4 +86,4 @@ export function WaveBars({
   );
 }
 
-export const lightWaveform = (style) => style === "paper" || style === "olive";
+export const lightWaveform = (style) => ["paper", "olive", "srava-light"].includes(style);

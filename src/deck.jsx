@@ -1,18 +1,30 @@
+import { createPortal } from "react-dom";
+import { canvasContext } from "./explore-ui";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
   VolumeX,
-  PanelRight,
-  X,
   Pencil,
   ChevronRight,
   Trash2,
   WandSparkles,
   ExternalLink,
   Music,
-  AudioLines,
 } from "lucide-react";
-import { Play, Pause, SkipBack, SkipForward, Volume2, Plus, Heart, Repeat, Search } from "./brand/icons";
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  Plus,
+  Heart,
+  Repeat,
+  Search,
+  PanelRight,
+  X,
+  AudioLines,
+} from "./brand/icons";
 import { Art } from "./art";
 import {
   canvasPalette,
@@ -36,6 +48,24 @@ import { bandColor, lightWaveform, readWave } from "./waveform";
 export function Wave({ t, progress = 0, seek }) {
   const { look, requestWaveform } = useApp();
   const ref = useRef();
+  const detail = useRef();
+  const tooltip = useRef();
+  const pointerTime = (event) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const fraction = (event.clientX - box.left) / box.width;
+    return Math.max(0, Math.min(1, fraction)) * t.duration;
+  };
+  const showTime = (event) => {
+    if (event.pointerType === "touch") return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const tenths = Math.floor(pointerTime(event) * 10);
+    const label = tooltip.current;
+    label.textContent = time(tenths / 10).padStart(5, "0") + "." + tenths % 10;
+    label.style.left = Math.max(45, Math.min(innerWidth - 45, event.clientX)) + "px";
+    label.style.top = Math.max(0, box.top - 30) + "px";
+    label.hidden = false;
+  };
+  const hideTime = () => { tooltip.current.hidden = true; };
   const [wave, setWave] = useState(null);
   const bands = useMemo(() => readWave(wave?.rgb || t.rgbOverview), [wave?.rgb, t.rgbOverview]);
   const light = lightWaveform(look.style);
@@ -52,16 +82,16 @@ export function Wave({ t, progress = 0, seek }) {
     };
   }, [t.id, t.away, t.rgbOverview]);
   useEffect(() => {
-    const el = ref.current,
-      ctx = el.getContext("2d");
+    const el = ref.current;
+    const zoom = detail.current;
     const { accent, secondary } = canvasPalette();
     function draw() {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      el.width = w * 2;
-      el.height = h * 2;
-      ctx.scale(2, 2);
+      const ctx = canvasContext(el, w, h);
+      const scale = window.devicePixelRatio || 1;
+      const snap = (value) => Math.round(value * scale) / scale;
       const count = bands.length / 4 || wave?.wave?.length || 0;
       const n = Math.min(count, Math.max(1, Math.floor(w / 2)));
       for (let i = 0; i < n; i++) {
@@ -76,7 +106,7 @@ export function Wave({ t, progress = 0, seek }) {
         const height = Math.max(1, (h - 2) * peak);
         ctx.fillStyle = bands.length ? bandColor(bands, bin * 4, light) : secondary;
         ctx.globalAlpha = i / n <= progress ? .78 : 1;
-        ctx.fillRect((i * w) / n, (h - height) / 2, Math.max(1, w / n - .7), height);
+        ctx.fillRect(snap(i * w / n), snap((h - height) / 2), Math.max(1, snap(w / n - .7)), snap(height));
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = accent;
@@ -91,13 +121,51 @@ export function Wave({ t, progress = 0, seek }) {
         ctx.fill();
       }
     }
-    const ro = new ResizeObserver(draw);
+    function drawDetail() {
+      if (!zoom?.clientWidth || !zoom.clientHeight || !t.duration) return;
+      const width = zoom.clientWidth;
+      const height = zoom.clientHeight;
+      const ctx = canvasContext(zoom, width, height);
+      const center = t.duration * progress;
+      const start = center - 4;
+      const pixelsPerSecond = width / 8;
+      const binsPerSecond = bands.length / (4 * t.duration);
+      const binWidth = pixelsPerSecond / binsPerSecond;
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = secondary;
+      for (let second = Math.ceil(start); second <= start + 8; second++) {
+        ctx.fillRect(Math.round((second - start) * pixelsPerSecond), 0, 1, height);
+      }
+      ctx.globalAlpha = 1;
+      for (let bin = Math.max(0, Math.floor(start * binsPerSecond));
+        bin < Math.min(bands.length / 4, Math.ceil((start + 8) * binsPerSecond)); bin++) {
+        const i = bin * 4;
+        const bar = (height - 2) * bands[i] / 255;
+        ctx.fillStyle = bandColor(bands, i, light);
+        const x = (bin / binsPerSecond - start) * pixelsPerSecond;
+        ctx.fillRect(x, (height - bar) / 2, Math.max(1, binWidth - 0.4), bar);
+      }
+      ctx.fillStyle = accent;
+      ctx.fillRect(Math.floor(width / 2), 0, 1, height);
+    }
+    function redraw() {
+      draw();
+      drawDetail();
+    }
+    const ro = new ResizeObserver(redraw);
     ro.observe(el);
-    draw();
-    return () => ro.disconnect();
+    if (zoom) ro.observe(zoom);
+    redraw();
+    window.addEventListener("resize", redraw);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", redraw);
+    };
   }, [t, progress, wave, look, bands, light]);
   return (
-    <canvas
+    <div className="wave-stack">
+      {bands.length > 0 && <canvas className="wave-detail" ref={detail} aria-hidden="true" />}
+      <canvas
       ref={ref}
       className="wave"
       data-waveform={bands.length ? "rgb" : "amplitude"}
@@ -122,14 +190,14 @@ export function Wave({ t, progress = 0, seek }) {
         }
       }}
       title={bands.length ? "Seek · Red: bass · Green: mids · Blue: highs" : "Seek · Amplitude waveform"}
-      onClick={(e) =>
-        seek(
-          ((e.clientX - e.currentTarget.getBoundingClientRect().left) /
-            e.currentTarget.clientWidth) *
-            t.duration,
-        )
-      }
-    />
+      onPointerMove={showTime}
+      onPointerLeave={hideTime}
+      onPointerCancel={hideTime}
+      onBlur={hideTime}
+      onClick={(event) => seek(pointerTime(event))}
+      />
+      {createPortal(<span ref={tooltip} className="wave-time" hidden aria-hidden="true" />, document.body)}
+    </div>
   );
 }
 export function Player() {
@@ -256,6 +324,37 @@ export function Player() {
     </footer>
   );
 }
+function InspectorArtwork({ track }) {
+  const canvas = useRef(null);
+  const [bitmap, setBitmap] = useState(false);
+  function sample({ currentTarget: image }) {
+    const size = 128;
+    const ctx = canvas.current.getContext("2d");
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(image, 0, 0, size, size);
+    const pixels = ctx.getImageData(0, 0, size, size);
+    const threshold = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        const luma = 0.299 * pixels.data[i] + 0.587 * pixels.data[i + 1] + 0.114 * pixels.data[i + 2];
+        const value = luma > threshold[(y % 4) * 4 + x % 4] * 16 + 8 ? 255 : 0;
+        pixels.data.fill(value, i, i + 3);
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+  return (
+    <div className="inspector-artwork">
+      <Art t={track} size={400} onLoad={sample} />
+      <canvas ref={canvas} width={128} height={128} hidden={!bitmap} aria-hidden="true" />
+      <button type="button" aria-label="1-bit artwork" aria-pressed={bitmap} onClick={() => setBitmap(value => !value)}>
+        {bitmap ? "1-bit" : "RGB"}
+      </button>
+    </div>
+  );
+}
+
 export function Inspector({ trigger }) {
   const present = useIsPresent();
   const reducedMotion = useReducedMotion();
@@ -309,12 +408,14 @@ export function Inspector({ trigger }) {
       animate={{ "--closed": 0, opacity: 1 }}
       exit={{ "--closed": 1, opacity: 0 }}
       transition={{
-        duration: reducedMotion ? 0 : present ? 0.26 : 0.19,
+        duration: reducedMotion ? 0 : 0.18,
         ease: [0.22, 0.8, 0.25, 1],
       }}
     >
-      <header className="track-identity">
-        <Art t={t} size={160} />
+      <header className={"track-identity" + (tab === "Overview" ? " with-cover" : "")}>
+        {tab === "Overview"
+          ? <InspectorArtwork key={t.id} track={t} />
+          : <Art t={t} size={160} />}
         <div>
           <div className="names">
             <strong title={t.title}>{t.title}</strong>

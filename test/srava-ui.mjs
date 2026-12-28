@@ -108,6 +108,72 @@ try {
   assert.match(control.font, /Outfit/i);
   assert.equal(control.iconRadius, "50%");
   assert.ok(control.iconLast);
+  for (const selector of [
+    ".top .search",
+    ".heading .modes",
+    ".heading .smart",
+    "nav button.active",
+  ]) {
+    assert.equal(
+      await page
+        .locator(selector)
+        .evaluate((el) => getComputedStyle(el).borderRadius),
+      "999px",
+      selector,
+    );
+  }
+  await page.locator("footer .wave-detail").waitFor();
+  await page.locator("footer .wave").hover();
+  assert.match(
+    await page.locator(".wave-time:visible").innerText(),
+    /^\d+:\d{2}\.\d$/,
+  );
+  await button("1-bit artwork").click();
+  await page.locator(".inspector-artwork canvas:visible").waitFor();
+  await button("1-bit artwork").click();
+  await page.locator(".inspector-artwork canvas").waitFor({ state: "hidden" });
+
+  const panelSizes = await page.evaluate(() => {
+    const nav = document.querySelector("#library-nav").getBoundingClientRect();
+    const list = document.querySelector(".workspace").getBoundingClientRect();
+    const inspector = document
+      .querySelector(".inspector")
+      .getBoundingClientRect();
+    const player = document
+      .querySelector(".shell > footer")
+      .getBoundingClientRect();
+    return [
+      nav.width,
+      list.left - nav.right,
+      inspector.width,
+      inspector.left - list.right,
+      player.height,
+      player.left,
+    ];
+  });
+  assert.deepEqual(panelSizes, [212, 12, 316, 12, 112, 16]);
+
+  await button("Settings").click();
+  const settings = page.locator("dialog");
+  await settings
+    .getByRole("button", { name: "Srāva Light", exact: true })
+    .click();
+  await page.locator('html[data-style="srava-light"]').waitFor();
+  assert.equal(
+    await page
+      .locator("html")
+      .evaluate((el) => getComputedStyle(el).colorScheme),
+    "light",
+  );
+  await settings.getByRole("button", { name: "Ink Mono", exact: true }).click();
+  await page.locator('html[data-style="ink"]').waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await importButton
+      .locator(".button-icon")
+      .evaluate((el) => getComputedStyle(el).borderRadius),
+    "50%",
+  );
   await page.getByRole("button", { name: "Wide set", exact: true }).click();
   const board = page.locator(".flow-board");
   await board.waitFor();

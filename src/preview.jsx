@@ -1,13 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
-  Play,
   Square,
-  Pause,
   RotateCcw,
   LoaderCircle,
   ChevronRight,
   BookmarkCheck,
 } from "lucide-react";
+import { Play, Pause } from "./brand/icons";
 import { Button, Modal, Track, useApp, KeyTag, time } from "./common";
 import { match, clamp } from "./music.mjs";
 import { transitionPlan, dropTarget } from "./grid.mjs";

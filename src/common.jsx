@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useId, useRef } from "react";
 import {
-  X,
   Music2,
   ShoppingBasket,
 } from "lucide-react";
-import { Heart } from "./brand/icons";
+import {
+  Heart,
+  X,
+} from "./brand/icons";
 import { Art } from "./art";
 import { note } from "./music.mjs";
 // Shortcut label for the platform's command key. Handlers accept both Ctrl and ⌘.

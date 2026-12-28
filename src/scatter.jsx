@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ListMusic,
   Crosshair,
   Scan,
   Layers3,
@@ -11,6 +10,7 @@ import {
   Download,
   MousePointer2,
 } from "lucide-react";
+import { ListMusic } from "./brand/icons";
 import { canvasPalette, Button, KeyTag, useApp } from "./common";
 import {
   canvasContext,

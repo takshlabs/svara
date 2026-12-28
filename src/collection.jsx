@@ -1,13 +1,10 @@
 import { useMemo, useState } from "react";
 import {
   ChevronRight,
-  Disc3,
   FileMusic,
-  Folder,
-  FolderOpen,
-  ListMusic,
   RefreshCw,
 } from "lucide-react";
+import { Disc3, Folder, FolderOpen, ListMusic } from "./brand/icons";
 import { Button, useApp } from "./common";
 
 function PlaylistButton({ list, active }) {

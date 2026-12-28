@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, FileMusic, FolderOpen, Upload, X } from "lucide-react";
+import {
+  ArrowRight,
+  FileMusic,
+  Upload,
+} from "lucide-react";
+import { FolderOpen, X } from "./brand/icons";
 import { api, Button, useApp } from "./common";
 
 const choices = [

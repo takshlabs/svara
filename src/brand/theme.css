@@ -1,4 +1,4 @@
-/* The core palette and type come from the Srāva product identity kit, edition 02. */
+/* The core palette and type come from the Srāva product identity kit, edition 03. */
 [data-style="srava"] {
   --ground: #090d21;
   --panel: #131726;
@@ -10,7 +10,7 @@
   --sample: linear-gradient(145deg, #010554, #090d21 65%, #213058);
   --scene: linear-gradient(145deg, #010554 0%, #090d21 53%);
 }
-:root[data-style="srava"] {
+:root[data-style][data-style="srava"] {
   --deck: #0e1328;
   --control: #20273c;
   --raised: #292f43;
@@ -25,10 +25,6 @@
   --success: #79e6bf;
   --warning: #ffcf27;
   --error: #ffa083;
-
-}
-:root[data-style="srava"][data-font] {
-  --radius: 999px;
 }
 .brand-mark {
   display: block;
@@ -86,31 +82,41 @@
   display: contents;
 }
 
-:root[data-style="srava"] {
+:root:is([data-style="srava"], [data-style="srava-light"]) {
   font-weight: 450;
   --sr-label-weight: 550;
   --sr-heading-weight: 650;
-  --sr-control-fill: linear-gradient(#343d51, #202638);
-  --sr-control-shadow: inset 0 1px 1px #fff4, inset 0 -1px 1px #0003;
-  --sr-panel: 24 31 48;
 
   & .shell {
-    background:
-      radial-gradient(ellipse at top left, #26366680, transparent 65%),
-      radial-gradient(ellipse at bottom right, #12425c62, transparent 65%),
-      var(--base);
+    background: var(--scene);
   }
   & .shell .workspace {
-    background-color: rgb(var(--sr-panel) / 0.56);
+    background-color: rgb(var(--sr-panel) / var(--sr-library-opacity));
   }
   & .shell #library-nav {
-    background-color: rgb(var(--sr-panel) / 0.31);
+    background-color: rgb(var(--sr-panel) / var(--sr-nav-opacity));
   }
   & .shell .inspector {
-    background-color: rgb(var(--sr-panel) / 0.41);
+    background-color: rgb(var(--sr-panel) / var(--sr-inspector-opacity));
   }
   & .shell > footer {
-    background-color: rgb(var(--sr-panel) / 0.52);
+    background-color: rgb(var(--sr-panel) / var(--sr-player-opacity));
+  }
+  & .shell :is(.workspace, #library-nav, .inspector, footer) {
+    border: 0;
+    border-radius: 0;
+  }
+  & .table:not(.grid) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  & .trackrow.selected {
+    background: var(--active);
+    color: var(--active-ink);
+    border-radius: 3px;
   }
   & .shell :is(.narrow nav, .narrow .inspector),
   & .shell.narrow :is(#library-nav, .inspector) {
@@ -132,6 +138,42 @@
       .track-identity strong
     ) {
     font-weight: 600;
+  }
+  & .key {
+    border-radius: 999px;
+  }
+}
+
+/* Keep the control shapes and icon treatment when a library has a saved theme. */
+:root[data-style] {
+  --sr-control-fill: linear-gradient(#343d51, #202638);
+  --sr-control-shadow: inset 0 1px 1px #fff3, inset 0 -1px 1px #0003;
+  --sr-label-weight: 550;
+  &
+    .shell
+    :is(
+      .btn:not(.mode),
+      .top .search,
+      .top .status,
+      .modes,
+      .modes .mode,
+      .pills button
+    ) {
+    border-radius: 999px;
+  }
+  &
+    .shell
+    :is(
+      .top-left > .icon,
+      .controls > .icon,
+      .close-details,
+      .transport > .icon,
+      .tools > .icon
+    ) {
+    border-radius: 50%;
+  }
+  & .shell #library-nav button:not(.icon) {
+    border-radius: 999px;
   }
   & .key {
     border-radius: 999px;
@@ -163,14 +205,14 @@
     background: var(--sr-control-fill);
     border-color: transparent;
     box-shadow: var(--sr-control-shadow);
-    color: var(--white);
+    color: #f4f6ff;
   }
   &
     :is(.btn.primary, .library-setup-file):is(:not(:disabled), :disabled):not(
       .mode
     ),
   & .shell .top-right .btn.primary {
-    border-radius: var(--radius);
+    border-radius: 999px;
     background: radial-gradient(
       ellipse at 90% 35%,
       #47596c,
@@ -190,7 +232,7 @@
       var(--sr-control-shadow),
       0 0 0 1px var(--outline);
   }
-  & .btn .button-icon {
+  & .btn:not(.mode) .button-icon {
     display: inline-grid;
     order: 1;
     flex: none;
@@ -198,10 +240,10 @@
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: var(--accent);
-    color: var(--accent-ink);
+    background: #c2f2fa;
+    color: #010554;
   }
-  & .btn .button-icon > svg {
+  & .btn:not(.mode) .button-icon > svg {
     width: 15px;
     height: 15px;
     color: inherit;
@@ -210,10 +252,17 @@
     padding-inline: 12px 4px;
   }
   & .btn:not(.mode):has(.button-icon):focus-visible {
-    outline-offset: 2px;
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
   }
-  & .btn[aria-pressed="true"] .button-icon {
-    background: var(--white);
+  & .btn:not(.mode):disabled {
+    background: var(--control);
+    color: var(--muted);
+    box-shadow: none;
+  }
+  & :is(.transport, .tools) > button.icon,
+  & .inspector .close-details {
+    border-radius: 50%;
   }
   & .search,
   & .track-picker input[type="search"],
@@ -225,7 +274,174 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-style="srava"] :is(.btn, .icon, .pills button, nav button) {
+  :root[data-style] :is(.btn, .icon, .pills button, nav button) {
     transition: none;
+  }
+}
+
+:root[data-style="srava"] {
+  --sr-panel: 24 31 48;
+  --sr-nav-opacity: 0.31;
+  --sr-library-opacity: 0.56;
+  --sr-inspector-opacity: 0.41;
+  --sr-player-opacity: 0.52;
+  --scene:
+    radial-gradient(ellipse at top left, #404e9491, transparent 65%),
+    radial-gradient(ellipse at top right, #4b3e8875, transparent 58%),
+    radial-gradient(ellipse at bottom, #06799457, transparent 63%), #0b1020;
+}
+
+[data-style="srava-light"] {
+  color-scheme: light;
+  --ground: #f4f6ff;
+  --panel: #fff;
+  --ink: #090d21;
+  --tone: #314cff;
+  --alt: #182ccc;
+  --sample: linear-gradient(145deg, #bddafe, #f4f6ff 60%, #dae2ff);
+  --face: Outfit, sans-serif;
+  --curve: 0px;
+}
+:root[data-style][data-style="srava-light"] {
+  --sr-panel: 255 255 255;
+  --sr-nav-opacity: 0.33;
+  --sr-library-opacity: 0.55;
+  --sr-inspector-opacity: 0.38;
+  --sr-player-opacity: 0.53;
+  --scene:
+    radial-gradient(ellipse at top left, #bddafe91, transparent 65%),
+    radial-gradient(ellipse at top right, #d1cafa91, transparent 58%),
+    radial-gradient(ellipse at bottom, #b7e2ef8c, transparent 63%), #dfe5f3;
+  --accent-ink: #fff;
+  --muted: #525e77;
+  --success: #00634d;
+  --warning: #814500;
+  --error: #a83218;
+  --active: #dae2ff;
+  --active-ink: #010554;
+
+  & .brand-mark {
+    background: #010554;
+  }
+  & .shell .heading {
+    text-shadow: none;
+  }
+  & .shell .heading p {
+    color: var(--muted);
+  }
+  & .shell :is(.top, .thead, .metrics) {
+    background: rgb(255 255 255 / 0.48);
+  }
+}
+
+@media (min-width: 1221px) {
+  :root:is([data-style="srava"], [data-style="srava-light"]) .shell {
+    --detail: 316px;
+    --bottom: 124px;
+    padding: 0 16px 16px;
+
+    & #library-nav {
+      margin-right: 12px;
+    }
+    & main:not(.exploring) .inspector {
+      margin-left: calc(12px * (1 - var(--closed, 0)));
+    }
+    & > footer {
+      margin-top: 12px;
+    }
+  }
+}
+
+.wave-stack {
+  flex: 1;
+  min-width: 0;
+}
+.wave-stack .wave {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+.wave-detail {
+  display: none;
+}
+@media (min-width: 1221px) and (min-height: 765px) {
+  :root:is([data-style="srava"], [data-style="srava-light"]) .wave-detail {
+    display: block;
+    width: 100%;
+    height: 42px;
+    margin-bottom: 3px;
+  }
+  :root:is([data-style="srava"], [data-style="srava-light"])
+    .wave-stack:has(.wave-detail)
+    .wave {
+    height: 24px;
+    border-radius: 3px;
+  }
+}
+.wave-time {
+  position: fixed;
+  z-index: 20;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--white);
+  background: var(--side);
+  font: 12px var(--mono-font);
+}
+.inspector .track-identity.with-cover {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  padding-top: 12px;
+}
+.inspector-artwork {
+  grid-column: 1 / -1;
+  position: relative;
+  justify-self: stretch;
+  margin-inline: auto;
+  width: min(100%, clamp(112px, 26vh, 260px));
+  aspect-ratio: 1;
+}
+.inspector-artwork :is(.art, canvas) {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.inspector-artwork canvas {
+  position: absolute;
+  inset: 0;
+  image-rendering: pixelated;
+}
+.inspector-artwork button {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  min-width: 42px;
+  padding: 5px;
+  border-radius: 999px;
+  color: #f4f6ff;
+  background: #131726e6;
+  font: 11px var(--mono-font);
+}
+
+@media (min-width: 1221px) {
+  :root:is([data-style="srava"], [data-style="srava-light"]) .shell {
+    & :is(.top-right, .controls) .btn:not(.mode),
+    & .transport button.icon {
+      min-height: 40px;
+    }
+    & .transport button.icon {
+      width: 40px;
+    }
+    & .top-right .btn:not(.mode) .button-icon,
+    & .controls .btn:not(.mode) .button-icon {
+      width: 28px;
+      height: 28px;
+    }
+    & .top-right .btn:not(.mode) .button-icon > svg,
+    & .controls .btn:not(.mode) .button-icon > svg {
+      width: 20px;
+      height: 20px;
+    }
   }
 }

@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import {
-  Check,
   Download,
   RotateCcw,
   Palette,
   Database,
   Keyboard,
 } from "lucide-react";
+import { Check } from "./brand/icons";
 import { api, Button, Modal, useApp, modKey } from "./common";
 import { appearance, styles, fonts } from "./appearance.mjs";
 import { MatchRulesSwitch } from "./match-rules";

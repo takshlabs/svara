@@ -12,29 +12,39 @@ import {
   Rows3,
   Rows4,
   LayoutGrid,
-  Waypoints,
   Layers3,
   Settings2,
   Upload,
   Download,
   Sparkles,
-  SlidersHorizontal,
-  PanelRight,
-  X,
   LoaderCircle,
   Pencil,
   Trash2,
   Command,
   ChevronRight,
   Music2,
-  FolderOpen,
-  Disc3,
   Menu,
   ChevronDown,
   RefreshCw,
   ShoppingBasket,
 } from "lucide-react";
-import { LibraryBig, Heart, History, ChartScatter, ListMusic, Search, Plus, Settings, PanelLeft } from "./brand/icons";
+import {
+  LibraryBig,
+  Heart,
+  History,
+  ChartScatter,
+  ListMusic,
+  Search,
+  Plus,
+  Settings,
+  PanelLeft,
+  Waypoints,
+  SlidersHorizontal,
+  PanelRight,
+  X,
+  FolderOpen,
+  Disc3,
+} from "./brand/icons";
 import {
   Context,
   api,
@@ -577,6 +587,23 @@ function App() {
         )
       )
         return;
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.isComposing) {
+        if (e.code === "KeyJ" || e.code === "KeyK") {
+          e.preventDefault();
+          step(e.code === "KeyJ" ? 1 : -1, playing);
+          return;
+        }
+        if (e.code === "KeyC" && selected && !canvas) {
+          (exploring ? setExplorePanel : setPanel)(true);
+          setTab("Cues");
+          return;
+        }
+        if (selected && !readOnly && !e.repeat && /^[1-5]$/.test(e.key)) {
+          const rating = Number(e.key);
+          void edit([selected.id], { rating }).then(() => notify(`${selected.title} · ${rating}/5`));
+          return;
+        }
+      }
       if (e.code === "Space") {
         e.preventDefault();
         if (!e.repeat) toggle();

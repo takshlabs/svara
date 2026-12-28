@@ -1,5 +1,6 @@
 export const styles = {
   srava: "Srāva",
+  "srava-light": "Srāva Light",
   studio: "Studio",
   paper: "Paper",
   olive: "Olive",

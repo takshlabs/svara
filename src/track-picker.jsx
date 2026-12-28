@@ -1,14 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  AudioLines,
-  Heart,
-  Pause,
-  Play,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+import { AudioLines, Heart, Pause, Play, Plus, Search, SlidersHorizontal, X } from "./brand/icons";
+
 import { Art } from "./art";
 import { BasketButton, Button, KeyTag, dragTracks, useApp } from "./common";
 import { onePerSong } from "./copies.mjs";

@@ -1,5 +1,6 @@
 set -euo pipefail
-app=Svara.app/Contents
+bundle="Srāva.app"
+app="$bundle/Contents"
 res="$app/Resources"
 mkdir -p "$app/MacOS" "$res/src" "$res/node_modules/@xmldom"
 cp -R dist server "$res/"
@@ -18,11 +19,12 @@ cat > "$app/Info.plist" <<PLIST
 <key>CFBundleDisplayName</key><string>Srāva</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
+<key>CFBundleVersion</key><string>${version%%-*}</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
 cp desktop/brand/Srava.icns "$res/Svara.icns"
 swiftc -module-cache-path "${TMPDIR:-/tmp}/svara-swift" -O desktop/main.swift -o "$app/MacOS/Svara"
-codesign --force --sign - Svara.app
-du -sh Svara.app
+codesign --force --sign - "$bundle"
+du -sh "$bundle"

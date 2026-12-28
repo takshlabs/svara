@@ -144,7 +144,7 @@ function create(seed, res) {
   cache.set(id, url);
   return url;
 }
-export function Art({ t, big = false, size = big ? 600 : 100 }) {
+export function Art({ t, onLoad, big = false, size = big ? 600 : 100 }) {
   const src = useMemo(
     () => {
       if (t.art) return "/art?id=" + t.id;
@@ -153,5 +153,5 @@ export function Art({ t, big = false, size = big ? 600 : 100 }) {
     },
     [t.id, t.seed, t.art, t.demo, size],
   );
-  return <img className="art" draggable="false" alt="" src={src} />;
+  return <img onLoad={onLoad} className="art" draggable="false" alt="" src={src} />;
 }

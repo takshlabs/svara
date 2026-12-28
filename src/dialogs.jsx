@@ -4,25 +4,18 @@ import { useRef, useState } from "react";
 import {
   FileMusic,
   Music2,
-  ListMusic,
-  Waypoints,
-  FolderOpen,
   Upload,
   FileAudio,
-  Plus,
   Pencil,
   Trash2,
   ListPlus,
   Download,
-  Heart,
   GitFork,
   ShoppingBasket,
-  Check,
   ChevronRight,
   ArrowRight,
-  Search,
-  X,
 } from "lucide-react";
+import { ListMusic, Waypoints, FolderOpen, Plus, Heart, Check, Search, X } from "./brand/icons";
 import { useApp, Button, Modal, Track, api } from "./common";
 import { addToFlow, chain, withFlow } from "./flow.mjs";
 import { exportedAt, useRekordboxExports } from "./library-setup";

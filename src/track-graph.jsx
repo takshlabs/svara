@@ -3,9 +3,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  AudioLines,
   RotateCcw,
 } from "lucide-react";
+import { AudioLines } from "./brand/icons";
 import { canvasPalette, Button, KeyTag, useApp } from "./common";
 import {
   canvasContext,

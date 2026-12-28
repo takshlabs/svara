@@ -3,10 +3,8 @@ import {
   ArrowUpRight,
   ChevronDown,
   Maximize2,
-  Pause,
-  Play,
-  Plus,
 } from "lucide-react";
+import { Pause, Play, Plus } from "./brand/icons";
 import { Art } from "./art";
 import { Button, KeyTag, time, useApp } from "./common";
 

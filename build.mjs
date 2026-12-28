@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { cpSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 cpSync("public", "dist", { recursive: true });
 for (const family of ["outfit", "geist-mono"]) {
   cpSync(
@@ -19,3 +19,11 @@ await build({
   jsx: "automatic",
   target: ["safari17", "chrome116"],
 });
+
+// The commercial interface font is optional in local checkouts.
+if (!existsSync("public/aeonik-fono-regular.otf")) {
+  const css = readFileSync("dist/app.css", "utf8");
+  writeFileSync("dist/app.css", css
+    .replace(/@font-face\{[^}]*aeonik-fono[^}]*\}/i, "")
+    .replaceAll("Aeonik Fono", "Outfit"));
+}

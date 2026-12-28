@@ -216,3 +216,339 @@ export const Heart = icon(
     />
   </g>,
 );
+
+export const Check = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M1 12L5 8L10 13L8 18ZM9 19L11 14L20 4L23 7L12 20Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const X = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <g transform="rotate(45.0 12 12)">
+        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(135.0 12 12)">
+        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(225.0 12 12)">
+        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(315.0 12 12)">
+        <path d="M9 1H15V7L12 10L9 7Z" fillRule="evenodd" />
+      </g>
+    </g>
+  </g>,
+);
+
+export const Compare = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <ellipse
+        transform="rotate(-25 8.5 12)"
+        cx="8.5"
+        cy="12"
+        rx="6.8"
+        ry="8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <ellipse
+        transform="rotate(25 15.5 12)"
+        cx="15.5"
+        cy="12"
+        rx="6.8"
+        ry="8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <g transform="translate(7.0 7.0) scale(0.4166666666666667)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+    </g>
+  </g>,
+);
+
+export const Flag = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path d="M3 2H6V22H3ZM8 2L22 8L8 14Z" fillRule="evenodd" />
+      <g transform="translate(11.0 12.0) scale(0.4166666666666667)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+    </g>
+  </g>,
+);
+
+export const Disc3 = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <ellipse
+        transform="rotate(0 12 12)"
+        cx="12"
+        cy="12"
+        rx="9.5"
+        ry="9.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <ellipse
+        transform="rotate(0 12 12)"
+        cx="12"
+        cy="12"
+        rx="6.5"
+        ry="6.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+      />
+      <g transform="translate(5.5 5.5) scale(0.5416666666666666)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+    </g>
+  </g>,
+);
+
+export const Waypoints = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <ellipse
+        transform="rotate(-22 12 12)"
+        cx="12"
+        cy="12"
+        rx="11"
+        ry="4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.55"
+      />
+      <ellipse
+        transform="rotate(0 12 12)"
+        cx="12"
+        cy="12"
+        rx="8"
+        ry="8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.55"
+      />
+      <g transform="translate(5.5 5.5) scale(0.5416666666666666)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+    </g>
+  </g>,
+);
+
+export const ArrowDown = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M1 11L12 22L23 11H17L12 16L7 11ZM9 10L12 13L15 10V2H9Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const Zap = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <g transform="rotate(0.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(45.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(90.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(135.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(180.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(225.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(270.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(315.0 12 12)">
+        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
+      </g>
+      <circle cx="12" cy="12" r="2" />
+    </g>
+  </g>,
+);
+
+export const SlidersHorizontal = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <g transform="rotate(0.0 12 12)">
+        <path d="M2 6H6L9 3L12 6H22V8H12L9 11L6 8H2Z" fillRule="evenodd" />
+      </g>
+      <g transform="rotate(180.0 12 12)">
+        <path d="M2 6H6L9 3L12 6H22V8H12L9 11L6 8H2Z" fillRule="evenodd" />
+      </g>
+    </g>
+  </g>,
+);
+
+export const FolderOpen = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M2 4H10L13 7H22V9H2ZM2 11H22V17L19 20H2ZM14 15L17 17L20 15L17 13Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const GripVertical = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <g transform="translate(4.3 1.2999999999999998) scale(0.30833333333333335)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+      <g transform="translate(4.3 8.3) scale(0.30833333333333335)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+      <g transform="translate(4.3 15.3) scale(0.30833333333333335)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+      <g transform="translate(12.3 1.2999999999999998) scale(0.30833333333333335)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+      <g transform="translate(12.3 8.3) scale(0.30833333333333335)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+      <g transform="translate(12.3 15.3) scale(0.30833333333333335)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+    </g>
+  </g>,
+);
+
+export const TriangleAlert = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M12 1L23 21H1ZM12 6L10 12L12 15L14 12ZM12 16L10.5 17.5L12 19L13.5 17.5Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const Shuffle = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M1 4H6L16 16V13L23 18L16 23V20H14ZM1 16H5L8 13L10 16L6 20H1ZM11 8L14 4H16V1L23 6L16 11V8L14 11Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const MoreHorizontal = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <g transform="translate(-0.25 7.75) scale(0.3541666666666667)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+      <g transform="translate(7.75 7.75) scale(0.3541666666666667)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+      <g transform="translate(15.75 7.75) scale(0.3541666666666667)">
+        <path
+          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
+          fillRule="evenodd"
+        />
+      </g>
+    </g>
+  </g>,
+);
+
+export const ArrowUp = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M1 13L12 2L23 13H17L12 8L7 13ZM9 14L12 11L15 14V22H9Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const ArrowUpDown = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M3 4H21L18 8H3ZM3 10H16L13 14H3ZM3 16H11L8 20H3Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const AudioLines = icon(
+  <g transform="translate(0 0) scale(1.0)">
+    <g fill="currentColor" color="currentColor">
+      <path
+        d="M1 12L5 6L8 12L5 18ZM8 12L12 1L16 12L12 23ZM16 12L19 6L23 12L19 18Z"
+        fillRule="evenodd"
+      />
+    </g>
+  </g>,
+);
+
+export const Folder = FolderOpen;
+export const PanelRight = PanelLeft;

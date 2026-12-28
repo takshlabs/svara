@@ -48,18 +48,18 @@ try {
     const cover = document.querySelector(".cover-art img");
     return cover?.naturalWidth > 0;
   });
-  const loadedFont = await page.evaluate(async () => {
-    const faces = await document.fonts.load('13px "Aeonik Fono"');
-    return faces.some((face) => face.status === "loaded");
-  });
-  assert.ok(loadedFont, "Aeonik Fono must load from the local server");
+  const loadedFonts = await page.evaluate(async () =>
+    Promise.all(["Outfit", "Geist Mono"].map(async name =>
+      (await document.fonts.load(`13px "${name}"`)).some(face => face.status === "loaded"))),
+  );
+  assert.ok(loadedFonts.every(Boolean), "Srāva fonts must load from the local server");
   const waitForDock = () =>
     page.waitForFunction(() => {
       const panel = document.querySelector(".inspector");
       return (
         panel &&
         getComputedStyle(panel).opacity === "1" &&
-        panel.getBoundingClientRect().right === innerWidth
+        panel.getBoundingClientRect().right === innerWidth - parseFloat(getComputedStyle(document.querySelector(".shell")).paddingRight)
       );
     });
   await waitForDock();
@@ -91,7 +91,7 @@ try {
   assert.equal(await inspector.count(), 1);
   for (const [width, columns] of [
     [1920, 4],
-    [1440, 3],
+    [1440, 2],
     [390, 1],
     [320, 1],
   ]) {

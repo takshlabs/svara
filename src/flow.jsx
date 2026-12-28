@@ -11,9 +11,13 @@ import {
   Spline,
   Trash2,
   Undo2,
-  X,
 } from "lucide-react";
-import { Pause, Play, Plus } from "./brand/icons";
+import {
+  Pause,
+  Play,
+  Plus,
+  X,
+} from "./brand/icons";
 import {
   Button,
   KeyTag,

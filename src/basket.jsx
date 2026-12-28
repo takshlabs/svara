@@ -2,12 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CornerDownRight,
   ListPlus,
-  Pause,
-  Play,
   ShoppingBasket,
   Trash2,
-  X,
 } from "lucide-react";
+import { Pause, Play, X } from "./brand/icons";
 import { Art } from "./art";
 import {
   Button,
