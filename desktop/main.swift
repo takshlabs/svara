@@ -22,6 +22,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
     var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
     var smokeHome: URL?
     let pickerToken = UUID().uuidString
+    var headerHeight: CGFloat = 44
+    let shellKey = "SravaShellPreferencesV1"
     let titlebarButtons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
     #if TAAL_MAC_QA
     var studioSmokeStarted = false
@@ -57,6 +59,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(self, name:"save")
         config.userContentController.add(self, name:"dragWindow")
+        config.userContentController.add(self, name:"shellPreferences")
+        // The local server has a new port on each launch. Restore only UI preferences.
+        if !smoke, let json = UserDefaults.standard.string(forKey: shellKey) {
+            let encoded = Data(json.utf8).base64EncodedString()
+            config.userContentController.addUserScript(WKUserScript(
+                source: "window.sravaShell = atob('\(encoded)')",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         config.userContentController.addUserScript(WKUserScript(
             source: "document.documentElement.classList.add('native-mac')",
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))
@@ -241,7 +251,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
     func alignWindowButtons() {
         guard !window.styleMask.contains(.fullScreen) else { return }
         // Window coordinates start at the bottom. WKWebView can use a flipped origin.
-        let centerY = window.frame.height - 22
+        let centerY = window.frame.height - headerHeight / 2
         for (index, kind) in titlebarButtons.enumerated() {
             guard let button = window.standardWindowButton(kind), let holder = button.superview else { continue }
             let left = CGFloat(16 + index * 20)
@@ -295,7 +305,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
                             (() => {
                               const bar = document.querySelector('.top')?.getBoundingClientRect();
                               return document.body.textContent.includes('Import music to start your library.')
-                                && !document.querySelector('.trackrow') && bar?.top === 0 && bar?.height === 44
+                                && !document.querySelector('.trackrow') && bar?.top === 0 && bar?.height === (document.documentElement.dataset.uiShell === "linear" ? 40 : 44)
+                                && bar.height === \(self.headerHeight)
                                 && getComputedStyle(document.querySelector('.top')).paddingLeft === '76px';
                             })()
                             """) { value,error in
@@ -305,7 +316,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
                             let aligned = self.titlebarButtons.enumerated().allSatisfy { index, kind in
                                 guard let button = self.window.standardWindowButton(kind) else { return false }
                                 let frame = button.convert(button.bounds, to: nil)
-                                return abs(self.window.frame.height - frame.midY - 22) <= 0.5
+                                return abs(self.window.frame.height - frame.midY - self.headerHeight / 2) <= 0.5
                                     && abs(frame.minX - CGFloat(16 + index * 20)) <= 0.5
                             }
                             guard aligned else { return self.fail("The native window buttons are out of alignment.") }
@@ -426,6 +437,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
         }.resume()
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "shellPreferences" {
+            let sender = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, let origin,
+                  sender.host == origin.host, sender.port == origin.port, sender.protocol == origin.scheme,
+                  let prefs = message.body as? [String: Any],
+                  let mode = prefs["mode"] as? String, ["linear", "legacy"].contains(mode),
+                  let json = prefs["json"] as? String, json.utf8.count < 1024 else { return }
+            headerHeight = mode == "linear" ? 40 : 44
+            window.appearance = NSAppearance(named: (prefs["light"] as? Bool == true) ? .aqua : .darkAqua)
+            alignWindowButtons()
+            if !smoke { UserDefaults.standard.set(json, forKey: shellKey) }
+            return
+        }
         if message.name == "dragWindow" {
             let sender = message.frameInfo.securityOrigin
             guard message.frameInfo.isMainFrame, let origin,

@@ -1,5 +1,11 @@
 set -euo pipefail
-bundle="Srāva.app"
+name="Srāva"
+identifier="com.takshlabs.svara"
+if [[ "${1:-}" == "--dev-shell" ]]; then
+  name="Srāva Dev"
+  identifier="com.takshlabs.svara.dev"
+fi
+bundle="$name.app"
 app="$bundle/Contents"
 res="$app/Resources"
 mkdir -p "$app/MacOS" "$res/src" "$res/node_modules/@xmldom"
@@ -14,9 +20,9 @@ cat > "$app/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleIconFile</key><string>Svara.icns</string>
 <key>CFBundleExecutable</key><string>Svara</string>
-<key>CFBundleIdentifier</key><string>com.takshlabs.svara</string>
-<key>CFBundleName</key><string>Srāva</string>
-<key>CFBundleDisplayName</key><string>Srāva</string>
+<key>CFBundleIdentifier</key><string>$identifier</string>
+<key>CFBundleName</key><string>$name</string>
+<key>CFBundleDisplayName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
 <key>CFBundleVersion</key><string>${version%%-*}</string>

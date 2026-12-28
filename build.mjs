@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 cpSync("public", "dist", { recursive: true });
-for (const family of ["outfit", "geist-mono"]) {
+for (const family of ["outfit", "geist-mono", "inter"]) {
   cpSync(
     `node_modules/@fontsource-variable/${family}/LICENSE`,
     `dist/${family}-LICENSE.txt`,
@@ -10,6 +10,7 @@ for (const family of ["outfit", "geist-mono"]) {
 await build({
   entryPoints: ["src/app.jsx"],
   bundle: true,
+  define: { __SHELL_DEV__: JSON.stringify(process.argv.includes("--dev-shell")) },
   loader: { ".woff2": "file", ".svg": "dataurl" },
   assetNames: "[name]",
   external: ["/aeonik-fono-regular.otf"],

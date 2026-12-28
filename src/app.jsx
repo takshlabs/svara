@@ -92,6 +92,11 @@ import "./drawers.css";
 import { WorkspaceTools } from "./workspace.jsx";
 import { parseQuery, inRange } from "./workspace.mjs";
 import "./commands.css";
+import { ShellTools, useShellTheme } from "./shell-theme";
+import { HistoryButtons, TabStrip, TableModes, useShellNavigation, viewIcon } from "./shell-navigation";
+import { SelectMenu } from "./select-menu";
+import { PanelLeft as RailIcon, PanelRight as DetailsIcon, Settings as Gear, ListFilter, Search as Find } from "lucide-react";
+import "./linear-shell.css";
 import { appearance } from "./appearance.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
@@ -131,6 +136,8 @@ function Toast({ notice }) {
 function App() {
   const detailsButton = useRef(null);
   const [look, setLook] = useState(appearance);
+  const theme = useShellTheme(look.style);
+  const { linear } = theme;
   const pendingLook = useRef(Promise.resolve());
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -352,7 +359,7 @@ function App() {
   );
   const smart = useMemo(() => parseQuery(search.startsWith(">") ? "" : search), [search]);
   const terms = useMemo(() => searchTerms(smart.text), [smart]);
-  const details = drawer === "queue" || (canvas && panel !== true)
+  const details = (!linear && drawer === "queue") || (canvas && panel !== true)
     ? false
     : exploring
       ? explorePanel
@@ -429,7 +436,7 @@ function App() {
       ? cursor.current
       : q.indexOf(selected);
   }
-  const go = (id) => {
+  const navigate = (id) => {
     const first = lists
       .find((list) => list.id === id)
       ?.chapters.flatMap((c) => c.ids)
@@ -453,6 +460,43 @@ function App() {
     setSorting({});
     setTab("Overview");
   };
+  const navigation = useShellNavigation({
+    linear,
+    page,
+    nav,
+    lists,
+    navigate,
+    modal,
+    setModal,
+    snapshot: {
+      search,
+      filters,
+      sorting,
+      order,
+      panel,
+      explorePanel,
+      tab,
+      graphSeed,
+      pickerOpen,
+      layout,
+    },
+    restore: (saved) => {
+      setSearch(saved.search);
+      setFilters(saved.filters);
+      setSorting(saved.sorting);
+      setManual(saved.order);
+      setPanel(saved.panel);
+      setExplorePanel(saved.explorePanel);
+      setTab(saved.tab);
+      setGraphSeed(saved.graphSeed);
+      setPickerOpen(saved.pickerOpen);
+      setLayout(saved.layout);
+    },
+  });
+  const { go, peek, setPeek } = navigation;
+  const peeking = linear && collapsed && peek;
+  const ViewIcon = viewIcon(page,list);
+  const SettingsIcon = linear ? Gear : Settings;
   function openGraph(track) {
     go("graph");
     setGraphSeed(track.id);
@@ -724,7 +768,7 @@ function App() {
     }
   }
   const store = {
-    bitmap, setBitmap, openTrackMenu,
+    bitmap, setBitmap, openTrackMenu, theme,
     account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform,
     openSettings: section => setModal({ type: "settings", section }),
     finishRestore: async ({ missing }) => {
@@ -853,7 +897,7 @@ function App() {
   const table = ["all", "recent", "favorites"].includes(page) || !!list?.origin;
   const arrangeRef = useRef(null);
   const harmonicFlow = useMemo(() => {
-    if (!canvas || rows.length < 2) return "—";
+    if (list?.kind !== "set" || rows.length < 2) return "—";
     let score = 0;
     let count = 0;
     for (let i = 1; i < rows.length; i++) {
@@ -862,7 +906,7 @@ function App() {
       count++;
     }
     return count ? Math.round(100 * score / count) + "%" : "—";
-  }, [canvas, rows]);
+  }, [list, rows]);
   const tempo = useMemo(() => {
     if (!table) return "";
     let low = Infinity;
@@ -876,7 +920,8 @@ function App() {
     }
     return high ? (low === high ? low : `${low}–${high}`) + " BPM" : "";
   }, [rows, table]);
-  function navButton([id, label, Icon]) {
+  function navButton([id, label, LegacyIcon]) {
+    const Icon = linear ? viewIcon(id) : LegacyIcon;
     return (
       <button
         key={id}
@@ -891,6 +936,280 @@ function App() {
       </button>
     );
   }
+  const viewHeader = (
+    <div className="heading">
+      <div className="heading-title">
+        <h1>
+          {linear && <ViewIcon size={16} strokeWidth={1.6} />}
+          <span title={title}>{title}</span>
+          {list && (
+            <Button
+              icon={Pencil}
+              label="Edit list"
+              onClick={() => setModal({ type: "rename", list })}
+            />
+          )}
+        </h1>
+        {(linear || (!exploring && page !== "collection")) && (
+          <p className="library-summary">
+            <span>
+              {(flow?.nodes ?? rows).length.toLocaleString()}{" "}
+              {(flow?.nodes ?? rows).length === 1 ? "track" : "tracks"}
+            </span>
+            {flow && <span>{rows.length} on the main path</span>}
+            <span>{total(rows)}</span>
+            {page === "all" && tracks.some((t) => t.away) && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!library.localOnly}
+                  disabled={readOnly}
+                  onChange={(e) =>
+                    change({ action: "local-only", value: e.target.checked })
+                  }
+                />{" "}
+                On this computer
+              </label>
+            )}
+            {!linear && tempo && <span>{tempo}</span>}
+            {(canvas || (linear && list?.kind === "set")) && (
+              <span title="Average key compatibility for consecutive tracks with known keys on the main path">
+                {linear ? "Flow Score" : "Harmonic flow"} {harmonicFlow}
+              </span>
+            )}
+          </p>
+        )}
+      </div>
+      {linear && page === "collection" && (
+        <div className="controls">
+          {library.collection ? (
+            <Button
+              icon={RefreshCw}
+              disabled={job.busy || job.paused}
+              onClick={store.refresh}
+            >
+              Rescan
+            </Button>
+          ) : (
+            <Button icon={Upload} onClick={() => setDrawer("import")}>
+              Import
+            </Button>
+          )}
+        </div>
+      )}
+      {page !== "collection" && (
+        <div className="controls">
+          {checks.length === 1 && !exploring ? (
+            <>
+              <Button onClick={() => setChecks([])} icon={X}>
+                {checks.length} selected
+              </Button>
+              <Button
+                icon={Plus}
+                onClick={() => setModal({ type: "add", ids: checks })}
+              >
+                Add to
+              </Button>
+              <Button
+                icon={Layers}
+                label="Add selected to basket"
+                onClick={() => {
+                  addToBasket(checks);
+                  setChecks([]);
+                }}
+              />
+              <Button
+                icon={Trash2}
+                label="Remove tracks"
+                onClick={() => setModal({ type: "remove", ids: checks })}
+              />
+            </>
+          ) : (
+            <>
+              {linear && table && (
+                <TableModes
+                  layout={layout}
+                  split={details && layout === "list"}
+                  choose={(mode) => {
+                    const id = mode === "split" ? "list" : mode;
+                    setPanel(mode === "split");
+                    setLayout(id);
+                    api("change", { action: "layout", value: id });
+                  }}
+                />
+              )}
+              {!linear && table && (
+                <div className="modes" role="group" aria-label="Library view">
+                  {[
+                    [LayoutGrid, "grid", "Vinyl Grid"],
+                    [Rows3, "list", "Crate Table"],
+                    [Rows4, "dense", "Compact list"],
+                  ].map(([Icon, id, label]) => (
+                    <Button
+                      key={id}
+                      label={label}
+                      icon={Icon}
+                      size={16}
+                      aria-pressed={layout === id}
+                      className="mode"
+                      onClick={() => {
+                        setLayout(id);
+                        api("change", { action: "layout", value: id });
+                      }}
+                    >
+                      {id !== "dense" && <span>{label}</span>}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {undo && list && !flow && undo.id === list.id && (
+                <Button
+                  onClick={async () => {
+                    await change({ action: "save", list: undo });
+                    setUndo(null);
+                  }}
+                >
+                  Undo
+                </Button>
+              )}
+              {list?.origin && (
+                <Button
+                  icon={Plus}
+                  onClick={() =>
+                    setModal({
+                      type: "create",
+                      kind: "set",
+                      name: list.name,
+                      ids: rows.map((t) => t.id),
+                    })
+                  }
+                >
+                  New set
+                </Button>
+              )}
+              {order && !(linear && table) && (
+                <Button
+                  icon={X}
+                  label="Reset order"
+                  onClick={() => setOrder(null)}
+                />
+              )}
+              {canvas || (linear && list?.kind === "set") ? (
+                <Button
+                  label="Auto-Arrange"
+                  icon={Sparkles}
+                  disabled={(flow?.nodes ?? rows).length < 2}
+                  onClick={() =>
+                    flow
+                      ? arrangeRef.current?.()
+                      : setModal({ type: "sort", list })
+                  }
+                >
+                  <span>Auto-Arrange</span>
+                </Button>
+              ) : (
+                (!linear || !usesPicker) && (
+                  <Button
+                    label="Filters"
+                    icon={linear ? ListFilter : SlidersHorizontal}
+                    className={numFilters ? "on" : ""}
+                    onClick={() => setModal({ type: "filters" })}
+                  >
+                    <span>Filters</span>
+                    {numFilters ? " (" + numFilters + ")" : ""}
+                  </Button>
+                )
+              )}
+              {linear && table && (
+                <SelectMenu
+                  aria-label="Display and sort"
+                  value="sort"
+                  onValueChange={(key) => {
+                    if (key === "smart") setModal({ type: "sort", list });
+                    else if (key === "reset") setOrder(null);
+                    else sortBy(key);
+                  }}
+                >
+                  <option value="sort">Sort</option>
+                  <option value="title">Title</option>
+                  <option value="artist">Artist</option>
+                  <option value="bpm">BPM</option>
+                  <option value="energy">Energy</option>
+                  <option value="key">Key</option>
+                  <option value="duration">Duration</option>
+                  <option value="smart">Smart Sort</option>
+                  <option value="reset">Reset order</option>
+                </SelectMenu>
+              )}
+              {(table || list) &&
+                !canvas &&
+                !(linear && (table || list?.kind === "set")) && (
+                  <Button
+                    label="Smart Sort"
+                    icon={Sparkles}
+                    className="smart"
+                    disabled={rows.length < 2}
+                    onClick={() => setModal({ type: "sort", list })}
+                  >
+                    <span>Smart Sort</span>
+                  </Button>
+                )}
+            </>
+          )}
+          {usesPicker && !canvas && (
+            <Button
+              icon={Plus}
+              label="Find tracks to add"
+              onClick={() => pickerField.current?.focus()}
+            >
+              <span>Add tracks</span>
+            </Button>
+          )}
+          {!exploring && (
+            <Button
+              icon={Download}
+              className="outline"
+              label={
+                canvas || (linear && list?.kind === "set")
+                  ? "Export Set"
+                  : "Export"
+              }
+              children={
+                canvas || linear ? (
+                  <span>{list?.kind === "set" ? "Export Set" : "Export"}</span>
+                ) : undefined
+              }
+              disabled={!rows.length}
+              onClick={() =>
+                setModal({
+                  type: "export",
+                  name: title,
+                  listId: checks.length ? undefined : list?.id,
+                  ids: checks.length ? checks : rows.map((t) => t.id),
+                })
+              }
+            />
+          )}
+          {!details && !canvas && selected && !(linear && table) && (
+            <Button
+              icon={linear ? DetailsIcon : PanelRight}
+              label="Show details"
+              ref={detailsButton}
+              onClick={(event) => {
+                (exploring ? setExplorePanel : setPanel)(true);
+                if (event.detail === 0)
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById("track-details")
+                      ?.focus({ preventScroll: true }),
+                  );
+              }}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
   if (library.setupPending)
     return (
       <Context.Provider value={store}>
@@ -904,7 +1223,7 @@ function App() {
     <Context.Provider value={store}>
       <div
         className={
-          "shell " + (collapsed ? "collapsed " : "") + (narrow ? "narrow " : "")
+          "shell " + (collapsed ? "collapsed " : "") + (narrow ? "narrow " : "") + (peeking ? "peeking" : "")
         }
       >
         <header
@@ -916,12 +1235,13 @@ function App() {
         >
           <div className="top-left">
             <Button
-              icon={PanelLeft}
+              icon={linear ? RailIcon : PanelLeft}
               label="Toggle sidebar"
-              aria-expanded={!collapsed}
+              aria-expanded={!collapsed || peeking}
               aria-controls="library-nav"
-              onClick={() => setCollapsed(!collapsed)}
+              onClick={() => { setPeek(false); setCollapsed(!collapsed); }}
             />
+            {linear && <HistoryButtons navigation={navigation}/>}
             <button
               className="brand"
               onClick={() => go("all")}
@@ -930,11 +1250,13 @@ function App() {
               <i className="brand-mark" aria-hidden="true" />
             </button>
           </div>
-          <div className="search" data-no-drag>
-            <Search size={14} />
+          {linear && <TabStrip navigation={navigation}/>}
+          <div className="search" data-no-drag onClick={e=>{if(!e.target.closest("button"))field.current?.focus()}}>
+            {linear ? <Find size={14}/> : <Search size={14}/> }
             <input
               ref={field}
               aria-label="Search"
+              title="Search tracks and commands (⌘K)"
               onKeyDown={e => { if(e.key==="Escape") { e.preventDefault(); setSearch(""); e.currentTarget.blur(); } }}
               placeholder={
                 page === "collection"
@@ -1019,7 +1341,7 @@ function App() {
               aria-expanded={drawer === "import"}
               onClick={() => setDrawer(drawer === "import" ? null : "import")}
             >
-              <span>Import Music</span>
+              <span>{linear ? "Import" : "Import Music"}</span>
             </Button>
           </div>
         </header>
@@ -1030,7 +1352,12 @@ function App() {
             onClick={() => setCollapsed(true)}
           />
         )}
-        <nav id="library-nav" aria-label="Library navigation">
+        {linear && collapsed && !peek && <div className="rail-edge" onPointerEnter={()=>setPeek(true)} />}
+        <nav id="library-nav" aria-label="Library navigation"
+          inert={linear && collapsed && !peeking}
+          onPointerLeave={()=>setPeek(false)}
+          onKeyDown={e=>{if(e.key==="Escape"&&peeking){e.preventDefault();setPeek(false)}}}
+        >
           <section className="nav-tree">
             <h4>Library</h4>
             {nav.slice(0, 4).map(navButton)}
@@ -1077,11 +1404,12 @@ function App() {
                       }}
                     >
                       {kind === "set" ? (
-                        <Disc3 size={17} color={colors[i % colors.length]} />
+                        <Disc3 size={17} color={linear ? "currentColor" : colors[i % colors.length]} />
                       ) : (
                         <ListMusic size={17} />
                       )}
                       <span>{l.name}</span>
+                      {linear && <small>{l.flow?.nodes.length ?? l.chapters.reduce((n,c)=>n+c.ids.length,0)}</small>}
                     </button>
                   ))}
                 {!lists.some((l) => l.kind === kind && !l.origin) && (
@@ -1102,213 +1430,16 @@ function App() {
               aria-label="Settings"
               onClick={() => setModal({ type: "settings" })}
             >
-              <Settings size={18} />
+              <SettingsIcon size={18} />
               <span>Settings</span>
             </button>
           </div>
         </nav>
         <main className={exploring ? "exploring" : undefined}>
-          <div className="workspace">
+          {linear && viewHeader}
+          <div key="workspace" className="workspace">
             <PlanBar />
-            <div className="heading">
-              <div className="heading-title">
-                <h1>
-                  <span title={title}>{title}</span>
-                  {list && (
-                    <Button
-                      icon={Pencil}
-                      label="Edit list"
-                      onClick={() => setModal({ type: "rename", list })}
-                    />
-                  )}
-                </h1>
-                {!exploring && page !== "collection" && (
-                  <p className="library-summary">
-                    <span>
-                      {(flow?.nodes ?? rows).length.toLocaleString()}{" "}
-                      {(flow?.nodes ?? rows).length === 1 ? "track" : "tracks"}
-                    </span>
-                    {flow && <span>{rows.length} on the main path</span>}
-                    <span>{total(rows)}</span>
-                    {page === "all" && tracks.some(t => t.away) && <label><input type="checkbox" checked={!!library.localOnly} disabled={readOnly} onChange={e=>change({action:"local-only",value:e.target.checked})}/> On this computer</label>}
-                    {tempo && <span>{tempo}</span>}
-                    {canvas && (
-                      <span title="Average key compatibility for consecutive tracks with known keys on the main path">
-                        Harmonic flow {harmonicFlow}
-                      </span>
-                    )}
-                  </p>
-                )}
-              </div>
-              {page !== "collection" && (
-                <div className="controls">
-                  {checks.length === 1 && !exploring ? (
-                    <>
-                      <Button onClick={() => setChecks([])} icon={X}>
-                        {checks.length} selected
-                      </Button>
-                      <Button
-                        icon={Plus}
-                        onClick={() => setModal({ type: "add", ids: checks })}
-                      >
-                        Add to
-                      </Button>
-                      <Button
-                        icon={Layers}
-                        label="Add selected to basket"
-                        onClick={() => {
-                          addToBasket(checks);
-                          setChecks([]);
-                        }}
-                      />
-                      <Button
-                        icon={Trash2}
-                        label="Remove tracks"
-                        onClick={() =>
-                          setModal({ type: "remove", ids: checks })
-                        }
-                      />
-                    </>
-                  ) : (
-                    <>
-                      {table && (
-                        <div
-                          className="modes"
-                          role="group"
-                          aria-label="Library view"
-                        >
-                          {[
-                            [LayoutGrid, "grid", "Vinyl Grid"],
-                            [Rows3, "list", "Crate Table"],
-                            [Rows4, "dense", "Compact list"],
-                          ].map(([Icon, id, label]) => (
-                            <Button
-                              key={id}
-                              label={label}
-                              icon={Icon}
-                              size={16}
-                              aria-pressed={layout === id}
-                              className="mode"
-                              onClick={() => {
-                                setLayout(id);
-                                api("change", { action: "layout", value: id });
-                              }}
-                            >
-                              {id !== "dense" && <span>{label}</span>}
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                      {undo && list && !flow && undo.id === list.id && (
-                        <Button
-                          onClick={async () => {
-                            await change({ action: "save", list: undo });
-                            setUndo(null);
-                          }}
-                        >
-                          Undo
-                        </Button>
-                      )}
-                      {list?.origin && (
-                        <Button
-                          icon={Plus}
-                          onClick={() =>
-                            setModal({
-                              type: "create",
-                              kind: "set",
-                              name: list.name,
-                              ids: rows.map((t) => t.id),
-                            })
-                          }
-                        >
-                          New set
-                        </Button>
-                      )}
-                      {order && (
-                        <Button
-                          icon={X}
-                          label="Reset order"
-                          onClick={() => setOrder(null)}
-                        />
-                      )}
-                      {canvas ? (
-                        <Button
-                          label="Auto-Arrange"
-                          icon={Sparkles}
-                          disabled={(flow?.nodes ?? rows).length < 2}
-                          onClick={() => flow ? arrangeRef.current?.() : setModal({ type: "sort", list })}
-                        >
-                          <span>Auto-Arrange</span>
-                        </Button>
-                      ) : (
-                        <Button
-                          label="Filters"
-                          icon={SlidersHorizontal}
-                          className={numFilters ? "on" : ""}
-                          onClick={() => setModal({ type: "filters" })}
-                        >
-                          <span>Filters</span>
-                          {numFilters ? " (" + numFilters + ")" : ""}
-                        </Button>
-                      )}
-                      {(table || list) && !canvas && (
-                        <Button
-                          label="Smart Sort"
-                          icon={Sparkles}
-                          className="smart"
-                          disabled={rows.length < 2}
-                          onClick={() => setModal({ type: "sort", list })}
-                        >
-                          <span>Smart Sort</span>
-                        </Button>
-                      )}
-                    </>
-                  )}
-                  {usesPicker && !canvas && (
-                    <Button
-                      icon={Plus}
-                      label="Find tracks to add"
-                      onClick={() => pickerField.current?.focus()}
-                    >
-                      <span>Add tracks</span>
-                    </Button>
-                  )}
-                  {!exploring && (
-                    <Button
-                      icon={Download}
-                      className="outline"
-                      label={canvas ? "Export Set" : "Export"}
-                      children={canvas ? <span>Export Set</span> : undefined}
-                      disabled={!rows.length}
-                      onClick={() =>
-                        setModal({
-                          type: "export",
-                          name: title,
-                          listId: checks.length ? undefined : list?.id,
-                          ids: checks.length ? checks : rows.map((t) => t.id),
-                        })
-                      }
-                    />
-                  )}
-                  {!details && !canvas && selected && (
-                    <Button
-                      icon={PanelRight}
-                      label="Show details"
-                      ref={detailsButton}
-                      onClick={(event) => {
-                        (exploring ? setExplorePanel : setPanel)(true);
-                        if (event.detail === 0)
-                          requestAnimationFrame(() =>
-                            document
-                              .getElementById("track-details")
-                              ?.focus({ preventScroll: true }),
-                          );
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
+            {!linear && viewHeader}
             {numFilters > 0 && page !== "collection" && (
               <div className="pills">
                 {Object.entries(filters).map(([name, value]) => (
@@ -1424,6 +1555,7 @@ function App() {
           }}
         />
         <Player />
+        {__SHELL_DEV__ && <ShellTools theme={theme}/>}
         {loaded && <WorkspaceTools {...{menu, setMenu, collapsed, setCollapsed, field, usesPicker, canvas, setPickerOpen, basketOpen, setBasketOpen}} />}
         <FileDrop />
         <Drawers />

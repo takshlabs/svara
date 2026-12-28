@@ -8,7 +8,9 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "dev": "npm run build && node server/main.mjs",
+    "dev": "node build.mjs --dev-shell && node server/main.mjs",
+    "mac:dev": "node build.mjs --dev-shell && bash desktop/build.sh --dev-shell",
+    "test:shell": "node build.mjs --dev-shell && node test/linear-shell.mjs",
     "start": "node server/main.mjs",
     "test": "node --test test/*.test.mjs",
     "mac": "npm run build && bash desktop/build.sh",
@@ -29,6 +31,7 @@
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/outfit": "^5.3.1",
     "@xmldom/xmldom": "^0.9.12",
     "fft.js": "4.0.4",

@@ -76,6 +76,10 @@ for (const p of [
   "dist/favicon.svg",
   "dist/geist-mono-latin-wght-normal.woff2",
   "dist/outfit-latin-wght-normal.woff2",
+  "dist/inter-latin-standard-normal.woff2",
+  "dist/inter-LICENSE.txt",
+  "dist/JetBrainsMono.woff2",
+  "dist/jetbrains-mono-LICENSE.txt",
   "dist/geist-mono-LICENSE.txt",
   "dist/outfit-LICENSE.txt",
 ])

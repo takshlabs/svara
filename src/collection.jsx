@@ -72,7 +72,7 @@ export function PlaylistTree({ lists, active }) {
 }
 
 export function Collection({ search = "" }) {
-  const { library, refresh, job, focusFolder, setModal, setSearch } = useApp();
+  const { library, refresh, job, focusFolder, setModal, setSearch, theme } = useApp();
   const [showAll, setShowAll] = useState(false);
   const c = library.collection;
   const folders = useMemo(() => {
@@ -135,13 +135,13 @@ export function Collection({ search = "" }) {
               <h2>{c.root.split(/[\\/]/).filter(Boolean).at(-1)}</h2>
               <small>Last checked {updated}</small>
             </div>
-            <Button
+            {!theme.linear && <Button
               icon={RefreshCw}
               disabled={job.busy || job.paused}
               onClick={refresh}
             >
               {job.refresh && job.busy ? "Checking…" : "Rescan folder"}
-            </Button>
+            </Button>}
           </div>
           <p className="path">{c.root}</p>
           <div className="source-stats">

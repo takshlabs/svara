@@ -99,18 +99,18 @@
 }
 
 /* Keep set destinations available for drops when the rail is compact. */
-.shell.collapsed:not(.narrow) #library-nav .navgroup {
+:root[data-ui-shell="legacy"] .shell.collapsed:not(.narrow) #library-nav .navgroup {
   display: block;
   margin-top: 8px;
   border-top: var(--divider);
 }
-.shell.collapsed:not(.narrow) #library-nav .navgroup h4 {
+:root[data-ui-shell="legacy"] .shell.collapsed:not(.narrow) #library-nav .navgroup h4 {
   display: flex;
   justify-content: center;
   font-size: 0;
   margin: 6px 0;
   gap: 0;
 }
-.shell.collapsed:not(.narrow) #library-nav .navgroup h4 .icon {
+:root[data-ui-shell="legacy"] .shell.collapsed:not(.narrow) #library-nav .navgroup h4 .icon {
   margin: 0;
 }

@@ -160,7 +160,7 @@ function NextTrackRules() {
 import { AccountSettings } from "./account";
 import { UserRound } from "lucide-react";
 export function SettingsDialog() {
-  const { library, job, measureAudio, account, modal } = useApp();
+  const { library, job, measureAudio, account, modal, theme, setModal } = useApp();
   const [section, setSection] = useState(modal?.section || "Appearance");
   const [saving, setSaving] = useState(false);
   const [backupError, setBackupError] = useState("");
@@ -186,6 +186,7 @@ export function SettingsDialog() {
   }
   return (
     <Modal title="Settings">
+      {theme.linear && <Button onClick={()=>setModal(null)}>Back to app</Button>}
       <div
         className="settings-sections"
         role="group"
@@ -208,7 +209,16 @@ export function SettingsDialog() {
         ))}
       </div>
       {section === "Account" ? <AccountSettings /> : section === "Appearance" ? (
-        <Appearance />
+        <>
+          <label className="style-font">
+            Window layout
+            <SelectMenu aria-label="Window layout" value={theme.mode} onValueChange={theme.setMode}>
+              <option value="linear">Compact</option>
+              <option value="legacy">Legacy</option>
+            </SelectMenu>
+          </label>
+          <Appearance />
+        </>
       ) : section === "Library" ? (
         <>
           <h3>Local library</h3>

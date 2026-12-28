@@ -347,7 +347,7 @@ export function WorkspaceTools({
       if (modal || e.defaultPrevented || e.isComposing || e.altKey) return;
       const cmd = e.metaKey || e.ctrlKey;
       if (cmd) {
-        if (e.code === "KeyK") {
+        if (e.code === "KeyK" || e.key.toLowerCase()==="k") {
           e.preventDefault();
           setPalette(true);
           if (usesPicker && canvas) setPickerOpen(true);
@@ -356,7 +356,7 @@ export function WorkspaceTools({
             input?.focus();
             input?.select();
           });
-        } else if (e.code === "Backslash") {
+        } else if (e.code === "Backslash" || e.key === "\\") {
           e.preventDefault();
           setCollapsed(!collapsed);
         } else if (e.code === "KeyI") {
