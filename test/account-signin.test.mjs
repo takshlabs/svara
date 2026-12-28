@@ -98,7 +98,7 @@ test("reset a forgotten password", async (t) => {
 
 test("Google sign-in through the system browser and loopback", async (t) => {
   const { account, opened, tokenCalls } = await setup(t);
-  assert.deepEqual(await account.config(), { google: true, vault: true });
+  assert.deepEqual(await account.config(), { google: true, vault: true, online: true });
   await account.google(true);
   assert.equal(account.user.email, "google@example.org");
   const auth = new URL(opened[0]);
@@ -136,7 +136,7 @@ test("Google: cancelled, timed out and unavailable", async (t) => {
   await assert.rejects(running, /cancelled/);
 
   const none = await setup(t, { clientId: "" });
-  assert.deepEqual(await none.account.config(), { google: false, vault: true });
+  assert.deepEqual(await none.account.config(), { google: false, vault: true, online: true });
   await assert.rejects(none.account.google(true), /not available/);
 
   const off = await setup(t, { google: false });
@@ -157,4 +157,18 @@ test("a session the user chose not to keep ends at quit", async (t) => {
   assert.equal(account.token, undefined);
   const me = await cloud.call("GET", "/api/me", { token });
   assert.equal(me.status, 401, "the cloud session is revoked too");
+});
+
+test("config reports an unreachable account service", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "svara-offline-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const account = new Account({
+    dir,
+    cloud: "http://127.0.0.1:9",
+    site: "https://svara.test",
+    passKey: Buffer.alloc(32).toString("base64"),
+    googleClientId: CLIENT_ID,
+  });
+  assert.deepEqual(await account.config(), { google: false, vault: true, online: false });
+  await assert.rejects(account.signIn(email, password, true), /internet|reach/i);
 });

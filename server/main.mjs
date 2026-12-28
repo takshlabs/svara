@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Library, writeUpload } from "./library.mjs";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, appendFileSync } from "node:fs";
 import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
 import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
@@ -100,7 +100,9 @@ const library = new Library(root),
 let backup, preparingBackup = false, restoring = false, reviewing = 0, learning = false;
 const account = new Account({ dir: root, cloud: process.env.SVARA_CLOUD_URL,
   site: process.env.SVARA_SITE_URL, passKey: process.env.SVARA_PASS_KEY,
-  libraryFile: join(root, "library.sqlite") });
+  libraryFile: join(root, "library.sqlite"),
+  // UI tests record browser launches (Google sign-in) instead of opening a browser.
+  launch: process.env.TAAL_LAUNCH_LOG ? (u) => appendFileSync(process.env.TAAL_LAUNCH_LOG, u + "\n") : undefined });
 const sync = account.enabled ? new Sync({ library, account }) : null;
 account.startTimers((ok) => { if (!ok) stopPilotWork(); });
 startSync();

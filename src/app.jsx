@@ -67,6 +67,7 @@ import { FileDrop } from "./drawers";
 import { PlanBar } from "./account";
 import { planBar } from "./account.mjs";
 import { LibrarySetup } from "./library-setup";
+import { StartScreen } from "./start-screen";
 import { harmony } from "./music.mjs";
 import { songGroups } from "./copies.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
@@ -218,7 +219,8 @@ function App() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 4800);
   }, []);
-  const [account, setAccount] = useState({ enabled: false });
+  // `loading` holds the first paint until the app knows whether this build needs a sign-in.
+  const [account, setAccount] = useState({ enabled: false, loading: true });
   const readOnly = account.enabled && !account.entitlement?.entitled;
   const waveformQueue = useRef(Promise.resolve());
   const requestedWaveforms = useRef(new Map());
@@ -237,7 +239,10 @@ function App() {
     }).catch(() => {});
   }, [readOnly, job.busy]);
 
-  const refreshAccount = () => api("account").then(setAccount).catch(() => {});
+  const refreshAccount = () =>
+    api("account")
+      .then(setAccount)
+      .catch(() => setAccount((a) => (a.loading ? { enabled: false } : a)));
   useEffect(() => {
     refreshAccount();
     const timer = setInterval(refreshAccount, 30000);
@@ -594,10 +599,10 @@ function App() {
     a.load();
   }
   useEffect(() => {
-    if (library.setupPending) return;
+    if (library.setupPending || !audio.current) return;
     load(selected);
     setActive(selected?.id || null);
-  }, [selected?.id, selected?.away, library.setupPending, readOnly, account.signedIn]);
+  }, [selected?.id, selected?.away, library.setupPending, readOnly, account.signedIn, account.loading]);
   const play = (t) => {
     if (denied(t)) return;
     const a = audio.current;
@@ -1213,6 +1218,17 @@ function App() {
       )}
     </div>
   );
+  if (account.loading) return <div className="shell-boot" aria-busy="true" />;
+  if (account.enabled && !account.signedIn)
+    return (
+      <StartScreen
+        account={account}
+        onDone={(result) => {
+          setAccount(result);
+          void reload();
+        }}
+      />
+    );
   if (library.setupPending)
     return (
       <Context.Provider value={store}>

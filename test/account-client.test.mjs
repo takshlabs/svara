@@ -81,7 +81,7 @@ test("sign-in, restart, offline expiry and timer", async (t) => {
   assert.equal(a.status().state, "offline");
   assert.equal(
     a.blockedMessage(),
-    "Connect to the internet to keep using Svara.",
+    "Connect to the internet to keep using Srāva.",
   );
 });
 test("clock rollback locks until verified online", async (t) => {
@@ -142,6 +142,6 @@ test("incorrect code, fixed management URLs and expired trial", async (t) => {
   assert.equal(a.status().state, "lapsed");
   assert.equal(
     a.blockedMessage(),
-    "Your Svara plan has ended. Renew to play and edit.",
+    "Your Srāva plan has ended. Renew to play and edit.",
   );
 });

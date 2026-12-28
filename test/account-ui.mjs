@@ -48,13 +48,18 @@ try {
   await page.goto(url);
   const btn = (name) =>
     page.getByRole("dialog").getByRole("button", { name, exact: true });
-  await page.locator(".planbar button").click();
+  // Signed out, the start screen comes first; sign in with an emailed code.
+  const start = (name) => page.getByRole("button", { name, exact: true });
+  await start("Email me a code").click();
   const email = "ui@example.org";
   await page.getByLabel("Email", { exact: true }).fill(email);
-  await btn("Send code").click();
+  await start("Send code").click();
   await page.getByLabel("Six-digit code").waitFor();
   await page.getByLabel("Six-digit code").fill(c.lastCode(email));
-  await btn("Sign in").click();
+  await start("Sign in").click();
+  await page.locator(".trackrow").first().waitFor();
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("tab", { name: "Account" }).or(btn("Account")).first().click();
   await page.getByText(/Trial —/).waitFor();
   await btn("Sync now").click();
   await page.getByText(/^Synced/).waitFor();

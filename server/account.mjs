@@ -18,7 +18,7 @@ import { openVault } from "./vault.mjs";
 import { startLoopback } from "./google.mjs";
 
 const unreachable =
-  "Svara could not reach Svara Cloud. Check your connection and try again.";
+  "Srāva could not reach the internet. Check your connection and try again.";
 function defaultLaunch(url) {
   const [cmd, ...args] =
     process.platform === "win32"
@@ -230,11 +230,11 @@ export class Account {
   blockedMessage() {
     switch (this.status().state) {
       case "signedOut":
-        return "Sign in to Svara to play and edit.";
+        return "Sign in to Srāva to play and edit.";
       case "lapsed":
-        return "Your Svara plan has ended. Renew to play and edit.";
+        return "Your Srāva plan has ended. Renew to play and edit.";
       default:
-        return "Connect to the internet to keep using Svara.";
+        return "Connect to the internet to keep using Srāva.";
     }
   }
   async request(method, path, body) {
@@ -325,9 +325,9 @@ export class Account {
     this.googleFlow = null;
   }
   // Google is offered only when this build has a client id and the cloud has its secret.
+  // `online` tells the start screen whether the account service answers; failures are not cached.
   async config() {
     const vault = Boolean(this.vault?.available);
-    if (!this.googleClientId) return { google: false, vault };
     const now = this.now();
     if (!this.googleConfig || now - this.googleConfig.at > 600e3) {
       try {
@@ -338,10 +338,11 @@ export class Account {
         const json = await response.json();
         this.googleConfig = { at: now, google: response.ok && json?.google === true };
       } catch {
-        return { google: false, vault };
+        this.googleConfig = undefined;
+        return { google: false, vault, online: false };
       }
     }
-    return { google: this.googleConfig.google, vault };
+    return { google: Boolean(this.googleClientId) && this.googleConfig.google, vault, online: true };
   }
   // A session the user chose not to keep ends when Srāva quits.
   async shutdown() {
