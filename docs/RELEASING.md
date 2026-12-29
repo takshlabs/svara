@@ -6,6 +6,12 @@ The tagged commit must contain the workflow and both packagers, including `deskt
 
 The workflow packages the standard desktop builds. The separate hosted account deployment still requires the account service configuration and its database migrations.
 
+## Windows installer check
+
+Run Windows installer QA from the Actions tab on `main`. Enter the draft tag and the full commit SHA for the previous Windows version in `main` history.
+
+The runner verifies the draft installer's SHA-256 digest. It tests a clean install, first launch, an upgrade with an existing library, and uninstall. Repeat this check after you replace a draft installer.
+
 ## Signing
 
 | Platform | GitHub Actions secrets | Repository variables |

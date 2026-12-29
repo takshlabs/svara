@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ -f dist/index.html ]] || { echo 'Need a built dist/' >&2; exit 1; }
+source desktop/windows-zip.sh
 name="Srāva"
 key="Srava"
 constants="SRAVA_APP"
@@ -39,18 +40,22 @@ fetch() {
     curl -fLsS --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$work/download.part"
     mv "$work/download.part" "$file"
   fi
-  printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
+  if command -v sha256sum >/dev/null; then
+    printf '%s  %s\n' "$sha" "$file" | sha256sum -c -
+  else
+    printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
+  fi
 }
 node=node-v24.24.0-win-x64
 ff=ffmpeg-9.1-essentials_build
 fetch "https://nodejs.org/dist/v24.24.0/$node.zip" 97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc
 fetch "https://github.com/GyanD/codexffmpeg/releases/download/9.1/$ff.zip" b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd
-unzip -p "$cache/$node.zip" "$node/node.exe" > "$res/bin/node.exe"
-unzip -p "$cache/$node.zip" "$node/LICENSE" > "$app/notices/Node-LICENSE.txt"
-unzip -p "$cache/$ff.zip" "$ff/LICENSE" > "$app/notices/FFmpeg-LICENSE.txt"
-unzip -p "$cache/$ff.zip" "$ff/README.txt" > "$app/notices/FFmpeg-README.txt"
+zip_member "$cache/$node.zip" "$node/node.exe" > "$res/bin/node.exe"
+zip_member "$cache/$node.zip" "$node/LICENSE" > "$app/notices/Node-LICENSE.txt"
+zip_member "$cache/$ff.zip" "$ff/LICENSE" > "$app/notices/FFmpeg-LICENSE.txt"
+zip_member "$cache/$ff.zip" "$ff/README.txt" > "$app/notices/FFmpeg-README.txt"
 for tool in ffmpeg ffprobe; do
-  unzip -p "$cache/$ff.zip" "$ff/bin/$tool.exe" > "$res/bin/$tool.exe"
+  zip_member "$cache/$ff.zip" "$ff/bin/$tool.exe" > "$res/bin/$tool.exe"
 done
 
 version=$(node -p 'require("./package.json").version')
