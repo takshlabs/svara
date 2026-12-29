@@ -67,10 +67,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24.24.0'
+      - name: Test clean installation and first launch
+        shell: pwsh
+        run: node test/windows-release-qa.mjs install $env:QA_INSTALLER $env:QA_VERSION
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - run: npm ci
       - name: Set up NSIS
         shell: pwsh
         run: |
@@ -102,8 +104,8 @@ jobs:
           npm ci
           npm run build
           bash desktop/windows-app.sh
-      - name: Test clean installation and upgrade
+      - name: Test upgrade from the previous Windows release
         shell: pwsh
         run: |
           $baseline = Get-Content qa-baseline/package.json -Raw | ConvertFrom-Json
-          node test/windows-release-qa.mjs $env:QA_INSTALLER $env:QA_VERSION qa-baseline/release/Srava-Windows-Setup.exe $baseline.version
+          node test/windows-release-qa.mjs upgrade $env:QA_INSTALLER $env:QA_VERSION qa-baseline/release/Srava-Windows-Setup.exe $baseline.version

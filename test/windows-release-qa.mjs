@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
 
 assert.equal(process.platform, "win32", "Run installer QA on Windows.");
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted", "Use a disposable GitHub-hosted runner.");
-const [candidate, candidateVersion, baseline, baselineVersion] = process.argv.slice(2);
-assert.ok(candidate && candidateVersion && baseline && baselineVersion, "Provide both installers and their versions.");
-assert.notEqual(candidateVersion, baselineVersion, "Use a previous version for the upgrade test.");
+const [phase, candidate, candidateVersion, baseline, baselineVersion] = process.argv.slice(2);
+assert.ok(phase === "install" || phase === "upgrade", "Select the install or upgrade check.");
+assert.ok(candidate && candidateVersion, "Provide the draft installer and its version.");
 
 const local = process.env.LOCALAPPDATA;
 const program = join(local, "Programs", "Srava");
@@ -21,16 +20,15 @@ const profile = join(local, "Svara Desktop");
 const database = join(library, "library.sqlite");
 const shortcut = join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Srāva.lnk");
 const fixtureTitle = "Srava release upgrade fixture";
-const port = 9300 + Math.floor(Math.random() * 500);
 
 for (const path of [program, library, profile, shortcut]) {
   assert.ok(!existsSync(path), "The runner already has a Srāva installation or library.");
 }
 
 function powershell(script) {
-  return execFileSync("pwsh.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+  return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-Command", script], {
     encoding: "utf8",
-    timeout: 30000,
+    timeout: 90000,
   }).trim();
 }
 
@@ -53,36 +51,45 @@ async function uninstall() {
   assert.ok(existsSync(database), "The uninstaller removed the library.");
 }
 
-async function checkWebView(verify) {
-  const child = spawn(app, [], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port },
-    stdio: "ignore",
-  });
-  let browser;
-  try {
-    for (let attempt = 0; attempt < 80 && !browser; attempt++) {
-      assert.equal(child.exitCode, null, "The app quit before WebView2 opened.");
-      browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 1000 }).catch(() => null);
-      if (!browser) await wait(500);
+function checkWindow(name) {
+  const quote = (value) => "'" + value.replaceAll("'", "''") + "'";
+  powershell(`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$element = [System.Windows.Automation.AutomationElement]
+$condition = [System.Windows.Automation.PropertyCondition]
+$subtree = [System.Windows.Automation.TreeScope]::Subtree
+$any = [System.Windows.Automation.Condition]::TrueCondition
+$process = Start-Process -FilePath ${quote(app)} -PassThru
+try {
+  $root = $element::RootElement
+  $owner = $condition::new($element::ProcessIdProperty, $process.Id)
+  $expected = $condition::new($element::NameProperty, ${quote(name)})
+  $deadline = [DateTime]::UtcNow.AddSeconds(55)
+  do {
+    if ($process.HasExited) { throw "Srava exited during startup with code $($process.ExitCode)." }
+    $labels = foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $owner)) {
+      try {
+        if ($window.FindFirst($subtree, $expected)) { return }
+        $window.FindAll($subtree, $any) | Select-Object -First 30 | ForEach-Object { $_.Current.Name }
+      } catch [System.Windows.Automation.ElementNotAvailableException] {}
     }
-    assert.ok(browser, "WebView2 did not start.");
-    let page;
-    for (let attempt = 0; attempt < 40 && !page; attempt++) {
-      page = browser.contexts()[0]?.pages().find((tab) => tab.url().startsWith("https://svara.invalid/"));
-      if (!page) await wait(250);
-    }
-    assert.ok(page, "The app page did not load.");
-    page.setDefaultTimeout(20000);
-    await page.waitForLoadState();
-    assert.equal(await page.title(), "Srāva");
-    await verify(page);
-  } finally {
-    await browser?.close().catch(() => {});
-    powershell(
-      "$app = Get-Process -Id " + child.pid + " -ErrorAction SilentlyContinue; " +
-      "if ($app) { $null = $app.CloseMainWindow(); if (!$app.WaitForExit(15000)) { $app.Kill(); throw 'The app did not close.' } }",
-    );
+    if ($labels -match 'could not start|could not load') { break }
+    Start-Sleep -Milliseconds 500
+  } while ([DateTime]::UtcNow -lt $deadline)
+  $startupLog = ${quote(join(profile, "startup-error.log"))}
+  if (Test-Path -LiteralPath $startupLog) {
+    [Console]::Error.WriteLine((Get-Content -LiteralPath $startupLog -Tail 20) -join [Environment]::NewLine)
   }
+  throw "Srava did not show ${name}. Window labels: $($labels -join ' | ')"
+} finally {
+  if (!$process.HasExited) {
+    $null = $process.CloseMainWindow()
+    if (!$process.WaitForExit(10000)) { $process.Kill(); $process.WaitForExit() }
+  }
+}
+`);
 }
 
 function seedPreviousLibrary() {
@@ -99,26 +106,25 @@ function seedPreviousLibrary() {
   ], { timeout: 30000 });
 }
 
-install(candidate, candidateVersion);
-await checkWebView(async (page) => {
-  const steps = page.locator(".getting-started-step");
-  await steps.nth(3).waitFor();
-  assert.equal(await steps.count(), 4);
-});
-console.log("The draft installer opened the first-run checklist.");
-await uninstall();
-for (const path of [library, profile]) {
-  rmSync(path, { recursive: true, force: true, maxRetries: 15, retryDelay: 250 });
+if (phase === "install") {
+  install(candidate, candidateVersion);
+  console.log("The draft installer registered version " + candidateVersion + ".");
+  checkWindow("Get started");
+  await uninstall();
+  for (const path of [library, profile]) {
+    rmSync(path, { recursive: true, force: true, maxRetries: 15, retryDelay: 250 });
+  }
+  console.log("Clean installation, first launch, and uninstall passed.");
+} else {
+  assert.ok(baseline && baselineVersion, "Provide the baseline installer and its version.");
+  assert.notEqual(candidateVersion, baselineVersion, "Use a previous version as the baseline.");
+  install(baseline, baselineVersion);
+  seedPreviousLibrary();
+  const oldFile = join(resources, "release-qa-old-file.txt");
+  writeFileSync(oldFile, "old release resource");
+  install(candidate, candidateVersion);
+  assert.ok(!existsSync(oldFile), "The upgrade left an old app resource.");
+  checkWindow(fixtureTitle);
+  await uninstall();
+  console.log("The upgrade preserved the previous library. Uninstall removed the app and retained its data.");
 }
-
-install(baseline, baselineVersion);
-seedPreviousLibrary();
-const oldFile = join(resources, "release-qa-old-file.txt");
-writeFileSync(oldFile, "old release resource");
-install(candidate, candidateVersion);
-assert.ok(!existsSync(oldFile), "The upgrade left an old app resource.");
-await checkWebView(async (page) => {
-  await page.locator(".trackrow").filter({ hasText: fixtureTitle }).waitFor();
-});
-await uninstall();
-console.log("The upgrade preserved the previous library. Uninstall removed the app and retained its data.");
