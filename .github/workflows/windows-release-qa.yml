@@ -11,25 +11,21 @@ on:
         description: Full commit SHA of the previous Windows release
         required: true
         type: string
-  push:
-    branches: [chore/windows-release-qa]
-    paths:
-      - '.github/workflows/windows-release-qa.yml'
-      - 'test/windows-release-qa.mjs'
 
 permissions:
   contents: read
 
 jobs:
   installer:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 20
     # The release API requires push access to download draft assets.
     permissions:
       contents: write
     env:
-      RELEASE_TAG: ${{ inputs.release_tag || 'v0.8.2' }}
-      BASELINE_COMMIT: ${{ inputs.baseline_commit || '8613851a8e8bfae4b954024b86367c7f3343ef3a' }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      BASELINE_COMMIT: ${{ inputs.baseline_commit }}
     steps:
       - name: Download and verify the draft installer
         shell: pwsh
