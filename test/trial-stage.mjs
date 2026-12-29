@@ -24,7 +24,7 @@ try {
  await page.click('button');
  await page.getByRole('status').getByText('Check your access code and try again.').waitFor();
  await page.fill('#invite',process.env.TRIAL_TEST_CODE);await page.click('button');
- await page.getByRole('heading',{name:'Set up your library'}).waitFor();
+ await page.getByRole('heading',{name:'Get started'}).waitFor();
  await page.getByRole('button',{name:'Skip for now'}).click();
  await page.getByText('Import music to start your library.').waitFor();
  assert.equal(await page.locator('.table.list .trackrow').count(),0);

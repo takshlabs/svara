@@ -40,7 +40,7 @@ try {
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.getByRole("alert").getByText("Srāva could not open the library.").waitFor();
   await button("Try again").click();
-  await page.getByRole("heading", { name: "Set up your library" }).waitFor();
+  await page.getByRole("heading", { name: "Get started" }).waitFor();
   assert.equal(await button("Review import").isDisabled(), true);
   const setup = page.locator(".library-setup");
   assert.ok(await setup.evaluate((el) => el.scrollWidth <= el.clientWidth));
@@ -104,7 +104,12 @@ try {
   });
   await confirm.click();
   await page.getByText("Reconnecting to Srāva…", { exact: true }).waitFor();
+  // Get started stays up with every step checked and offers the first set.
+  await button("New set").waitFor({ timeout: 60000 });
+  for (const step of ["Add your music folder", "Import Rekordbox XML", "Analyze tracks"])
+    await page.getByRole("heading", { name: step + " (done)" }).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
+  await button("Open library").click();
   await page.getByRole("heading", { name: "All Tracks" }).waitFor();
   await page.locator(".table.list .trackrow").getByText("Fixture").waitFor();
   await page

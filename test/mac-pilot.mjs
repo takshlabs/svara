@@ -117,6 +117,7 @@ await waitFor(() => document.querySelector("dialog[open]")?.textContent.includes
 const confirm = await waitFor(() => button("Import 1 track"), "Import 1 track");
 confirm.click();
 confirm.click();
+(await waitFor(() => button("Open library"), "Open library")).click();
 await waitFor(() => document.querySelector(".table.list .trackrow")?.textContent.includes("Native pilot fixture"), "the imported track");
 const library = await api("library");
 const track = library.tracks.find(track => track.title === "Native pilot fixture");

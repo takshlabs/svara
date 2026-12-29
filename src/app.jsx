@@ -168,6 +168,8 @@ function App() {
     [loaded, setLoaded] = useState(false),
     [startupError, setStartupError] = useState(false),
     [job, setJob] = useState({}),
+    // An import started from Get started keeps that screen up until the user moves on.
+    [setupImport, setSetupImport] = useState(false),
     [notice, setNotice] = useState(""),
     [page, setPage] = useState("all"),
     [panel, setPanel] = useState(null),
@@ -687,6 +689,7 @@ function App() {
     await api("import", params);
     setDrawerState((current) => current?.review?.token === params.token ? null : current);
     setJob({ busy: true, done: 0, total: params.selection.length, setup: params.setup });
+    if (params.setup) setSetupImport(true);
   }
   async function controlImport(action) {
     if (importControlPending.current) return;
@@ -779,6 +782,11 @@ function App() {
     bitmap, setBitmap, openTrackMenu, theme,
     account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform,
     openSettings: section => setModal({ type: "settings", section }),
+    // Leaves Get started after an import made from it (the server already cleared setupPending).
+    finishSetup: async () => {
+      await change({ action: "complete-setup" });
+      setSetupImport(false);
+    },
     finishRestore: async ({ missing }) => {
       const restored = await reload();
       setLook(restored.appearance);
@@ -1229,7 +1237,8 @@ function App() {
         }}
       />
     );
-  if (library.setupPending)
+  // Get started stays up after its import so the last step (first set) can be offered.
+  if (library.setupPending || (setupImport && !readOnly))
     return (
       <Context.Provider value={store}>
         <LibrarySetup />

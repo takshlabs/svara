@@ -140,6 +140,7 @@ try {
   pick("Select a Rekordbox XML file", join(fixtures, "Rekordbox.xml"));
   await page.getByRole("button", { name: "Review import" }).click();
   await page.getByRole("button", { name: "Import 1 track" }).click();
+  await page.getByRole("button", { name: "Open library", exact: true }).click({ timeout: 60000 });
   await page.locator(".trackrow").filter({ hasText: "App fixture" }).waitFor({ timeout: 60000 });
   console.log("Setup imported Rekordbox XML through the native picker.");
 
