@@ -127,6 +127,7 @@ try {
   await btn("Forgot password?").click();
   await heading("Reset your password");
   await btn("Send code").click();
+  await page.getByText(`We sent a code to ${email}`).waitFor();
   await page.getByLabel("Six-digit code").fill(c.lastCode(email));
   await page.getByLabel("New password").fill("another long password");
   await btn("Save password and sign in").click();
@@ -141,6 +142,7 @@ try {
   await page.getByText("You'll need the internet to open Srāva next time.").waitFor();
   c.db.exec("DELETE FROM limits");
   await btn("Send code").click();
+  await page.getByText(`We sent a code to ${email}`).waitFor();
   await page.getByLabel("Six-digit code").fill(c.lastCode(email));
   await btn("Sign in").click();
   await library();
