@@ -109,11 +109,13 @@ try {
   await fit();
   await button("+ Drop cue at playhead").click();
   await el(".cue-tick").waitFor();
-  await button("Energy 3").click();
+  await page.getByRole("slider", { name: "Energy", exact: true }).locator("[data-level=\"3\"]").click();
   await page.waitForFunction(
     () => document.querySelectorAll(".pip-meter i").length === 1,
   );
-  await button("Danceability 4").click();
+  // Keyboard: focus the slider and type the level.
+  await page.getByRole("slider", { name: "Danceability", exact: true }).focus();
+  await page.keyboard.press("4");
   await page.waitForFunction(
     () => document.querySelectorAll(".pip-meter i").length === 2,
   );

@@ -56,9 +56,19 @@ function parseJson(text) {
 
 export async function createCloud(overrides = {}, dir) {
   const db = new DatabaseSync(dir ? join(dir, "accounts.sqlite") : ":memory:");
-  for (const file of readdirSync(MIGRATIONS).sort())
-    if (file.endsWith(".sql"))
+  // Like `wrangler d1 migrations apply`: each file runs once, so a kept preview database survives ALTER TABLE.
+  db.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY)");
+  const applied = new Set(db.prepare("SELECT name FROM _migrations").all().map((r) => r.name));
+  for (const file of readdirSync(MIGRATIONS).sort()) {
+    if (!file.endsWith(".sql") || applied.has(file)) continue;
+    try {
       db.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
+    } catch (error) {
+      // A preview database from before this table existed already has the column.
+      if (!/duplicate column name/.test(error.message)) throw error;
+    }
+    db.prepare("INSERT INTO _migrations (name) VALUES (?)").run(file);
+  }
 
   const keys = await generatePassKeys();
   let time = START;
@@ -170,6 +180,8 @@ export async function createCloud(overrides = {}, dir) {
         outgoing.end(String(error));
       }
     });
+    // Like a real edge: idle keep-alive sockets stay open, so a client never races a closing socket and resends a POST.
+    server.keepAliveTimeout = 65_000;
     await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
     return {
       url: `http://127.0.0.1:${server.address().port}`,

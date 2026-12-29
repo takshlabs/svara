@@ -327,13 +327,27 @@
   & .pip-meter > div {
     display: flex;
   }
-  & .pip-meter button {
+  & .pip-meter [role="slider"] {
+    height: 20px;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  & .pip-meter [role="slider"]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  & .pip-meter [role="slider"][aria-disabled] {
+    cursor: default;
+  }
+  & .pip-meter [data-level] {
+    display: flex;
+    align-items: center;
     height: 20px;
     flex: 1;
     padding: 0 1px;
     min-width: 0;
   }
-  & .pip-meter button::after {
+  & .pip-meter [data-level]::after {
     content: "";
     display: block;
     width: 100%;
@@ -345,8 +359,7 @@
     background: var(--muted);
   }
   & .metrics + .pip-meter .lit::after,
-  & .pip-meter button:hover::after,
-  & .pip-meter button[aria-pressed="true"]::after {
+  & .pip-meter [role="slider"]:not([aria-disabled]) [data-level]:hover::after {
     background: var(--accent);
   }
   & .hero-title {

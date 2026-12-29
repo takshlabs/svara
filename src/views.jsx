@@ -245,7 +245,8 @@ export function Rows({ rows }) {
     [top, setTop] = useState(0);
   const grid = layout === "grid",
     dense = layout === "dense";
-  const allTracks = page === "all" && !grid;
+  // Every track list uses the same calm table: hover/focus row actions, truncation tooltips, one column grid.
+  const allTracks = !grid;
   const [tooltip, setTooltip] = useState(null);
   const [touch, setTouch] = useState(
     () => matchMedia("(pointer: coarse)").matches,

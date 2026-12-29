@@ -98,8 +98,11 @@ export function StartScreen({ account, onDone }) {
     setNotice("");
     requestAnimationFrame(() => emailInput.current?.focus());
   }
+  // A ref, not state: two activations in one frame (click and Enter) must not send two requests.
+  const inflight = useRef(false);
   async function run(kind, path, body) {
-    if (busy) return;
+    if (inflight.current) return;
+    inflight.current = true;
     setBusy(kind);
     setError("");
     try {
@@ -110,6 +113,7 @@ export function StartScreen({ account, onDone }) {
       setError(e.message);
       if (/internet|reach|offline/i.test(e.message)) setConfig((c) => ({ ...c, online: false }));
     } finally {
+      inflight.current = false;
       setBusy("");
     }
   }

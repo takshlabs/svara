@@ -170,6 +170,10 @@ function Meter({ t, field, label }) {
     manual = t.edits?.includes(field);
   const name = field === "dance" ? "Danceability" : "Energy";
   const source = manual ? "Manual override" : "Automatic estimate";
+  const set = (level) => {
+    const next = Math.max(1, Math.min(10, level));
+    if (next !== value) edit([t.id], { [field]: next });
+  };
   return (
     <div
       className="pip-meter"
@@ -180,16 +184,34 @@ function Meter({ t, field, label }) {
         {manual && <i aria-label="Manual override" />}
       </span>
       <b>{value ?? "—"}</b>
-      <div>
+      {/* One slider instead of ten buttons: one tab stop, arrow keys or 1–9/0 to set, a click on a level to pick it. */}
+      <div
+        role="slider"
+        tabIndex={readOnly ? -1 : 0}
+        aria-label={name}
+        aria-valuemin={1}
+        aria-valuemax={10}
+        aria-valuenow={value ?? undefined}
+        aria-valuetext={value ? value + " of 10, " + source.toLowerCase() : "Not measured"}
+        aria-disabled={readOnly || undefined}
+        onClick={(e) => {
+          const level = Number(e.target.closest("[data-level]")?.dataset.level);
+          if (!readOnly && level) set(level);
+        }}
+        onKeyDown={(e) => {
+          if (readOnly) return;
+          const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+          const next = step
+            ? (value ?? 5) + step
+            : e.key === "Home" ? 1 : e.key === "End" ? 10 : /^[0-9]$/.test(e.key) ? Number(e.key) || 10 : null;
+          if (next == null) return;
+          e.preventDefault();
+          e.stopPropagation();
+          set(next);
+        }}
+      >
         {Array.from({ length: 10 }, (_, i) => (
-          <button
-            key={i}
-            disabled={readOnly}
-            aria-label={name + " " + (i + 1)}
-            aria-pressed={value === i + 1}
-            className={i < value ? "lit" : ""}
-            onClick={() => edit([t.id], { [field]: i + 1 })}
-          />
+          <span key={i} data-level={i + 1} className={i < value ? "lit" : ""} aria-hidden="true" />
         ))}
       </div>
     </div>
