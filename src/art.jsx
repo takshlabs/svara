@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import cover1 from "./brand/track-1.svg";
 import cover2 from "./brand/track-2.svg";
 import cover3 from "./brand/track-3.svg";
@@ -20,12 +20,25 @@ const palettes = [
   ["#211634", "#593080", "#be65b6", "#ffdce3", "#22102a"],
   ["#10142c", "#0b469a", "#1698e5", "#87f1ff", "#03192a"],
 ];
+// Film grain values, made once per size: a seed only shifts where the pattern starts.
+const grains = new Map();
+function grain(res) {
+  if (!grains.has(res)) {
+    let r = 12345;
+    const rnd = () => (r = (Math.imul(1664525, r) + 1013904223) >>> 0) / 4294967296;
+    const noise = new Int8Array(Math.min(res * res, 65536) + 1009);
+    for (let i = 0; i < noise.length; i++) noise[i] = (rnd() + rnd() - 1) * 34;
+    grains.set(res, noise);
+  }
+  return grains.get(res);
+}
 function create(seed, res) {
   const id = seed + "-" + res;
   if (cache.has(id)) return cache.get(id);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = res;
-  const c = canvas.getContext("2d");
+  // CPU-backed: the grain pass reads the pixels back once.
+  const c = canvas.getContext("2d", { willReadFrequently: true });
   c.scale(res / 600, res / 600);
   let r = seed + 37;
   const rnd = () =>
@@ -134,9 +147,14 @@ function create(seed, res) {
       }
   }
   const data = c.getImageData(0, 0, res, res);
-  for (let j = 0; j < data.data.length; j += 4) {
-    const v = (rnd() + rnd() - 1) * 34;
-    for (let k = 0; k < 3; k++) data.data[j + k] += v;
+  const noise = grain(res);
+  const shift = seed % 997;
+  const pixels = data.data;
+  for (let j = 0, n = noise.length; j < pixels.length; j += 4) {
+    const v = noise[(j / 4 + shift) % n];
+    pixels[j] += v;
+    pixels[j + 1] += v;
+    pixels[j + 2] += v;
   }
   c.putImageData(data, 0, 0);
   const url = canvas.toDataURL("image/jpeg", 0.92);
@@ -144,14 +162,34 @@ function create(seed, res) {
   cache.set(id, url);
   return url;
 }
+const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 1));
+const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
+// Ready-made sources (stored art, demo covers, cached drawings) show at once. A new drawing is made when the browser is
+// idle, so moving through tracks never waits for it; the palette colours stand in meanwhile.
+function ready(t, size) {
+  if (t.art) return "/art?id=" + t.id;
+  const demoIndex = t.demo ? /^demo-(\d+)$/.exec(t.id)?.[1] : undefined;
+  return demoCovers[demoIndex] ?? cache.get(t.seed + "-" + size);
+}
 export function Art({ t, onLoad, big = false, size = big ? 600 : 100 }) {
-  const src = useMemo(
-    () => {
-      if (t.art) return "/art?id=" + t.id;
-      const demoIndex = t.demo ? /^demo-(\d+)$/.exec(t.id)?.[1] : undefined;
-      return demoCovers[demoIndex] ?? create(t.seed, size);
-    },
-    [t.id, t.seed, t.art, t.demo, size],
+  const key = t.seed + "-" + size;
+  const now = ready(t, size);
+  const [drawn, setDrawn] = useState(null);
+  useEffect(() => {
+    if (now) return;
+    const job = idle(() => setDrawn({ key, src: create(t.seed, size) }), { timeout: 120 });
+    return () => cancelIdle(job);
+  }, [key, now]);
+  const src = now ?? (drawn?.key === key ? drawn.src : undefined);
+  const p = palettes[(t.seed >>> 0) % 10];
+  return (
+    <img
+      onLoad={onLoad}
+      className="art"
+      draggable="false"
+      alt=""
+      src={src}
+      style={src ? undefined : { background: `linear-gradient(160deg, ${p[1]}, ${p[2]} 60%, ${p[0]})` }}
+    />
   );
-  return <img onLoad={onLoad} className="art" draggable="false" alt="" src={src} />;
 }

@@ -671,6 +671,8 @@ async function shutdown(code = 0) {
   // A session the user chose not to keep is signed out (bounded to about 2 seconds).
   await account.shutdown().catch(() => {});
   try {
+    // Refreshes query planner statistics for tables that changed a lot; cheap when nothing did.
+    library.db.exec("PRAGMA optimize");
     library.db.close();
   } catch {}
   process.exit(code);

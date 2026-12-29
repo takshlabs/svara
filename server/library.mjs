@@ -159,7 +159,7 @@ const damaged = (error) =>
 function migrate(db) {
   // WAL keeps readers working during writes. NORMAL sync is durable across app crashes in WAL mode.
   db.exec(
-    "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+    "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;",
   );
   const { user_version: version } = db.prepare("PRAGMA user_version").get();
   if (version > schemaVersion) {

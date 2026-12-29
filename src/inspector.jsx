@@ -97,7 +97,7 @@ function InspectorArtwork({ track, onLoad }) {
   function sample({ currentTarget: image }) {
     onLoad({ currentTarget: image });
     const size = 128;
-    const ctx = canvas.current.getContext("2d");
+    const ctx = canvas.current.getContext("2d", { willReadFrequently: true });
     ctx.clearRect(0, 0, size, size);
     ctx.drawImage(image, 0, 0, size, size);
     const pixels = ctx.getImageData(0, 0, size, size);
