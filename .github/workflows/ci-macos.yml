@@ -1,0 +1,70 @@
+name: macOS CI
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/*.swift'
+      - 'desktop/build.sh'
+      - 'desktop/trial-mac*.sh'
+      - 'desktop/stage.mjs'
+      - 'desktop/gate.mjs'
+      - 'desktop/brand/*.icns'
+      - 'server/**'
+      - 'cloud/**'
+      - 'licensing/**'
+      - 'ml/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package*.json'
+      - 'build.mjs'
+      - 'tailwind.config.js'
+      - '.gitattributes'
+      - '.github/workflows/**'
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - 'desktop/*.swift'
+      - 'desktop/build.sh'
+      - 'desktop/trial-mac*.sh'
+      - 'desktop/stage.mjs'
+      - 'desktop/gate.mjs'
+      - 'desktop/brand/*.icns'
+      - 'server/**'
+      - 'cloud/**'
+      - 'licensing/**'
+      - 'ml/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package*.json'
+      - 'build.mjs'
+      - 'tailwind.config.js'
+      - '.gitattributes'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  macos:
+    name: ci-macos
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - run: npm ci
+      - name: Build and verify the ad hoc app
+        run: |
+          npm run mac
+          codesign --verify --deep --strict 'Srāva.app'
+      - name: Check the pilot Swift shell
+        run: swiftc -typecheck -D TAAL_TRIAL desktop/main.swift

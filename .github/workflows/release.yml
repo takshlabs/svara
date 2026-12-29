@@ -1,0 +1,217 @@
+name: Desktop release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate version and packagers
+        run: |
+          version=$(jq -er '.version' package.json)
+          pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ ! "$version" =~ $pattern || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo 'The tag must match the release version in package.json.'
+            exit 1
+          fi
+          jq -e --arg version "$version" '.version == $version and .packages[""].version == $version' package-lock.json >/dev/null
+          test -f desktop/build.sh
+          test -f desktop/windows-app.sh
+
+  macos:
+    needs: source
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - run: npm ci
+      - name: Build the Apple Silicon app
+        run: |
+          test "$(uname -m)" = arm64
+          npm run mac
+      - name: Sign the Mac app when a certificate is set
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+        run: |
+          if [[ -z "$MACOS_CERTIFICATE_BASE64$MACOS_CERTIFICATE_PASSWORD$MACOS_SIGNING_IDENTITY" ]]; then
+            echo 'The Mac app has an ad hoc signature.'
+            exit 0
+          fi
+          : "${MACOS_CERTIFICATE_BASE64:?Set the Mac certificate secret}"
+          : "${MACOS_CERTIFICATE_PASSWORD:?Set the Mac certificate password}"
+          : "${MACOS_SIGNING_IDENTITY:?Set the Mac signing identity}"
+          cert="$RUNNER_TEMP/srava-signing.p12"
+          keychain="$RUNNER_TEMP/srava-signing.keychain-db"
+          trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -f "$cert"' EXIT
+          password=$(openssl rand -hex 32)
+          printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 --decode > "$cert"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$cert" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          find 'Srāva.app/Contents' -type f \( -name '*.node' -o -name '*.dylib' \) \
+            -exec codesign --force --timestamp --keychain "$keychain" --sign "$MACOS_SIGNING_IDENTITY" {} +
+          codesign --force --timestamp --options runtime --keychain "$keychain" \
+            --sign "$MACOS_SIGNING_IDENTITY" 'Srāva.app'
+      - name: Verify and zip the Mac app
+        run: |
+          mkdir -p release
+          codesign --verify --deep --strict 'Srāva.app'
+          ditto -c -k --sequesterRsrc --keepParent 'Srāva.app' \
+            "release/Srava-${GITHUB_REF_NAME#v}-macOS-Apple-Silicon.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: release/*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci
+      - name: Set up NSIS
+        shell: pwsh
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (!(Test-Path $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          }
+          if (!(Test-Path $nsis)) { throw 'makensis.exe is missing' }
+          Split-Path -Parent $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build the Windows x64 installer
+        shell: bash
+        run: |
+          # Keep POSIX paths inside the packager and pass native paths to NSIS.
+          export TAAL_SCRATCH="$(cygpath -u "$RUNNER_TEMP")"
+          npm run windows
+          mv release/Srava-Windows-Setup.exe "release/Srava-${GITHUB_REF_NAME#v}-Windows-x64-Setup.exe"
+      - name: Sign the Windows installer when a certificate is set
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          if (!$env:WINDOWS_CERTIFICATE_BASE64 -and !$env:WINDOWS_CERTIFICATE_PASSWORD) {
+            Write-Output 'The Windows installer is unsigned.'
+            exit 0
+          }
+          if (!$env:WINDOWS_CERTIFICATE_BASE64 -or !$env:WINDOWS_CERTIFICATE_PASSWORD) {
+            throw 'Set the Windows certificate and password together.'
+          }
+          $toolRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $tool = Get-ChildItem $toolRoot -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+          if (!$tool) { throw 'SignTool is missing' }
+          $timestamp = if ($env:WINDOWS_TIMESTAMP_URL) { $env:WINDOWS_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
+          $cert = Join-Path $env:RUNNER_TEMP 'srava-signing.pfx'
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $installer = "release\Srava-$version-Windows-x64-Setup.exe"
+          try {
+            [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+            & $tool sign /f $cert /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 /td SHA256 /tr $timestamp $installer
+            if ($LASTEXITCODE -ne 0) { throw 'Installer signing failed' }
+            & $tool verify /pa $installer
+            if ($LASTEXITCODE -ne 0) { throw 'Installer signature verification failed' }
+          } finally {
+            Remove-Item -LiteralPath $cert -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: release/*-Windows-x64-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: assets
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: assets
+      - name: Attach the installers to a draft release
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          mac="Srava-${tag#v}-macOS-Apple-Silicon.zip"
+          win="Srava-${tag#v}-Windows-x64-Setup.exe"
+          sha256sum "$mac" "$win" > SHA256SUMS
+          assets=("$mac" "$win" SHA256SUMS)
+          notes='Test unsigned or ad hoc builds before public distribution. Verify the checksums and platform signatures.'
+          if ! release=$(gh release view "$tag" --json isDraft,assets); then
+            gh release create "$tag" --verify-tag --draft --generate-notes \
+              --title "Srāva ${tag#v}" --notes "$notes" "${assets[@]}"
+            exit 0
+          fi
+          jq -e '.isDraft' <<< "$release" >/dev/null || {
+            echo 'The release is already public.'
+            exit 1
+          }
+          previous=$(mktemp -d)
+          trap 'rm -rf "$previous"' EXIT
+          missing=()
+          for asset in "${assets[@]}"; do
+            if jq -e --arg name "$asset" '.assets | any(.name == $name)' <<< "$release" >/dev/null; then
+              gh release download "$tag" --pattern "$asset" --dir "$previous"
+              cmp "$asset" "$previous/$asset" || {
+                echo "The draft already has a different $asset."
+                exit 1
+              }
+            else
+              missing+=("$asset")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            gh release upload "$tag" "${missing[@]}"
+          fi

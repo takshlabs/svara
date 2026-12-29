@@ -1,0 +1,12 @@
+# The repository owner reviews these paths.
+# Keep the Windows override below the desktop-wide rule.
+/desktop/ @takshlabs
+/desktop/windows/ @takshlabs
+/desktop/windows*.sh @takshlabs
+/src/ @takshlabs
+/public/ @takshlabs
+/server/ @takshlabs
+/cloud/ @takshlabs
+/licensing/ @takshlabs
+/ml/ @takshlabs
+/.github/ @takshlabs
