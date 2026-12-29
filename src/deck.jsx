@@ -27,9 +27,7 @@ import {
 } from "./common";
 import { gridAt } from "./grid.mjs";
 import { bandColor, readWave } from "./waveform";
-function drawPhraseOverview(canvas, track, samples) {
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
+function drawPhraseOverview(canvas, track, samples, width = canvas.clientWidth, height = canvas.clientHeight) {
   const duration = track.duration;
   if (!width || !height) return;
   const ctx = canvasContext(canvas, width, height);
@@ -74,11 +72,25 @@ function drawPhraseOverview(canvas, track, samples) {
 }
 
 export function Wave({ t, progress = 0, seek }) {
-  const { look, requestWaveform } = useApp();
+  const { look, requestWaveform, audio, playing } = useApp();
   const ref = useRef();
   const detail = useRef();
   const waveFrame = useRef();
   const tooltip = useRef();
+  // The audio element reports time about four times a second; the playhead follows it every frame instead, without
+  // re-rendering React.
+  useEffect(() => {
+    if (!playing || !(t.duration > 0)) return;
+    let frame;
+    const tick = () => {
+      const a = audio.current;
+      if (a && waveFrame.current)
+        waveFrame.current.style.setProperty("--play-position", Math.min(1, a.currentTime / t.duration) * 100 + "%");
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, t.id, t.duration, audio]);
   const pointerTime = (event) => {
     const box = event.currentTarget.getBoundingClientRect();
     const fraction = (event.clientX - box.left) / box.width;
@@ -120,13 +132,16 @@ export function Wave({ t, progress = 0, seek }) {
       stale = true;
     };
   }, [t.id, t.away, t.rgbOverview]);
+  // Bars are drawn when the track, data, theme or size change, never per playback tick: the played part is dimmed by
+  // a CSS overlay driven by --play-position. Sizes come from ResizeObserver so drawing never forces a layout.
+  const sizes = useRef(new Map());
   useEffect(() => {
     const el = ref.current;
     const zoom = detail.current;
     const { secondary } = canvasPalette();
+    const size = (node) => sizes.current.get(node) ?? { width: 0, height: 0 };
     function draw() {
-      const w = el.clientWidth,
-        h = el.clientHeight;
+      const { width: w, height: h } = size(el);
       if (!w || !h) return;
       const ctx = canvasContext(el, w, h);
       const scale = window.devicePixelRatio || 1;
@@ -144,10 +159,8 @@ export function Wave({ t, progress = 0, seek }) {
         if (!peak) continue;
         const height = Math.max(1, (h - 2) * peak);
         ctx.fillStyle = bands.length ? bandColor(bands, bin * 4, false) : secondary;
-        ctx.globalAlpha = i / n <= progress ? .78 : 1;
         ctx.fillRect(snap(i * w / n), snap((h - height) / 2), Math.max(1, snap(w / n - .7)), snap(height));
       }
-      ctx.globalAlpha = 1;
       for (const cue of t.cues) {
         const x = (w * cue.time) / t.duration;
         ctx.fillStyle = secondary;
@@ -159,22 +172,19 @@ export function Wave({ t, progress = 0, seek }) {
       }
     }
     function drawDetail() {
-      drawPhraseOverview(zoom, t, macroSamples);
+      if (zoom) drawPhraseOverview(zoom, t, macroSamples, size(zoom).width, size(zoom).height);
     }
-    function redraw() {
+    // The first observation arrives after layout and before paint; later ones only when a canvas is resized.
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries)
+        sizes.current.set(entry.target, { width: entry.contentRect.width, height: entry.contentRect.height });
       draw();
       drawDetail();
-    }
-    const ro = new ResizeObserver(redraw);
+    });
     ro.observe(el);
     if (zoom) ro.observe(zoom);
-    redraw();
-    window.addEventListener("resize", redraw);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", redraw);
-    };
-  }, [t, progress, wave, look, bands, macroSamples]);
+    return () => ro.disconnect();
+  }, [t, wave, look, bands, macroSamples]);
   return (
     <div className="wave-stack dock-wave-stack">
       <canvas className="wave-detail phrase-overview" ref={detail} aria-hidden="true" />
@@ -214,6 +224,7 @@ export function Wave({ t, progress = 0, seek }) {
       onBlur={hideTime}
       onClick={(event) => seek(pointerTime(event))}
       />
+      <i className="wave-played" aria-hidden="true" />
       </div>
       {createPortal(<span ref={tooltip} className="wave-time" hidden aria-hidden="true" />, document.body)}
     </div>

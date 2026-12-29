@@ -168,6 +168,8 @@ export const accountRoutes = {
       db.prepare("DELETE FROM sessions WHERE user=?").bind(user.id),
       db.prepare("DELETE FROM subscriptions WHERE user=?").bind(user.id),
       db.prepare("DELETE FROM codes WHERE email=?").bind(user.email),
+      db.prepare("DELETE FROM passwords WHERE user=?").bind(user.id),
+      db.prepare("DELETE FROM identities WHERE user=?").bind(user.id),
       db.prepare("DELETE FROM users WHERE id=?").bind(user.id),
     ]);
     return json(

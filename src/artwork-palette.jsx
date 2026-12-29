@@ -3,7 +3,7 @@ const cache = new Map();
 function sample(image) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 16;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(image, 0, 0, 16, 16);
   const pixels = ctx.getImageData(0, 0, 16, 16).data;
   const groups = new Map();

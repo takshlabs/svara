@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Library, writeUpload } from "./library.mjs";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, appendFileSync } from "node:fs";
 import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
 import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
@@ -99,7 +99,10 @@ const library = new Library(root),
   sourceTokens = new Map();
 let backup, preparingBackup = false, restoring = false, reviewing = 0, learning = false;
 const account = new Account({ dir: root, cloud: process.env.SVARA_CLOUD_URL,
-  site: process.env.SVARA_SITE_URL, passKey: process.env.SVARA_PASS_KEY });
+  site: process.env.SVARA_SITE_URL, passKey: process.env.SVARA_PASS_KEY,
+  libraryFile: join(root, "library.sqlite"),
+  // UI tests record browser launches (Google sign-in) instead of opening a browser.
+  launch: process.env.TAAL_LAUNCH_LOG ? (u) => appendFileSync(process.env.TAAL_LAUNCH_LOG, u + "\n") : undefined });
 const sync = account.enabled ? new Sync({ library, account }) : null;
 account.startTimers((ok) => { if (!ok) stopPilotWork(); });
 startSync();
@@ -110,7 +113,8 @@ function startSync() {
 function accountInfo() {
   if (!account.enabled) return { enabled: false };
   return { enabled: true, signedIn: !!account.token, email: account.user?.email,
-    entitlement: account.status(), offline: account.offline, site: account.site, sync: sync.status() };
+    entitlement: account.status(), offline: account.offline, site: account.site, sync: sync.status(),
+    persistent: account.persistent, vault: Boolean(account.vault?.available) };
 }
 function releaseBackup(item) {
   if (!item) return;
@@ -446,11 +450,25 @@ const server = http.createServer(async (req, res) => {
     if (restoring && p.startsWith("/account/")) throw Error("Wait for the library restore to finish.");
     switch (p) {
       case "/account": return send(accountInfo());
+      case "/account/config": return send(await account.config());
       case "/account/start": await account.start(b.email); return send(accountInfo());
+      case "/account/signup/start": await account.signUpStart(b.email); return send(accountInfo());
+      case "/account/reset/start": await account.resetStart(b.email); return send(accountInfo());
+      case "/account/google/cancel": account.cancelGoogle(); return send(accountInfo());
       case "/account/verify":
-        await account.verify(b.email, b.code);
+      case "/account/password":
+      case "/account/signup/finish":
+      case "/account/reset/finish":
+      case "/account/google": {
+        const keep = b.persistent !== false;
+        if (p === "/account/verify") await account.verify(b.email, b.code, keep);
+        else if (p === "/account/password") await account.signIn(b.email, b.password, keep);
+        else if (p === "/account/signup/finish") await account.signUpFinish(b.email, b.code, b.password, keep);
+        else if (p === "/account/reset/finish") await account.resetFinish(b.email, b.code, b.password, keep);
+        else await account.google(keep);
         if (!library.setting("setupPending")) void sync.run();
         return send(accountInfo());
+      }
       case "/account/sync":
         if (library.setting("setupPending")) throw Error("Finish library setup before you sync.");
         await sync.run();
@@ -497,10 +515,19 @@ const server = http.createServer(async (req, res) => {
       case "/refresh-collection":
         return send(library.refreshCollection());
       case "/reveal": {
-        if (process.platform !== "darwin") throw Error("Finder requires macOS.");
+        if (!mac && !win) throw Error("Reveal requires macOS or Windows.");
         const path = library.source(library.get(b.id));
         if (!path || !isAbsolute(path) || !existsSync(path)) throw Error("File unavailable.");
-        await run("/usr/bin/open", ["-R", path]);
+        if (mac) await run("/usr/bin/open", ["-R", path]);
+        else
+          // Explorer parses /select,"path" itself and exits with 1 after it hands off the window.
+          await run(
+            join(process.env.SystemRoot || "C:\\Windows", "explorer.exe"),
+            [`/select,"${path}"`],
+            { windowsHide: false, windowsVerbatimArguments: true },
+          ).catch((e) => {
+            if (e.code !== 1) throw e;
+          });
         return send({ ok: true });
       }
       case "/audio-profiles":
@@ -634,14 +661,18 @@ if (desktopPipe) {
 }
 let stopping = false;
 // End helpers, stop accepting requests, and close the database so WAL is checkpointed.
-function shutdown(code = 0) {
+async function shutdown(code = 0) {
   if (stopping) return;
   stopping = true;
   account.stopTimers();
   sync?.stop();
   killChildren();
   server.close();
+  // A session the user chose not to keep is signed out (bounded to about 2 seconds).
+  await account.shutdown().catch(() => {});
   try {
+    // Refreshes query planner statistics for tables that changed a lot; cheap when nothing did.
+    library.db.exec("PRAGMA optimize");
     library.db.close();
   } catch {}
   process.exit(code);

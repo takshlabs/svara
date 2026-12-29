@@ -343,3 +343,20 @@ dialog::backdrop {
 .analysis-panel details {
   margin-top: 15px;
 }
+
+/* Calmer chrome (0.8.2): secondary toolbar buttons recede until hovered, small icon controls get a 28-32 px hit area. */
+:root[data-style] .shell .heading .btn:not(.primary, [aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--control) 55%, transparent);
+}
+:root[data-style] .shell .heading .btn:not(.primary):hover {
+  border-color: var(--line);
+}
+.modes .mode {
+  min-width: 32px;
+  min-height: 32px;
+}
+.inspector .track-utils .icon {
+  min-width: 28px;
+  min-height: 28px;
+}

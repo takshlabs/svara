@@ -69,6 +69,8 @@ export function useShellTheme(style) {
       light,
       json,
     });
+    // The Windows shell matches its title bar to the page polarity.
+    window.chrome?.webview?.postMessage({ type: "shellPreferences", mode, light });
   }, [mode, tokens, light, width]);
   return {
     linear: mode === "linear",

@@ -16,6 +16,11 @@ for pkg in onnxruntime-common onnxruntime-node; do
   mkdir -p "$where/node_modules/$pkg"
   cp -R "$src/node_modules/$pkg/dist" "$src/node_modules/$pkg/package.json" "$where/node_modules/$pkg/"
 done
-native="node_modules/onnxruntime-node/bin/napi-v6/darwin/$arch"
+platform="$(node -p 'process.platform')"
+native="node_modules/onnxruntime-node/bin/napi-v6/$platform/$arch"
 mkdir -p "$where/$native"
-cp "$src/$native/onnxruntime_binding.node" "$src/$native/libonnxruntime.1.dylib" "$where/$native/"
+if [[ $platform == win32 ]]; then
+  cp "$src/$native/onnxruntime_binding.node" "$src/$native/"*.dll "$where/$native/"
+else
+  cp "$src/$native/onnxruntime_binding.node" "$src/$native/libonnxruntime.1.dylib" "$where/$native/"
+fi

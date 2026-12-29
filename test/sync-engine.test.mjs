@@ -7,6 +7,7 @@ import { Account } from "../server/account.mjs";
 import { Library } from "../server/library.mjs";
 import { Sync } from "../server/sync.mjs";
 import { createCloud } from "./helpers/cloud.mjs";
+process.env.TAAL_VAULT = "memory";
 async function pair(t) {
   const c = await createCloud(),
     server = await c.serve(),

@@ -245,7 +245,8 @@ export function Rows({ rows }) {
     [top, setTop] = useState(0);
   const grid = layout === "grid",
     dense = layout === "dense";
-  const allTracks = page === "all" && !grid;
+  // Every track list uses the same calm table: hover/focus row actions, truncation tooltips, one column grid.
+  const allTracks = !grid;
   const [tooltip, setTooltip] = useState(null);
   const [touch, setTouch] = useState(
     () => matchMedia("(pointer: coarse)").matches,
@@ -261,8 +262,10 @@ export function Rows({ rows }) {
   const columns = grid ? Math.max(1, Math.floor((width + gap) / (272 + gap))) : 1;
   const size = grid ? 264 + gap : dense ? (touch ? 48 : 40) : 56;
   const anchor = useRef(null);
+  const scrolled = useRef(0);
   useEffect(() => {
     ref.current?.scrollTo(0, 0);
+    scrolled.current = 0;
     setTop(0);
     setTooltip(null);
     anchor.current = null;
@@ -274,6 +277,7 @@ export function Rows({ rows }) {
     if (current && lastColumns.current !== columns) {
       const index = Math.floor(current.scrollTop / size) * lastColumns.current;
       current.scrollTop = Math.floor(index / columns) * size;
+      scrolled.current = current.scrollTop;
       setTop(current.scrollTop);
     }
     lastColumns.current = columns;
@@ -281,14 +285,21 @@ export function Rows({ rows }) {
   const offset = Math.max(0, Math.floor(top / size) - 5) * columns;
   const count = Math.max(24, (Math.ceil(height / size) + 11) * columns);
   const checked = new Set(checks);
+  // Keep the selection in view without reading layout: the scroll position and size are already tracked, and the
+  // padding is read once per size. A forced layout here cost ~30 ms per arrow key on large libraries.
+  const padding = useRef(null);
+  useEffect(() => {
+    padding.current = null;
+  }, [height]);
   useEffect(() => {
     const i = rows.indexOf(selected);
-    if (i < 0 || !ref.current) return;
-    const y = Math.floor(i / columns) * size;
     const el = ref.current;
-    const visibleHeight = el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom) - 36;
-    if (y < el.scrollTop || y + size > el.scrollTop + visibleHeight)
-      el.scrollTop = Math.max(0, y - size * 2);
+    if (i < 0 || !el) return;
+    const y = Math.floor(i / columns) * size;
+    if (padding.current === null) padding.current = parseFloat(getComputedStyle(el).paddingTop) || 0;
+    const visibleHeight = height + padding.current - 36;
+    const at = scrolled.current;
+    if (y < at || y + size > at + visibleHeight) el.scrollTop = Math.max(0, y - size * 2);
   }, [selected?.id]);
   function choose(e, i, t) {
     const start = anchor.current ?? rows.indexOf(selected);
@@ -332,7 +343,10 @@ export function Rows({ rows }) {
       tabIndex={0}
       ref={ref}
       onScroll={(e) => {
-        setTop(e.currentTarget.scrollTop);
+        const at = e.currentTarget.scrollTop;
+        scrolled.current = at;
+        // Re-render only when the first visible row changes.
+        setTop((old) => (Math.floor(old / size) === Math.floor(at / size) ? old : at));
         if (allTracks) setTooltip(null);
       }}
       onPointerOver={allTracks ? showTooltip : undefined}
