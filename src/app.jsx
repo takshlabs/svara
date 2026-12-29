@@ -53,6 +53,7 @@ import {
   total,
   Empty,
   modKey,
+  shortcut,
   droppedTracks,
 } from "./common";
 import { BasketToggle, BasketTray } from "./basket";
@@ -66,6 +67,7 @@ import { FileDrop } from "./drawers";
 import { PlanBar } from "./account";
 import { planBar } from "./account.mjs";
 import { LibrarySetup } from "./library-setup";
+import { StartScreen } from "./start-screen";
 import { harmony } from "./music.mjs";
 import { songGroups } from "./copies.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
@@ -166,6 +168,8 @@ function App() {
     [loaded, setLoaded] = useState(false),
     [startupError, setStartupError] = useState(false),
     [job, setJob] = useState({}),
+    // An import started from Get started keeps that screen up until the user moves on.
+    [setupImport, setSetupImport] = useState(false),
     [notice, setNotice] = useState(""),
     [page, setPage] = useState("all"),
     [panel, setPanel] = useState(null),
@@ -217,7 +221,8 @@ function App() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 4800);
   }, []);
-  const [account, setAccount] = useState({ enabled: false });
+  // `loading` holds the first paint until the app knows whether this build needs a sign-in.
+  const [account, setAccount] = useState({ enabled: false, loading: true });
   const readOnly = account.enabled && !account.entitlement?.entitled;
   const waveformQueue = useRef(Promise.resolve());
   const requestedWaveforms = useRef(new Map());
@@ -236,7 +241,10 @@ function App() {
     }).catch(() => {});
   }, [readOnly, job.busy]);
 
-  const refreshAccount = () => api("account").then(setAccount).catch(() => {});
+  const refreshAccount = () =>
+    api("account")
+      .then(setAccount)
+      .catch(() => setAccount((a) => (a.loading ? { enabled: false } : a)));
   useEffect(() => {
     refreshAccount();
     const timer = setInterval(refreshAccount, 30000);
@@ -593,10 +601,10 @@ function App() {
     a.load();
   }
   useEffect(() => {
-    if (library.setupPending) return;
+    if (library.setupPending || !audio.current) return;
     load(selected);
     setActive(selected?.id || null);
-  }, [selected?.id, selected?.away, library.setupPending, readOnly, account.signedIn]);
+  }, [selected?.id, selected?.away, library.setupPending, readOnly, account.signedIn, account.loading]);
   const play = (t) => {
     if (denied(t)) return;
     const a = audio.current;
@@ -681,6 +689,7 @@ function App() {
     await api("import", params);
     setDrawerState((current) => current?.review?.token === params.token ? null : current);
     setJob({ busy: true, done: 0, total: params.selection.length, setup: params.setup });
+    if (params.setup) setSetupImport(true);
   }
   async function controlImport(action) {
     if (importControlPending.current) return;
@@ -773,6 +782,11 @@ function App() {
     bitmap, setBitmap, openTrackMenu, theme,
     account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform,
     openSettings: section => setModal({ type: "settings", section }),
+    // Leaves Get started after an import made from it (the server already cleared setupPending).
+    finishSetup: async () => {
+      await change({ action: "complete-setup" });
+      setSetupImport(false);
+    },
     finishRestore: async ({ missing }) => {
       const restored = await reload();
       setLook(restored.appearance);
@@ -1212,7 +1226,19 @@ function App() {
       )}
     </div>
   );
-  if (library.setupPending)
+  if (account.loading) return <div className="shell-boot" aria-busy="true" />;
+  if (account.enabled && !account.signedIn)
+    return (
+      <StartScreen
+        account={account}
+        onDone={(result) => {
+          setAccount(result);
+          void reload();
+        }}
+      />
+    );
+  // Get started stays up after its import so the last step (first set) can be offered.
+  if (library.setupPending || (setupImport && !readOnly))
     return (
       <Context.Provider value={store}>
         <LibrarySetup />
@@ -1258,7 +1284,7 @@ function App() {
             <input
               ref={field}
               aria-label="Search"
-              title="Search tracks and commands (⌘K)"
+              title={"Search tracks and commands (" + shortcut("K") + ")"}
               onKeyDown={e => { if(e.key==="Escape") { e.preventDefault(); setSearch(""); e.currentTarget.blur(); } }}
               placeholder={
                 page === "collection"

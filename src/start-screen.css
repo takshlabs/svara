@@ -1,0 +1,284 @@
+/* Start screen: artwork on the left, one calm card on the right. Below 900 px the artwork becomes a header band. */
+.start-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(380px, 1fr) minmax(420px, 560px);
+  background: var(--base);
+  color: var(--white);
+  overflow: auto;
+}
+.start-art {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 90% 100%, color-mix(in srgb, var(--secondary) 26%, transparent), transparent 65%),
+    var(--deck);
+  border-right: 1px solid var(--line);
+}
+.start-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--base) 85%, transparent));
+}
+.start-symbol {
+  width: min(46vh, 70%);
+  aspect-ratio: 1;
+  background: linear-gradient(140deg, var(--accent), var(--secondary));
+  mask: url("./brand/symbol.svg") center / contain no-repeat;
+  opacity: 0.9;
+  animation: start-turn 90s linear infinite;
+  will-change: transform;
+}
+@keyframes start-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.start-tagline {
+  position: absolute;
+  z-index: 1;
+  left: 40px;
+  bottom: 36px;
+  display: grid;
+  gap: 10px;
+}
+.start-tagline .brand-mark {
+  width: 120px;
+}
+.start-tagline p {
+  margin: 0;
+  font: 500 26px / 1.2 var(--title-font);
+  letter-spacing: -0.01em;
+}
+.start-panel {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  padding: 48px 40px;
+}
+.start-card {
+  width: 100%;
+  max-width: 400px;
+  display: grid;
+  gap: 16px;
+  animation: start-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes start-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.start-card h1 {
+  margin: 0;
+  font: 500 28px / 1.15 var(--title-font);
+  letter-spacing: -0.015em;
+}
+.start-lead {
+  margin: -8px 0 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.start-card form {
+  display: grid;
+  gap: 14px;
+}
+.start-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.start-field input {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--outline);
+  background: var(--base);
+  color: var(--white);
+  font-size: 15px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.start-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.start-field input[readonly] {
+  color: var(--muted);
+  background: var(--deck);
+}
+.start-password {
+  position: relative;
+  display: block;
+}
+.start-password input {
+  padding-right: 44px;
+}
+.start-password .icon {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  translate: 0 -50%;
+}
+.start-keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.start-keep input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.start-hint,
+.start-notice {
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.start-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--error);
+}
+.start-error:empty {
+  display: none;
+}
+.start-card .btn.start-submit,
+.start-card .btn.start-google {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  font-size: 15px;
+  gap: 10px;
+}
+.start-card .btn.start-google {
+  background: var(--white);
+  color: #1f1f1f;
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+.start-card .btn.start-google:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--white) 90%, var(--accent));
+}
+.start-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.start-or::before,
+.start-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.start-links,
+.start-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+.start-links button,
+.start-switch button {
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.start-links button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.start-links button:hover:not(:disabled),
+.start-switch button:hover {
+  text-decoration: underline;
+}
+.start-offline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+  font-size: 13px;
+}
+.start-waiting {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px 0;
+  text-align: center;
+  color: var(--muted);
+}
+.start-waiting p {
+  margin: 0;
+}
+.start-screen .spin {
+  animation: spin 1.2s linear infinite;
+}
+.start-foot {
+  margin: 0;
+  max-width: 400px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+@media (max-width: 900px) {
+  .start-screen {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .start-art {
+    height: 140px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .start-symbol {
+    position: absolute;
+    right: -40px;
+    width: 220px;
+  }
+  .start-tagline {
+    left: 28px;
+    bottom: 22px;
+  }
+  .start-tagline p {
+    font-size: 20px;
+  }
+  .start-panel {
+    align-content: start;
+    padding: 32px 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-symbol,
+  .start-card {
+    animation: none;
+  }
+}
+.shell-boot {
+  position: fixed;
+  inset: 0;
+  background: var(--base);
+}

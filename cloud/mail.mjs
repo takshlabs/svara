@@ -1,11 +1,29 @@
 import { HttpError } from "./http.mjs";
 
-const SUBJECT = "Svara sign-in code";
+export const SIGN_IN_PURPOSES = ["signin", "signup", "reset"];
 
-export async function sendCode(env, email, code) {
-  const text =
-    code +
-    "\n\nEnter this code in Svara to sign in. It expires in 10 minutes.\n\nIf you did not ask for it, you can ignore this email.\n";
+const IGNORE = "If you did not ask for it, you can ignore this email.";
+
+// The code is always the first line of the text.
+const WORDING = {
+  signin: {
+    subject: "Svara sign-in code",
+    body: `Enter this code in Svara to sign in. It expires in 10 minutes.\n\n${IGNORE}`,
+  },
+  signup: {
+    subject: "Svara account code",
+    body: `Enter this code in Svara to create your account. It expires in 10 minutes.\n\n${IGNORE}`,
+  },
+  reset: {
+    subject: "Svara password reset code",
+    body: `Enter this code in Svara to choose a new password. It expires in 10 minutes. Your other computers will be signed out.\n\n${IGNORE} Your password stays the same.`,
+  },
+};
+
+export async function sendCode(env, email, code, purpose = "signin") {
+  const wording = WORDING[purpose] ?? WORDING.signin;
+  const SUBJECT = wording.subject;
+  const text = `${code}\n\n${wording.body}\n`;
   const unset = () =>
     new HttpError(503, "Sign-in email is not set up yet.", "mail");
   switch (env.MAIL_PROVIDER) {

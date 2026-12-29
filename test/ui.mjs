@@ -41,7 +41,7 @@ try {
     await page.getByRole("combobox", { name, exact: true }).click();
     await page.getByRole("option", { name: option, exact: true }).click();
   };
-  await page.getByRole("heading", { name: "Set up your library" }).waitFor();
+  await page.getByRole("heading", { name: "Get started" }).waitFor();
   assert.equal(await page.locator("html").getAttribute("data-style"), "srava");
   await btn("Skip for now");
   await page.locator(".table.list .trackrow").first().waitFor();

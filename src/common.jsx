@@ -15,6 +15,9 @@ export const modKey = /Mac|iPhone|iPad/i.test(
 )
   ? "⌘"
   : "Ctrl";
+export const shortcut = (key) => (modKey === "⌘" ? "⌘" : "Ctrl+") + key;
+export const revealLabel =
+  modKey === "⌘" ? "Reveal in Finder" : "Show in File Explorer";
 export const Context = createContext(null);
 export const useApp = () => useContext(Context);
 export async function api(path, data = {}, signal) {
@@ -53,7 +56,15 @@ export async function api(path, data = {}, signal) {
   return result;
 }
 // Canvas drawing uses six-digit palette values with optional alpha suffixes.
+// Reading computed style forces a style pass, so the palette is cached until the root's theme attributes change.
+let palette = null;
+if (typeof MutationObserver !== "undefined")
+  new MutationObserver(() => (palette = null)).observe(document.documentElement, { attributes: true });
+matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => (palette = null));
 export function canvasPalette() {
+  return (palette ??= readPalette());
+}
+function readPalette() {
   const css = getComputedStyle(document.documentElement);
   const token = (name) => css.getPropertyValue("--" + name).trim();
   return {

@@ -15,6 +15,10 @@ if (
 const cloud = process.env.SVARA_CLOUD_URL;
 const site = process.env.SVARA_SITE_URL;
 const key = process.env.SVARA_PASS_KEY;
+// Public OAuth client id of the Google "Desktop app" client. Optional: without it the app hides Google sign-in.
+const googleClientId = process.env.SVARA_GOOGLE_CLIENT_ID || "";
+if (googleClientId && !/^[0-9A-Za-z._-]+\.apps\.googleusercontent\.com$/.test(googleClientId))
+  throw Error("SVARA_GOOGLE_CLIENT_ID");
 if (cloud) {
   if (endpoint) throw Error("Set TRIAL_URL or SVARA_CLOUD_URL, not both");
   for (const [name, value] of Object.entries({
@@ -58,6 +62,7 @@ await build({
           "process.env.SVARA_CLOUD_URL": JSON.stringify(cloud),
           "process.env.SVARA_SITE_URL": JSON.stringify(site),
           "process.env.SVARA_PASS_KEY": JSON.stringify(key),
+          "process.env.SVARA_GOOGLE_CLIENT_ID": JSON.stringify(googleClientId),
         },
       }
     : {
@@ -68,7 +73,14 @@ await build({
         },
       }),
 });
+// The OS vault binding loads lazily from resources/node_modules; the service runs without it.
+const keyring = [
+  "node_modules/@napi-rs/keyring",
+  "node_modules/@napi-rs/keyring-darwin-arm64",
+  "node_modules/@napi-rs/keyring-win32-x64-msvc",
+].filter((p, i) => i === 0 || existsSync(p));
 for (const p of [
+  ...keyring,
   "node_modules/@xmldom/xmldom",
   "node_modules/fft.js",
   "dist/app.js.LEGAL.txt",

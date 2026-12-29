@@ -1,7 +1,7 @@
 import { Library } from "../server/library.mjs";
 import { copyFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { webkit } from "playwright";
+import { chromium, webkit } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +35,10 @@ const server = spawn(process.execPath, ["server/main.mjs"], {
 let browser;
 try {
   const url = String((await once(server.stdout, "data"))[0]).trim();
-  browser = await webkit.launch();
+  browser = await (process.platform === "darwin" || process.env.WEBKIT
+    ? webkit
+    : chromium
+  ).launch();
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     reducedMotion: "reduce",
@@ -106,11 +109,13 @@ try {
   await fit();
   await button("+ Drop cue at playhead").click();
   await el(".cue-tick").waitFor();
-  await button("Energy 3").click();
+  await page.getByRole("slider", { name: "Energy", exact: true }).locator("[data-level=\"3\"]").click();
   await page.waitForFunction(
     () => document.querySelectorAll(".pip-meter i").length === 1,
   );
-  await button("Danceability 4").click();
+  // Keyboard: focus the slider and type the level.
+  await page.getByRole("slider", { name: "Danceability", exact: true }).focus();
+  await page.keyboard.press("4");
   await page.waitForFunction(
     () => document.querySelectorAll(".pip-meter i").length === 2,
   );
@@ -168,6 +173,10 @@ try {
   );
 } finally {
   await browser?.close();
-  server.kill();
+  // Windows keeps the library files locked until the service exits.
+  if (server.exitCode === null && server.signalCode === null) {
+    server.kill();
+    await once(server, "exit");
+  }
   rmSync(dir, { force: true, recursive: true });
 }

@@ -2,10 +2,9 @@ import { SelectMenu } from "./select-menu";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
-  FileMusic,
   Upload,
 } from "lucide-react";
-import { FolderOpen, X } from "./brand/icons";
+import { Check, X } from "./brand/icons";
 import { api, Button, useApp } from "./common";
 
 const choices = [
@@ -16,7 +15,6 @@ const choices = [
     hint: "Select the folder that contains your tracks.",
     button: "Choose folder",
     browserButton: "Choose music files",
-    icon: FolderOpen,
     accept:
       "audio/*,.mp3,.flac,.wav,.aif,.aiff,.m4a,.ogg,.aac,.opus,.wma,.ape,.wv,.caf,.alac",
   },
@@ -27,7 +25,6 @@ const choices = [
     hint: "In Rekordbox, select File → Export Collection in xml format.",
     button: "Choose XML",
     browserButton: "Choose XML",
-    icon: FileMusic,
     accept: ".xml",
   },
 ];
@@ -59,7 +56,7 @@ export function useRekordboxExports(enabled = true) {
 
 import { SignInCard } from "./account";
 export function LibrarySetup() {
-  const { readOnly, library, change, job, setModal, finishRestore, controlImport } = useApp();
+  const { readOnly, library, job, setModal, finishRestore, finishSetup, controlImport } = useApp();
   const [sources, setSources] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -126,160 +123,205 @@ export function LibrarySetup() {
     });
   }
 
+  const [music, xml] = choices;
+  const finished = job.setup && !job.busy && !job.paused;
+  // An import where every track failed leaves the steps open; the report dialog lists the reasons.
+  const imported = finished && (job.added > 0 || job.updated > 0);
+  const analyzing = job.busy || job.paused;
+  const ready = selected.length > 0;
+  const stepState = {
+    music: sources.music ? "done" : "current",
+    xml: sources.xml ? "done" : sources.music ? "current" : "todo",
+    analyze: imported ? "done" : analyzing || ready ? "current" : "todo",
+    set: imported ? "current" : "todo",
+  };
+
+  function sourceStep({ role, mode, hint, button, browserButton, accept }) {
+    const source = sources[role];
+    const fromScan = found.some((result) => result.token === source?.token);
+    const info = (
+      <>
+        <p>{source?.name || hint}</p>
+        {role === "xml" && !source && (
+          <p className={found.length ? "library-setup-found" : "library-setup-missing"} aria-live="polite">
+            {scanning ? "Looking for Rekordbox exports…"
+              : failed ? "Srāva could not finish the scan."
+              : "No Rekordbox XML exports found."}
+          </p>
+        )}
+        {role === "xml" && source?.folder && (
+          <p className="library-setup-found">
+            Found in {source.folder} · exported {exportedAt(source.modified)}
+            {source.tracks != null && " · " + source.tracks.toLocaleString() + " tracks"}
+          </p>
+        )}
+        {role === "xml" && found.length > 0 && (found.length > 1 || !fromScan) && (
+          <SelectMenu
+            className="library-setup-exports"
+            aria-label="Rekordbox export"
+            disabled={blocked}
+            value={fromScan ? source.token : ""}
+            onValueChange={(value) => setSource(role, found.find((x) => x.token === value) || null)}
+          >
+            {!fromScan && <option value="">Other file</option>}
+            {found.map((x) => (
+              <option key={x.token} value={x.token}>
+                {x.name} · {x.folder} · {exportedAt(x.modified)}
+              </option>
+            ))}
+          </SelectMenu>
+        )}
+      </>
+    );
+    const actions = (
+      <>
+        {library.picker ? (
+          <Button
+            disabled={blocked}
+            onClick={() =>
+              act("Waiting for your selection…", async () => {
+                const { source } = await api("pick", { mode });
+                if (source) setSource(role, source);
+              })
+            }
+          >
+            {button}
+          </Button>
+        ) : (
+          <label className="library-setup-file btn">
+            {browserButton}
+            <input
+              type="file"
+              accept={accept}
+              multiple={role === "music"}
+              disabled={blocked}
+              aria-label={browserButton}
+              onChange={(event) => {
+                const files = [...event.target.files];
+                if (files.length)
+                  setSource(role, {
+                    role,
+                    files,
+                    name: files.length === 1 ? files[0].name : files.length + " music files",
+                  });
+                event.target.value = "";
+              }}
+            />
+          </label>
+        )}
+        {source && (
+          <Button
+            icon={X}
+            label={"Remove " + (role === "music" ? "Music" : "Rekordbox") + " selection"}
+            disabled={blocked}
+            onClick={() => setSource(role, null)}
+          />
+        )}
+        {role === "xml" && !source && !scanning && (
+          <Button disabled={blocked} onClick={scanAgain}>Scan again</Button>
+        )}
+      </>
+    );
+    return { info, actions };
+  }
+  const musicStep = sourceStep(music);
+  const xmlStep = sourceStep(xml);
+
   return (
-    <main className="library-setup" aria-labelledby="setup-title">
+    <main className="library-setup getting-started" aria-labelledby="setup-title">
       <div className="library-setup-content">
-        <div className="library-setup-brand">
+        <header className="getting-started-head">
           <i className="brand-mark" role="img" aria-label="Srāva" />
-        </div>
-        <h1 id="setup-title">Set up your library</h1>
-        {readOnly && <SignInCard />}
+          <Button
+            disabled={blocked}
+            onClick={() => act("Opening library…", finishSetup)}
+          >
+            {imported ? "Open library" : "Skip for now"}
+          </Button>
+        </header>
+        <h1 id="setup-title">Get started</h1>
         <p className="library-setup-intro">
-          Add music, a Rekordbox collection, or both.
+          Four steps to your first set. Skip any of them and come back from Import Music.
         </p>
-        <div className="library-setup-sources">
-          {choices.map(
-            ({
-              role,
-              mode,
-              title,
-              hint,
-              button,
-              browserButton,
-              icon: Icon,
-              accept,
-            }) => {
-              const source = sources[role];
-              const fromScan = found.some((result) => result.token === source?.token);
-              return (
-                <section
-                  key={role}
-                  className="library-setup-source"
-                  aria-labelledby={mode}
+        {readOnly && <SignInCard />}
+        <ol className="getting-started-steps">
+          <Step n={1} id="music-folder" state={stepState.music} title="Add your music folder" actions={musicStep.actions}>
+            {musicStep.info}
+            <p className="getting-started-drop">Or drop a folder or files anywhere on this window.</p>
+          </Step>
+          <Step n={2} id="rekordbox-xml" state={stepState.xml} title="Import Rekordbox XML" actions={xmlStep.actions}>
+            {xmlStep.info}
+          </Step>
+          <Step
+            n={3}
+            id="analyze-tracks"
+            state={stepState.analyze}
+            title="Analyze tracks"
+            actions={
+              !analyzing && !imported && (
+                <Button className="primary" disabled={blocked || !ready} onClick={review}>
+                  Review import <ArrowRight size={16} aria-hidden="true" />
+                </Button>
+              )
+            }
+          >
+            <p>Srāva reads tempo, key and energy for every track, then builds your library.</p>
+            {(status || job.busy) && (
+              <div role="status" className="library-setup-progress">
+                {status ||
+                  (job.reconnecting ? "Reconnecting to Srāva…" : job.total
+                    ? `Analyzing tracks (${job.done}/${job.total})`
+                    : "Starting import…")}
+                {job.busy && job.total > 0 && (
+                  <progress aria-label="Import progress" max={job.total} value={job.done} />
+                )}
+              </div>
+            )}
+            {finished && !imported && job.errors?.length > 0 && (
+              <p className="library-setup-error" role="alert">
+                Srāva could not read {job.errors.length === 1 ? "a track" : job.errors.length + " tracks"}. Check the files, then review the import again.
+              </p>
+            )}
+            {job.paused && (
+              <div className="library-setup-actions">
+                <p>Import interrupted. Srāva checked {job.done} of {job.total} tracks.</p>
+                <Button onClick={() => controlImport("discard")}>Keep imported tracks only</Button>
+                <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
+              </div>
+            )}
+          </Step>
+          <Step
+            n={4}
+            id="first-set"
+            state={stepState.set}
+            title="Create your first DJ set"
+            actions={
+              imported && (
+                <Button
+                  className="primary"
+                  disabled={blocked}
+                  onClick={() =>
+                    act("Opening library…", async () => {
+                      await finishSetup();
+                      setModal({ type: "create", kind: "set" });
+                    })
+                  }
                 >
-                  <Icon size={19} aria-hidden="true" />
-                  <div className="library-setup-source-copy">
-                    <h2 id={mode}>{title}</h2>
-                    <p>{source?.name || hint}</p>
-                    {role === "xml" && !source && (
-                      <p className="library-setup-found" aria-live="polite">
-                        {scanning ? "Looking for Rekordbox exports…"
-                          : failed ? "Srāva could not finish the scan."
-                          : "No Rekordbox XML exports found."}
-                      </p>
-                    )}
-                    {role === "xml" && source?.folder && (
-                      <p className="library-setup-found">
-                        Found in {source.folder} · exported{" "}
-                        {exportedAt(source.modified)}
-                        {source.tracks != null &&
-                          " · " + source.tracks.toLocaleString() + " tracks"}
-                      </p>
-                    )}
-                    {role === "xml" && found.length > 0 && (found.length > 1 || !fromScan) && (
-                      <SelectMenu
-                        className="library-setup-exports"
-                        aria-label="Rekordbox export"
-                        disabled={blocked}
-                        value={fromScan ? source.token : ""}
-                        onValueChange={(value) =>
-                          setSource(
-                            role,
-                            found.find((x) => x.token === value) ||
-                              null,
-                          )
-                        }
-                      >
-                        {!fromScan && (
-                          <option value="">Other file</option>
-                        )}
-                        {found.map((x) => (
-                          <option key={x.token} value={x.token}>
-                            {x.name} · {x.folder} · {exportedAt(x.modified)}
-                          </option>
-                        ))}
-                      </SelectMenu>
-                    )}
-                  </div>
-                  <div className="library-setup-source-actions">
-                    {library.picker ? (
-                      <Button
-                        disabled={blocked}
-                        onClick={() =>
-                          act("Waiting for your selection…", async () => {
-                            const { source } = await api("pick", { mode });
-                            if (source) setSource(role, source);
-                          })
-                        }
-                      >
-                        {button}
-                      </Button>
-                    ) : (
-                      <label className="library-setup-file btn">
-                        {browserButton}
-                        <input
-                          type="file"
-                          accept={accept}
-                          multiple={role === "music"}
-                          disabled={blocked}
-                          aria-label={browserButton}
-                          onChange={(event) => {
-                            const files = [...event.target.files];
-                            if (files.length)
-                              setSource(role, {
-                                role,
-                                files,
-                                name:
-                                  files.length === 1
-                                    ? files[0].name
-                                    : files.length + " music files",
-                              });
-                            event.target.value = "";
-                          }}
-                        />
-                      </label>
-                    )}
-                    {source && (
-                      <Button
-                        icon={X}
-                        label={"Remove " + title + " selection"}
-                        disabled={blocked}
-                        onClick={() => setSource(role, null)}
-                      />
-                    )}
-                    {role === "xml" && !source && !scanning && (
-                      <Button disabled={blocked} onClick={scanAgain}>Scan again</Button>
-                    )}
-                  </div>
-                </section>
-              );
-            },
-          )}
-        </div>
+                  New set
+                </Button>
+              )
+            }
+          >
+            <p>Pick an opener and Srāva suggests what flows next.</p>
+          </Step>
+        </ol>
         {error && (
           <p role="alert" className="library-setup-error">
             {error}
           </p>
         )}
-        {(status || job.busy) && (
-          <div role="status" className="library-setup-progress">
-            {status ||
-              (job.reconnecting ? "Reconnecting to Srāva…" : job.total
-                ? `Analyzing tracks (${job.done}/${job.total})`
-                : "Starting import…")}
-            {job.busy && job.total > 0 && (
-              <progress aria-label="Import progress" max={job.total} value={job.done} />
-            )}
-          </div>
-        )}
-        {job.paused && (
-          <div className="library-setup-actions">
-            <p>Import interrupted. Srāva checked {job.done} of {job.total} tracks.</p>
-            <Button onClick={() => controlImport("discard")}>Keep imported tracks only</Button>
-            <Button className="primary" onClick={() => controlImport("resume")}>Resume import</Button>
-          </div>
-        )}
-        <div className="library-setup-actions">
+        <footer className="getting-started-foot">
+          <span>Moving from another computer?</span>
           {library.picker ? (
             <Button icon={Upload} disabled={blocked} onClick={() => restore()}>
               Restore library backup
@@ -296,25 +338,26 @@ export function LibrarySetup() {
                 }} />
             </label>
           )}
-          <Button
-            disabled={blocked}
-            onClick={() =>
-              act("Opening library…", () =>
-                change({ action: "complete-setup" }),
-              )
-            }
-          >
-            {job.setup && !job.busy ? "Open library" : "Skip for now"}
-          </Button>
-          <Button
-            className="primary"
-            disabled={blocked || !selected.length}
-            onClick={review}
-          >
-            Review import <ArrowRight size={16} aria-hidden="true" />
-          </Button>
-        </div>
+        </footer>
       </div>
     </main>
+  );
+}
+
+function Step({ n, id, state, title, actions, children }) {
+  return (
+    <li className={"getting-started-step " + state} aria-labelledby={id}>
+      <span className="getting-started-mark" aria-hidden="true">
+        {state === "done" ? <Check size={14} /> : n}
+      </span>
+      <div className="library-setup-source-copy">
+        <h2 id={id}>
+          {title}
+          {state === "done" && <span className="getting-started-hidden"> (done)</span>}
+        </h2>
+        {children}
+      </div>
+      <div className="library-setup-source-actions">{actions}</div>
+    </li>
   );
 }

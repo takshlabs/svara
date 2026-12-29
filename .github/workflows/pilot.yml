@@ -55,6 +55,8 @@ jobs:
           Expand-Archive $zip $env:RUNNER_TEMP
           Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin' >> $env:GITHUB_PATH
       - run: dotnet build desktop/windows/Svara.Windows.csproj -c Release
+      # The app build (npm run windows) compiles the same shell without the pilot gate.
+      - run: dotnet build desktop/windows/Svara.Windows.csproj -c Release -p:DefineConstants=SRAVA_APP
       # The full suite catches Windows path, case and drive handling in import and relink.
       - run: npm run build
       - run: npm test

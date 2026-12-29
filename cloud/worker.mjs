@@ -3,6 +3,7 @@
 import {
   authenticate,
   listDevices,
+  passwordSignIn,
   revokeSession,
   startSignIn,
   verifySignIn,
@@ -16,6 +17,7 @@ import {
   sessionCookie,
 } from "./http.mjs";
 import { accountEntitlement } from "./subscriptions.mjs";
+import { googleConfigured, googleSignIn } from "./google.mjs";
 
 import { publicRoutes, accountRoutes } from "./billing.mjs";
 import { download } from "./download.mjs";
@@ -38,23 +40,55 @@ const open = {
   "GET /download/windows": ({ env }) => download(env, false),
   async "POST /api/auth/start"({ request, env, now }) {
     const body = await readJson(request);
-    const ip = request.headers.get("cf-connecting-ip") || "local";
-    return json(await startSignIn(env, { email: body.email, ip }, now));
+    return json(
+      await startSignIn(
+        env,
+        { email: body.email, ip: clientIp(request), purpose: body.purpose },
+        now,
+      ),
+    );
   },
 
   async "POST /api/auth/verify"({ request, env, url, now }) {
     const body = await readJson(request);
-    const { token, user, session } = await verifySignIn(env, body, now);
-    const reply = {
-      user: publicUser(user),
-      entitlement: await accountEntitlement(env, user, now),
-    };
-    if (session.kind === "app") return json({ token, ...reply });
-    return json(reply, 200, {
-      "Set-Cookie": sessionCookie(token, url.protocol === "https:"),
-    });
+    return signedIn(env, url, now, await verifySignIn(env, body, now));
+  },
+
+  async "POST /api/auth/password"({ request, env, url, now }) {
+    const body = await readJson(request);
+    return signedIn(
+      env,
+      url,
+      now,
+      await passwordSignIn(env, { ...body, ip: clientIp(request) }, now),
+    );
+  },
+
+  async "POST /api/auth/google"({ request, env, url, now }) {
+    const body = await readJson(request);
+    return signedIn(env, url, now, await googleSignIn(env, body, now));
+  },
+
+  "GET /api/auth/config"({ env }) {
+    return json({ google: googleConfigured(env) });
   },
 };
+
+function clientIp(request) {
+  return request.headers.get("cf-connecting-ip") || "local";
+}
+
+// The app gets the token in the reply; the website gets it as a cookie.
+async function signedIn(env, url, now, { token, user, session }) {
+  const reply = {
+    user: publicUser(user),
+    entitlement: await accountEntitlement(env, user, now),
+  };
+  if (session.kind === "app") return json({ token, ...reply });
+  return json(reply, 200, {
+    "Set-Cookie": sessionCookie(token, url.protocol === "https:"),
+  });
+}
 
 function requireApp({ session, via }) {
   if (session.kind !== "app" || via !== "bearer")

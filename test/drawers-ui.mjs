@@ -96,6 +96,10 @@ try {
   console.log("Queue, playback, drawer and XML drop checks passed");
 } finally {
   await browser?.close();
-  server.kill();
+  // Windows keeps the library files locked until the service exits.
+  if (server.exitCode === null && server.signalCode === null) {
+    server.kill();
+    await once(server, "exit");
+  }
   rmSync(home, { recursive: true, force: true });
 }

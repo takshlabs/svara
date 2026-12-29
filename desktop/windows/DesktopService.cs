@@ -9,14 +9,32 @@ namespace Svara;
 internal sealed class DesktopService : IDisposable
 {
     internal static readonly Uri Origin = new("https://svara.invalid/");
-    internal static readonly string Home = PilotHome();
+    internal static readonly string Home = ShellHome();
+#if SRAVA_APP
+    // The app build matches the macOS app: the library lives in the default Svara folder and
+    // the shell keeps its own web storage. The Dev build has separate web storage, as on macOS.
+#if SRAVA_DEV
+    internal const string ProductName = "Srāva Dev";
+    internal const string InstanceName = @"Local\Srava Dev";
+    private static string ShellHome() => Path.Combine(LocalData, "Svara Desktop Dev");
+#else
+    internal const string ProductName = "Srāva";
+    internal const string InstanceName = @"Local\Srava";
+    private static string ShellHome() => Path.Combine(LocalData, "Svara Desktop");
+#endif
+    internal static readonly bool Pilot = false;
+#else
+    internal const string ProductName = "Srāva Pilot";
+    internal const string InstanceName = @"Local\TaalsamhitTrial";
+    internal static readonly bool Pilot = true;
 
-    private static string PilotHome()
+    private static string ShellHome()
     {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var previous = Path.Combine(local, "Taalsamhit Trial");
-        return Directory.Exists(previous) ? previous : Path.Combine(local, "Svara Pilot");
+        var previous = Path.Combine(LocalData, "Taalsamhit Trial");
+        return Directory.Exists(previous) ? previous : Path.Combine(LocalData, "Svara Pilot");
     }
+#endif
+    private static string LocalData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     private static readonly HashSet<string> PrivateHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -62,7 +80,7 @@ internal sealed class DesktopService : IDisposable
     {
         var resources = Path.Combine(AppContext.BaseDirectory, "resources");
         var tools = Path.Combine(resources, "bin");
-        var info = new ProcessStartInfo(Path.Combine(tools, "node.exe"))
+        var info = new ProcessStartInfo(NodePath(tools))
         {
             WorkingDirectory = resources,
             CreateNoWindow = true,
@@ -74,9 +92,9 @@ internal sealed class DesktopService : IDisposable
         info.ArgumentList.Add(Path.Combine(resources, "server", "main.mjs"));
         info.Environment["TAAL_DESKTOP_PIPE"] = @"\\.\pipe\" + pipe;
         info.Environment["TAAL_DESKTOP_TOKEN"] = token;
-        info.Environment["TAAL_HOME"] = Home;
+        if (Pilot) info.Environment["TAAL_HOME"] = Home;
         info.Environment["TAAL_PARENT"] = "1";
-        info.Environment["PATH"] = tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+        info.Environment["PATH"] = string.Join(Path.PathSeparator, SearchPath(tools));
         // NODE_OPTIONS, NODE_PATH, NODE_TLS_REJECT_UNAUTHORIZED and similar settings on the
         // user's machine change how the bundled Node loads code. The service never needs them.
         foreach (var key in info.Environment.Keys.Where(k => k.StartsWith("NODE_", StringComparison.OrdinalIgnoreCase)).ToList())
@@ -103,6 +121,30 @@ internal sealed class DesktopService : IDisposable
             throw new InvalidOperationException(StartupError());
         }
         _ = process.StandardOutput.ReadToEndAsync(cancellationToken);
+    }
+
+    // The pilot bundles its tools. The app also uses Node.js and FFmpeg from the places the
+    // macOS app searches: ~/.local/bin, the standard install folder and PATH.
+    private static IEnumerable<string> SearchPath(string tools)
+    {
+        yield return tools;
+        if (Pilot)
+        {
+            yield return Environment.GetEnvironmentVariable("PATH") ?? "";
+            yield break;
+        }
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin");
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs");
+        yield return Environment.GetEnvironmentVariable("PATH") ?? "";
+    }
+
+    private static string NodePath(string tools)
+    {
+        var bundled = Path.Combine(tools, "node.exe");
+        if (Pilot || File.Exists(bundled)) return bundled;
+        return SearchPath(tools).SelectMany(paths => paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            .Select(dir => Path.Combine(dir.Trim('"'), "node.exe"))
+            .FirstOrDefault(File.Exists) ?? throw new InvalidOperationException("Install Node.js 22.13 or later.");
     }
 
     // Node ends a crash report with its version line, so report the error line and keep the full tail on disk.

@@ -255,6 +255,8 @@ try {
     },
   );
   await scenario("Add-to-list can find a destination by name", async () => {
+    // Edit track lives on the Overview tab; the previous scenario left the inspector on Matches.
+    await page.getByRole("tab", { name: "Overview", exact: true }).or(button("Overview")).first().click();
     await page
       .getByRole("button", { name: "Edit track", exact: true })
       .waitFor();

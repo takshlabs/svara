@@ -7,7 +7,7 @@ Run these commands from the project root. Use Node.js 22.13 or later. Use a sepa
 1. Install the dependencies with `npm ci`.
 2. Sign in to Cloudflare with `npx wrangler login`. Create the D1 database with `npx wrangler d1 create svara-cloud`.
 3. Copy its ID to `cloud/wrangler.toml`. Set the R2 bucket name there. Create the private bucket with `npx wrangler r2 bucket create <bucket>`. Replace placeholders before use.
-4. Apply the database schema with `npx wrangler d1 migrations apply svara-cloud --remote -c cloud/wrangler.toml`. Use `--local` for a local database.
+4. Apply the database schema with `npx wrangler d1 migrations apply svara-cloud --remote -c cloud/wrangler.toml`. Use `--local` for a local database. Run it again after an update: `0002_passwords_google.sql` adds passwords, Google identities and the "Stay signed in" flag on sessions.
 5. To accept pilot codes, enable the optional `PILOT_DB` binding. Use the ID of the existing pilot database. Apply the Svara migrations only to `DB`.
 6. Run `node cloud/keys.mjs` once in a private terminal. Store the private key in a secret manager. Set `SVARA_PASS_KEY` to the public key in the desktop build. Set `SVARA_CLOUD_URL` to the service URL.
 7. Generate a separate random secret for `AUTH_SECRET`. Enter each secret value at the prompt. Keep the keys out of version control.
@@ -16,6 +16,21 @@ Run these commands from the project root. Use Node.js 22.13 or later. Use a sepa
 npx wrangler secret put AUTH_SECRET -c cloud/wrangler.toml
 npx wrangler secret put PASS_PRIVATE_KEY -c cloud/wrangler.toml
 ```
+
+## Passwords
+
+Accounts can have a password next to email codes. A code sets the password at sign-up and replaces it on reset. A reset signs out every other session of that account. Passwords are hashed with Argon2id (19 MiB, 2 passes), so use the Workers paid plan for the CPU time. Password sign-in allows 30 tries per IP address and 10 per email address each hour. Wrong passwords and wrong codes share the daily budget of 20 failures per email address.
+
+## Connect Google sign-in
+
+The app signs in with Google through the browser and a loopback address on `127.0.0.1`. Until both secrets are set, `GET /api/auth/config` reports `{"google": false}` and the app hides the Google button.
+
+1. In Google Cloud, configure the OAuth consent screen with the scopes `openid`, `email` and `profile`.
+2. Create an OAuth client of type Desktop app.
+3. Set `SVARA_GOOGLE_CLIENT_ID` to the client ID in the desktop build.
+4. Run `npx wrangler secret put GOOGLE_CLIENT_ID -c cloud/wrangler.toml` and `npx wrangler secret put GOOGLE_CLIENT_SECRET -c cloud/wrangler.toml`. Use the same client.
+
+A Google account is linked to the Svara account with the same email address. Google has verified that address.
 
 ## Configure email
 
@@ -50,5 +65,5 @@ Leave `BILLING_PROVIDER` empty until you have tested the integration. Set `PLAN_
 - [ ] Upload both signed packages to the private R2 bucket at `releases/<version>/Svara-Mac.dmg` and `releases/<version>/Svara-Windows-Setup.exe`. Set `RELEASE` to the same version string. Leave it empty to disable downloads.
 - [ ] Run `node --test test/cloud-*.test.mjs`.
 - [ ] Deploy with `npx wrangler deploy -c cloud/wrangler.toml`.
-- [ ] Test email sign-in, the offline pass, sync on two computers, export, device revocation and both downloads. Delete a test account and confirm that its data is gone.
+- [ ] Test sign-up, password sign-in, password reset, email-code sign-in, Google sign-in, the offline pass, sync on two computers, export, device revocation and both downloads. Delete a test account and confirm that its data is gone.
 - [ ] Check the daily cleanup job and webhook delivery in the dashboard.

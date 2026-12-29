@@ -113,10 +113,11 @@ await waitFor(() => document.querySelector(".library-setup-content")?.textConten
 (await waitFor(() => button("Choose folder"), "the folder chooser")).click();
 await waitFor(() => document.querySelector(".library-setup-content")?.textContent.includes("DJ fixtures"), "the music folder selection");
 (await waitFor(() => button("Review import"), "Review import")).click();
-await waitFor(() => document.querySelector("dialog[open]")?.textContent.includes("Native pilot playlist"), "the reviewed Rekordbox playlist");
+await waitFor(() => document.querySelector('[data-drawer="import"]')?.textContent.includes("Native pilot playlist"), "the reviewed Rekordbox playlist");
 const confirm = await waitFor(() => button("Import 1 track"), "Import 1 track");
 confirm.click();
 confirm.click();
+(await waitFor(() => button("Open library"), "Open library")).click();
 await waitFor(() => document.querySelector(".table.list .trackrow")?.textContent.includes("Native pilot fixture"), "the imported track");
 const library = await api("library");
 const track = library.tracks.find(track => track.title === "Native pilot fixture");

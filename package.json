@@ -1,7 +1,7 @@
 {
   "name": "svara",
   "private": true,
-  "version": "0.8.1",
+  "version": "0.8.2",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -15,6 +15,8 @@
     "start": "node server/main.mjs",
     "test": "node --test test/*.test.mjs",
     "mac": "npm run build && bash desktop/build.sh",
+    "windows": "npm run build && bash desktop/windows-app.sh",
+    "windows:dev": "node build.mjs --dev-shell && bash desktop/windows-app.sh --dev-shell",
     "test:responsive": "npm run build && node test/responsive.mjs",
     "test:workspace": "npm run build && node test/workspace-ui.mjs && node test/drawers-ui.mjs",
     "test:ui": "npm run build && node test/ui.mjs",
@@ -34,8 +36,10 @@
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/outfit": "^5.3.1",
+    "@napi-rs/keyring": "2.1.3",
     "@xmldom/xmldom": "^0.9.12",
     "fft.js": "4.0.4",
+    "hash-wasm": "4.13.0",
     "lucide-react": "0.577.0",
     "motion": "^15.0.3",
     "react": "19.2.7",

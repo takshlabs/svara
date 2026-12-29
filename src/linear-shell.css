@@ -198,6 +198,8 @@
     border: 0;
     color: var(--muted);
     font-size: 11px;
+    /* "Ctrl K" on Windows must stay on one line like "⌘K". */
+    white-space: nowrap;
   }
   & .top .search:has(input:not(:placeholder-shown)) {
     flex-basis: clamp(110px, 16vw, 250px);
