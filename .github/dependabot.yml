@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      desktop-npm:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /ml
+    schedule:
+      interval: weekly
+    groups:
+      model-npm:
+        patterns: ["*"]
+  - package-ecosystem: nuget
+    directory: /desktop/windows
+    schedule:
+      interval: weekly
+    groups:
+      windows-nuget:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

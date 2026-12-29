@@ -1,0 +1,16 @@
+changelog:
+  categories:
+    - title: Performance
+      labels: ["type:perf"]
+    - title: Fixes
+      labels: ["type:bug"]
+    - title: Documentation
+      labels: ["type:docs"]
+    - title: macOS
+      labels: ["platform:mac"]
+    - title: Windows
+      labels: ["platform:windows"]
+    - title: Shared core
+      labels: ["platform:shared"]
+    - title: Other changes
+      labels: ["*"]

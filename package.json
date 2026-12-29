@@ -29,7 +29,10 @@
     "cloud:keys": "node cloud/keys.mjs",
     "cloud:admin": "node cloud/admin.mjs",
     "preview": "npm run build && node desktop/preview.mjs",
-    "test:preview": "npm run build && node test/preview.mjs"
+    "test:preview": "npm run build && node test/preview.mjs",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "lint": "eslint .",
+    "check": "npm run typecheck && npm run lint && npm run build && npm test"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
@@ -47,7 +50,9 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
+    "eslint": "^10.17.0",
     "playwright": "1.61.1",
-    "prettier": "3.9.6"
+    "prettier": "3.9.6",
+    "typescript": "^6.0.3"
   }
 }

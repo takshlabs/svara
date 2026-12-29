@@ -1,0 +1,69 @@
+name: Windows CI
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/windows/**'
+      - 'desktop/windows*.sh'
+      - 'desktop/stage.mjs'
+      - 'desktop/gate.mjs'
+      - 'desktop/brand/*.ico'
+      - 'server/**'
+      - 'cloud/**'
+      - 'licensing/**'
+      - 'ml/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package*.json'
+      - 'build.mjs'
+      - 'tailwind.config.js'
+      - '.gitattributes'
+      - '.github/workflows/**'
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - 'desktop/windows/**'
+      - 'desktop/windows*.sh'
+      - 'desktop/stage.mjs'
+      - 'desktop/gate.mjs'
+      - 'desktop/brand/*.ico'
+      - 'server/**'
+      - 'cloud/**'
+      - 'licensing/**'
+      - 'ml/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package*.json'
+      - 'build.mjs'
+      - 'tailwind.config.js'
+      - '.gitattributes'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    name: ci-windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci
+      - run: npm run build
+      - run: dotnet build desktop/windows/Svara.Windows.csproj -c Release -p:DefineConstants=SRAVA_APP
+      - name: Test Windows path handling
+        run: node --test test/logic.test.mjs test/rekordbox-discovery.test.mjs

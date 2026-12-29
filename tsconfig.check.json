@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "module": "NodeNext",
+    "noEmit": true,
+    "strict": false,
+    "target": "ES2023",
+    "types": []
+  },
+  "include": [
+    "server/policy.mjs",
+    "src/account.mjs",
+    "src/appearance.mjs",
+    "src/sound.mjs",
+    "src/workspace.mjs"
+  ]
+}

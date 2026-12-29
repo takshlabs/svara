@@ -8,9 +8,8 @@ on:
         required: true
         type: string
   push:
-    branches: [main, 'codex/pilot-*', 'release/*', '!codex/pilot-qa']
+    branches: ['codex/pilot-*', '!codex/pilot-qa']
     tags: ['v*-alpha.*']
-  pull_request:
 
 permissions:
   contents: read

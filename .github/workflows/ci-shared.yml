@@ -1,0 +1,73 @@
+name: Shared CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'server/**'
+      - 'desktop/**'
+      - 'cloud/**'
+      - 'licensing/**'
+      - 'ml/**'
+      - 'test/**'
+      - 'package*.json'
+      - '*.mjs'
+      - '*.js'
+      - 'tsconfig*.json'
+      - '.github/workflows/**'
+      - '.gitattributes'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-shared-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  shared:
+    name: ci-shared
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check changed paths
+        id: paths
+        run: |
+          paths='^(src/|public/|server/|desktop/|cloud/|licensing/|ml/|test/|package[^/]*\.json$|[^/]+\.(m?js)$|tsconfig[^/]*\.json$|\.github/workflows/|\.gitattributes$)'
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            echo 'shared=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD)
+          if grep -E "$paths" >/dev/null <<< "$changed"; then
+            echo 'shared=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'No shared build inputs changed.'
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.paths.outputs.shared == 'true'
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - name: Install FFmpeg
+        if: steps.paths.outputs.shared == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+      - if: steps.paths.outputs.shared == 'true'
+        run: npm ci
+      - if: steps.paths.outputs.shared == 'true'
+        run: npm run check
+      - name: Install Chromium
+        if: steps.paths.outputs.shared == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Test the account interface
+        if: steps.paths.outputs.shared == 'true'
+        run: node test/account-ui.mjs
