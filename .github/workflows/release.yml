@@ -61,6 +61,7 @@ jobs:
           : "${MACOS_CERTIFICATE_BASE64:?Set the Mac certificate secret}"
           : "${MACOS_CERTIFICATE_PASSWORD:?Set the Mac certificate password}"
           : "${MACOS_SIGNING_IDENTITY:?Set the Mac signing identity}"
+          umask 077
           cert="$RUNNER_TEMP/srava-signing.p12"
           keychain="$RUNNER_TEMP/srava-signing.keychain-db"
           trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -f "$cert"' EXIT
@@ -190,7 +191,11 @@ jobs:
           assets=("$mac" "$win" SHA256SUMS)
           notes='Test unsigned or ad hoc builds before public distribution. Verify the checksums and platform signatures.'
           if ! release=$(gh release view "$tag" --json isDraft,assets); then
-            gh release create "$tag" --verify-tag --draft --generate-notes \
+            release_flags=()
+            if [[ "$tag" == *-* ]]; then
+              release_flags+=(--prerelease)
+            fi
+            gh release create "$tag" --verify-tag --draft --generate-notes "${release_flags[@]}" \
               --title "Srāva ${tag#v}" --notes "$notes" "${assets[@]}"
             exit 0
           fi

@@ -65,3 +65,9 @@ jobs:
         run: npm ci
       - if: steps.paths.outputs.shared == 'true'
         run: npm run check
+      - name: Install Chromium
+        if: steps.paths.outputs.shared == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Test the account interface
+        if: steps.paths.outputs.shared == 'true'
+        run: node test/account-ui.mjs

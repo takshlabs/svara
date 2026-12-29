@@ -65,3 +65,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: dotnet build desktop/windows/Svara.Windows.csproj -c Release -p:DefineConstants=SRAVA_APP
+      - name: Test Windows path handling
+        run: node --test test/logic.test.mjs test/rekordbox-discovery.test.mjs

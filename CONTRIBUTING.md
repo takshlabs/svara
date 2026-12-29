@@ -4,7 +4,7 @@
 
 1. Start from current `main`. Use `feat/<scope>-<slug>`, `fix/<scope>-<slug>`, `perf/<scope>-<slug>`, `chore/<scope>-<slug>`, or `docs/<scope>-<slug>`.
 2. Keep each change in its platform or shared area. Use Conventional Commits for commits and the PR title, such as `feat(mac): add a shortcut`, `fix(win): restore window focus`, or `perf(core): reduce redraws`.
-3. Include the platform, checks, risks, and steps to undo the change in the PR. Add screenshots for interface changes. Test existing libraries when a change adds a migration.
+3. Include the platform, checks, risks, and steps to undo the change in the PR. Apply the platform and type labels for release notes. Add screenshots for interface changes. Test existing libraries when a change adds a migration.
 4. Merge through a PR into `main`. Prefer squash for routine PRs. Keep release commits when you integrate an active release branch.
 
 Run `npm ci` and `npm run check`. Run `npm run mac` on macOS for Swift or bundle changes. Run `dotnet build desktop/windows/Svara.Windows.csproj -c Release` on Windows for native changes. On 0.8.2 and later, run `npm run windows` for installer changes.
