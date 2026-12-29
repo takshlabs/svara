@@ -39,6 +39,8 @@ jobs:
         run: |
           if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Enter a version tag such as v0.8.2.' }
           if ($env:BASELINE_COMMIT -cnotmatch '^[a-f0-9]{40}$') { throw 'Enter the full baseline commit SHA.' }
+          $relationship = gh api "repos/$env:GH_REPO/compare/$($env:BASELINE_COMMIT)...main" --jq '.status'
+          if ($LASTEXITCODE -ne 0 -or $relationship -notin @('ahead', 'identical')) { throw 'The baseline commit must be in main history.' }
           $version = $env:RELEASE_TAG.Substring(1)
           $name = "Srava-$version-Windows-x64-Setup.exe"
           $release = gh release view $env:RELEASE_TAG --json isDraft,assets,targetCommitish | ConvertFrom-Json
@@ -91,8 +93,15 @@ jobs:
             }
             export -f shasum
           fi
+          source "$(cygpath -u "$GITHUB_WORKSPACE")/desktop/windows-zip.sh"
+          unzip() {
+            [[ $# == 3 && "$1" == '-p' ]] || return 2
+            zip_member "$2" "$3"
+          }
+          export -f unzip zip_member
           npm ci
-          npm run windows
+          npm run build
+          bash desktop/windows-app.sh
       - name: Test clean installation and upgrade
         shell: pwsh
         run: |
