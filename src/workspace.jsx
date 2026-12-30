@@ -75,7 +75,7 @@ function BatchBar() {
           </Button>
           <Button
             icon={Plus}
-            onClick={() => setModal({ type: "add", ids: checks })}
+            onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: checks })}
           >
             Add to Set ▾
           </Button>

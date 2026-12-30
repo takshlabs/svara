@@ -70,7 +70,7 @@ final class WaveformProbe: NSObject, NSApplicationDelegate, WKNavigationDelegate
     for (const { track, target, pause, fraction } of [...seeks, ...switches]) {
       let seconds = target;
       if (fraction) {
-        document.querySelector('button[aria-label="Crate Table"]').click();
+        document.querySelector('button[aria-label="Table"]').click();
         const signal = () => row(track)?.querySelector(".col-signal");
         await waitFor(() => signal()?.getBoundingClientRect().width > 0);
         const box = signal().getBoundingClientRect();

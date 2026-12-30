@@ -284,13 +284,57 @@ try {
   await checkSeek(track, zoomTime, 0.075);
   await startsAt(track, zoomTime, "Close-up waveform drag", () => dock.getByRole("button", { name: "Play", exact: true }).click());
 
+  // A held lane must stop the media clock, even before the pointer moves.
+  const playButton = dock.getByRole("button", { name: "Play", exact: true });
+  const pauseButton = dock.getByRole("button", { name: "Pause", exact: true });
+  await playButton.click();
+  await pauseButton.waitFor();
+  const grab = await point(wave, 0.55);
+  await page.mouse.down();
+  const frozen = await audio.evaluate(a => {
+    window.qaAudio.seeks = 0;
+    a.addEventListener("seeking", () => window.qaAudio.seeks++);
+    return a.currentTime;
+  });
+  await page.waitForTimeout(350);
+  await checkSeek(track, frozen);
+  const dx = 64;
+  await page.mouse.move(grab.x - dx, grab.y, { steps: 18 });
+  await checkSeek(track, frozen);
+  assert.equal(await page.evaluate(() => window.qaAudio.seeks), 0);
+  const destination = frozen + dx / lane.width * (right - left) * track.duration;
+  await page.waitForFunction(time => Math.abs(+document.querySelector(".deck-lane")
+    .getAttribute("aria-valuenow") - time) <= 0.51, destination);
+  await startsAt(track, destination, "Hold and release during playback", () => page.mouse.up());
+  assert.equal(await page.evaluate(() => window.qaAudio.seeks), 1);
+  const parked = await audio.evaluate(a => a.currentTime);
+  await page.mouse.down();
+  await page.mouse.move(grab.x, grab.y);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await checkSeek(track, parked);
+
+  // A stationary hold must resume without a seek.
+  await playButton.click();
+  await pauseButton.waitFor();
+  await point(wave, 0.5);
+  await page.mouse.down();
+  const held = await audio.evaluate(a => a.currentTime);
+  await page.waitForTimeout(300);
+  await checkSeek(track, held);
+  await page.mouse.up();
+  await pauseButton.waitFor();
+  await page.waitForFunction(t => document.querySelector("audio").currentTime > t + 0.15, held);
+  await pauseButton.click();
+  assert.equal(await page.evaluate(() => window.qaAudio.seeks), 1);
+
   const [next, last] = tracks.filter(item => item.id !== track.id);
   const signal = (item, type) => page.locator(`[data-track-id="${item.id}"] .${type} svg`);
-  await button("Crate Table").click();
+  await button("Table").click();
   const row = await point(signal(next, "col-signal"), 0.48);
   await startsAt(next, row.fraction * next.duration, "Row waveform on another track", () => page.mouse.click(row.x, row.y));
 
-  await button("Vinyl Grid").click();
+  await button("Grid").click();
   const vinyl = await point(signal(last, "vinyl-signal"), 0.83);
   await startsAt(last, vinyl.fraction * last.duration, "Vinyl waveform on another track", () => page.mouse.click(vinyl.x, vinyl.y));
 
@@ -299,7 +343,7 @@ try {
   const ribbon = await point(inspector.locator("svg"), 0.58);
   await startsAt(last, ribbon.fraction * last.duration, "Inspector waveform", () => page.mouse.click(ribbon.x, ribbon.y));
 
-  await button("Crate Table").click();
+  await button("Table").click();
   // Exercise the actual conversion and playback path after a source error.
   await page.route(request => request.pathname === "/audio" && request.searchParams.get("id") === next.id,
     route => route.fulfill({ status: 404, body: "" }));

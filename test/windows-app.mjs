@@ -134,7 +134,7 @@ try {
   let page = await launch();
   assert.equal(await page.title(), "Srāva");
   assert.equal(await page.locator("[data-license-screen]").count(), 0, "The app build shows the pilot gate");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.uiShell), dev ? "linear" : "legacy");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.uiShell), "linear");
   assert.ok(darkTitleBar(), "The title bar should start dark");
   await page.getByRole("button", { name: "Choose XML" }).click({ noWaitAfter: true });
   pick("Select a Rekordbox XML file", join(fixtures, "Rekordbox.xml"));
@@ -167,10 +167,8 @@ try {
   await page.waitForFunction((n) => document.querySelectorAll(".inspector").length === n, open);
   console.log("Ctrl+I toggled the inspector.");
 
-  const next = dev ? "Legacy" : "Compact";
   await page.getByRole("button", { name: "Settings" }).first().click();
-  await page.locator("[aria-label='Window layout']").first().click();
-  await page.getByRole("option", { name: next }).first().click();
+  assert.equal(await page.getByLabel("Window layout").count(), 0);
   await page.getByRole("button", { name: "Srāva Light" }).first().click();
   await page.waitForFunction(() => document.documentElement.dataset.polarity === "light");
   await sleep(300);
@@ -185,7 +183,7 @@ try {
 
   page = await launch();
   await page.locator(".trackrow").filter({ hasText: "App fixture" }).waitFor();
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.uiShell), dev ? "legacy" : "linear");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.uiShell), "linear");
   console.log("The library, window layout and frame survived a restart.");
   await close();
 

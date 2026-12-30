@@ -206,7 +206,7 @@ export function CuePanel({ t, active }) {
         </p>
       )}
       {cues.length > 0 && (
-        <Button disabled={readOnly || t.away} onClick={() => setModal({ type: "export", name: t.title, ids: [t.id] })}>
+        <Button disabled={readOnly || t.away} onClick={(e) => setModal({ type: "export", anchor: e.currentTarget, name: t.title, ids: [t.id] })}>
           Export track with cues
         </Button>
       )}

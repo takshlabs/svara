@@ -231,6 +231,7 @@ function VinylMeta({ track }) {
 
 export function Rows({ rows }) {
   const {
+    look,
     page,
     select,
     selected,
@@ -263,10 +264,13 @@ export function Rows({ rows }) {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-  const gap = grid ? 16 : 0;
+  const sleeves = grid && ["srava", "srava-light"].includes(look.style);
+  const gap = grid ? (sleeves ? 10 : 16) : 0;
   // A vinyl card needs room for the waveform and the transport controls.
-  const columns = grid ? Math.max(1, Math.floor((width + gap) / (272 + gap))) : 1;
-  const size = grid ? 264 + gap : dense ? (touch ? 48 : 40) : 56;
+  const columns = grid ? Math.max(1, Math.floor((width + gap) / ((sleeves ? 202 : 272) + gap))) : 1;
+  // Keep the virtual row height in sync with the square artwork and the controls.
+  const sleeveSize = Math.max(0, Math.floor((width + gap) / columns) - gap - 12);
+  const size = sleeves ? sleeveSize + 118 + gap : grid ? 264 + gap : dense ? (touch ? 48 : 40) : 56;
   const anchor = useRef(null);
   const scrolled = useRef(0);
   useEffect(() => {
@@ -488,7 +492,7 @@ export function Rows({ rows }) {
               <Button icon={ListPlus} label={"Queue next: " + t.title}
                 onClick={() => queueNext([t.id])} />
               <Button icon={Plus} label={"Add to set: " + t.title}
-                onClick={() => setModal({ type: "add", ids: [t.id] })} />
+                onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: [t.id] })} />
             </span>
           );
           return (
@@ -504,6 +508,7 @@ export function Rows({ rows }) {
               style={{
                 top: grid ? undefined : size * i,
                 height: size - gap,
+                "--sleeve": sleeves ? sleeveSize + "px" : undefined,
                 width: "100%",
                 left: 0,
                 position: grid ? "relative" : "absolute",

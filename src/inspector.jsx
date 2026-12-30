@@ -714,7 +714,7 @@ function Footer({ t }) {
         ))}
         <button
           title="Add to Set"
-          onClick={() => setModal({ type: "add", ids: [t.id] })}
+          onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: [t.id] })}
         >
           {lists.length ? "+" : "+ Add to Set"}
         </button>

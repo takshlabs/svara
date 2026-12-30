@@ -5,7 +5,7 @@
 }
 :root[data-style] body #root > .shell main #track-details.inspector {
   --ambient-strength: 14%;
-  --mono: "JetBrains Mono", monospace;
+  --mono: var(--data-font);
   --edge: var(--border-subtle, var(--line));
   --soft: color-mix(in srgb, var(--white) 6%, transparent);
   --tint: radial-gradient(
@@ -27,8 +27,7 @@
   color: var(--white);
   background: var(--surface-elevated, var(--side));
   font:
-    12px/1.35 Inter,
-    sans-serif;
+    12px/1.35 var(--face);
   font-variant-numeric: tabular-nums;
   transition: --inspector-ambient 0.35s ease-out;
   & button {
@@ -103,8 +102,7 @@
   }
   & .track-tabs button {
     font:
-      500 11.5px Inter,
-      sans-serif;
+      500 11.5px var(--face);
     color: var(--muted);
     height: 100%;
     border: 0;
@@ -289,8 +287,7 @@
   & .pip-meter span {
     color: var(--readout-label);
     font:
-      500 11px Inter,
-      sans-serif;
+      500 11px var(--face);
     letter-spacing: 0.04em;
   }
   & .metrics b,
@@ -371,9 +368,7 @@
   & .hero-title strong {
     flex: 1;
     font:
-      600 15px/19px "Inter Display",
-      Inter,
-      sans-serif;
+      600 15px/19px var(--title-font);
     letter-spacing: -0.015em;
     overflow-wrap: anywhere;
     display: -webkit-box;
@@ -433,8 +428,7 @@
     width: 90px;
     height: 21px;
     font:
-      11px Inter,
-      sans-serif;
+      11px var(--face);
   }
   & .harmonic,
   & .ribbon,
@@ -616,8 +610,7 @@
     min-width: 0;
     text-align: left;
     font:
-      500 11.5px Inter,
-      sans-serif;
+      500 11.5px var(--face);
   }
   & .candidate-info :is(span, small) {
     font-size: 11px;

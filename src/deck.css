@@ -436,3 +436,102 @@
     transition: none;
   }
 }
+
+/* Dock the deck to the window edges. Keep the lane width fixed as the clock,
+   countdown and volume control change. */
+:root[data-ui-shell="linear"] body #root > .shell > .transport-dock {
+  display: flex;
+  align-items: center;
+  padding: 0 clamp(10px, 1.25vw, 24px);
+  gap: clamp(8px, 1vw, 20px);
+  & .now { width: clamp(154px, 15vw, 260px); gap: 10px; min-width: 0; }
+  & .now .art { width: 44px; height: 44px; border-radius: 3px; }
+  & .transport { gap: 6px; }
+  & .transport .icon {
+    display: inline-flex;
+    width: 29px;
+    height: 29px;
+    border: 1px solid var(--outline);
+    border-radius: 50%;
+    color: var(--white);
+    background: var(--deck);
+    box-shadow: none;
+  }
+  & .transport .play {
+    width: 36px;
+    height: 36px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: 0;
+  }
+  & .transport .icon:hover { border-color: var(--accent); filter: brightness(1.1); }
+  & .scrub.deck { grid-template-columns: 64px minmax(0,1fr) 74px; gap: 9px; }
+  & .deck-lanes { grid-template-rows: 50px 16px; }
+  & .deck-lane { height: 50px; cursor: grab; }
+  & :is(.deck-lane,.deck-overview) { border-radius: 3px; }
+  & .deck-read > b { font-size: 14px; }
+  & .deck-read > span { font-size: 11px; }
+  & .deck-bpm { display: grid; grid-template-columns: auto auto; height: 38px; padding: 2px; }
+  & .deck-phase { grid-column: 1/-1; margin: 0; }
+  & .tools { gap: 3px; }
+  & .tools .icon { display: inline-flex; width: 28px; height: 28px; }
+  & .tools .volume input { width: clamp(52px, 5vw, 96px); opacity: 1; margin-inline: 4px 2px; }
+  @media (max-width: 1190px) {
+    gap: 8px;
+    & .now { width: 155px; gap: 6px; }
+    & .now .art { width: 36px; height: 36px; }
+    & .tools .volume { position: relative; }
+    & .tools .volume input {
+      position: absolute;
+      bottom: 100%;
+      right: -12px;
+      width: 108px;
+      margin: 0;
+      padding: 0 10px;
+      height: 32px;
+      background: var(--side);
+      border: 1px solid var(--line);
+      opacity: 0;
+      pointer-events: none;
+    }
+    & .tools .volume:is(:hover, :focus-within) input { opacity: 1; pointer-events: auto; }
+    & .scrub.deck { gap: 5px; }
+  }
+  @media (max-width: 960px) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "track transport facts tools" "scrub scrub scrub scrub";
+    grid-template-rows: 38px 64px;
+    align-content: center;
+    gap: 5px 14px;
+    & .now { grid-area: track; width: auto; }
+    & .transport { grid-area: transport; }
+    & .tools { grid-area: tools; }
+    & .scrub { grid-area: scrub; width: 100%; }
+    & .deck-lanes { grid-template-rows: 44px 16px; }
+    & .deck-lane { height: 44px; }
+    & .now-metrics { grid-area: facts; display: flex; }
+    & .deck-popover { position: fixed; bottom: var(--bottom); right: 8px; }
+  }
+  @media (max-width: 610px) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "track transport tools" "scrub scrub facts";
+    column-gap: 4px;
+    padding-inline: 7px;
+    & .scrub.deck { grid-template-columns: minmax(0,1fr); }
+    & .transport { gap: 2px; }
+    & .tools { gap: 0; }
+    & .tools .icon { width: 24px; }
+    & .now .art { width: 29px; height: 29px; }
+    & .now .icon { display: none; }
+    & .deck-bpm small { display: none; }
+  }
+  @media (max-width: 430px) {
+    & .now .art { display: none; }
+    & .transport .icon:not(.play) { width: 24px; height: 24px; }
+    & .transport .play { width: 30px; height: 30px; }
+  }
+}
+@media (max-width: 960px) {
+  :root[data-ui-shell="linear"] { --bottom: 124px; }
+}

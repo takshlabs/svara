@@ -160,7 +160,7 @@ export function BasketTray({ close }) {
         <Button
           icon={ListPlus}
           disabled={!tracks.length}
-          onClick={() => setModal({ type: "add", ids })}
+          onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids })}
         >
           Add to
         </Button>

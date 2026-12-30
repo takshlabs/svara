@@ -132,7 +132,7 @@ export function SelectedTrack({
         <Button
           icon={Plus}
           label={"Add " + track.title + " to a set"}
-          onClick={() => setModal({ type: "add", ids: [track.id] })}
+          onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: [track.id] })}
         >
           Add to
         </Button>

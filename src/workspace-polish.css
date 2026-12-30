@@ -287,6 +287,12 @@
   font: 700 11px var(--data-font);
   font-variant-numeric: tabular-nums;
 }
+:root[data-ui-shell="linear"] .workspace .graph-explorer {
+  width: 100%;
+  margin-inline: 0;
+  padding: 12px;
+  gap: 12px;
+}
 .graph-explorer .graph-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, 28px);
