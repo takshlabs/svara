@@ -32,11 +32,40 @@ const DEFAULT_SPAN = 8;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 // Waveform for the lanes: the full-track colors at once, then the 150-columns-a-second detail when it arrives.
-function useLaneData(t, readOnly) {
+function useLaneData(t, readOnly, macTransport) {
   const [source, setSource] = useState({});
   useEffect(() => {
     setSource({});
     if (!t?.id || t.away) return;
+    if (macTransport) {
+      let request;
+      let token;
+      const refresh = () => {
+        const frames = macTransport.dataset.id === t.id ? macTransport.frameSpace : null;
+        if (frames?.token === token) return;
+        token = frames?.token;
+        request?.abort();
+        setSource({ id: t.id, frames });
+        if (!frames || readOnly) return;
+        const controller = new AbortController();
+        request = controller;
+        api("native-wave", { token }, controller.signal).then((result) => {
+          if (controller.signal.aborted || result?.sampleRate !== frames.sampleRate ||
+              result.totalFrames !== frames.totalFrames ||
+              !Number.isSafeInteger(result.framesPerColumn) || result.framesPerColumn < 1 || !result.data) return;
+          const bytes = readWave(result.data);
+          if (bytes.length !== 4 * Math.ceil(frames.totalFrames / result.framesPerColumn)) return;
+          const pcm = { ...frames, framesPerColumn: result.framesPerColumn };
+          setSource({ id: t.id, frames, detail: { rate: pcm.sampleRate / pcm.framesPerColumn, bytes, pcm } });
+        }).catch(() => {});
+      };
+      for (const type of ["loadedmetadata", "emptied"]) macTransport.addEventListener(type, refresh);
+      refresh();
+      return () => {
+        request?.abort();
+        for (const type of ["loadedmetadata", "emptied"]) macTransport.removeEventListener(type, refresh);
+      };
+    }
     let stale = false,
       detailed = false;
     api("wave", { id: t.id, rgb: true })
@@ -56,17 +85,18 @@ function useLaneData(t, readOnly) {
     return () => {
       stale = true;
     };
-  }, [t?.id, t?.path, t?.demo, t?.away, readOnly]);
+  }, [t?.id, t?.path, t?.demo, t?.away, readOnly, macTransport]);
   // The 96-column summary that comes with the track is the last resort: too coarse for the moving lane.
   const overview = t?.rgbOverview;
-  return useMemo(
-    () =>
-      laneData(
-        source.detail || source.rgb?.length || source.wave?.length ? source : { rgb: overview ? readWave(overview) : null },
-        t?.duration,
-      ),
-    [source, overview, t?.duration],
-  );
+  return useMemo(() => {
+    if (macTransport) {
+      const current = source.id === t?.id ? source : {};
+      return { data: laneData(current, 0), frames: current.frames };
+    }
+    const legacy = source.detail || source.rgb?.length || source.wave?.length
+      ? source : { rgb: overview ? readWave(overview) : null };
+    return { data: laneData(legacy, t?.duration) };
+  }, [source, overview, t?.duration, t?.id, macTransport]);
 }
 
 function makeCanvas(width, height) {
@@ -104,7 +134,7 @@ function createEngine(nodes, audio) {
 
   const loaded = () => !!s.t && audio.current?.dataset.id === s.t.id;
   const playing = () => loaded() && !audio.current.paused;
-  const duration = () => s.t?.duration || 0;
+  const duration = () => s.duration || 0;
 
   // The audio clock, smoothed: some engines report the position in steps, and the lane must never step back.
   function now() {
@@ -112,7 +142,7 @@ function createEngine(nodes, audio) {
     const a = audio.current;
     const raw = a.currentTime || 0,
       at = performance.now();
-    if (a.paused || a.seeking || clockState.id !== s.t.id) {
+    if (a.native || a.paused || a.seeking || clockState.id !== s.t.id) {
       Object.assign(clockState, { id: s.t.id, raw, base: raw, at, shown: raw });
       return raw;
     }
@@ -306,11 +336,11 @@ function createEngine(nodes, audio) {
       paintOverview();
     }
     const length = duration();
-    if (length > 0) {
-      const pct = (value) => (clamp(value, 0, 1) * 100).toFixed(3) + "%";
-      setProp(view, "play", "--play", pct(time / length));
-      setProp(view, "viewStart", "--view-start", pct(origin / pps / length));
-      setProp(view, "viewEnd", "--view-end", pct((origin + size.w) / pps / length));
+    if (length > 0 || audio.current?.native) {
+      const pct = (seconds) => (length > 0 ? clamp(seconds / length, 0, 1) * 100 : 0).toFixed(3) + "%";
+      setProp(view, "play", "--play", pct(time));
+      setProp(view, "viewStart", "--view-start", pct(origin / pps));
+      setProp(view, "viewEnd", "--view-end", pct((origin + size.w) / pps));
     }
     readouts(time, cues);
     if (hover != null && !drag) laneTip();
@@ -333,7 +363,12 @@ function createEngine(nodes, audio) {
 
   function setPosition(time) {
     if (!loaded()) return;
-    audio.current.currentTime = clamp(time, 0, Math.max(0, duration() - 0.001));
+    const frames = s.frames;
+    const target = frames
+      ? clamp(Math.round(time * frames.sampleRate), 0, frames.totalFrames - 1) / frames.sampleRate
+      : clamp(time, 0, Math.max(0, duration() - 0.001));
+    if (audio.current.native && !frames) return;
+    s.tools.seekTo(s.t, target);
     invalidate();
   }
 
@@ -389,8 +424,7 @@ function createEngine(nodes, audio) {
     if (drag.hit) {
       if (!s.editable || !drag.cue) return;
       lane.style.cursor = "grabbing";
-      let time = clamp(drag.cue.time + dx * perPixel, 0, Math.max(0, duration() - 0.001));
-      if (s.quantize && s.grid) time = quantize(s.grid, time);
+      const time = s.tools.snap(s.t, drag.cue.time + dx * perPixel);
       preview = { index: drag.hit.index, time, base: s.t.cues };
       invalidate();
     } else setPosition(drag.start - dx * perPixel);
@@ -460,7 +494,9 @@ function createEngine(nodes, audio) {
 
   function seekOverview(e) {
     const { x, box } = point(e, overview);
-    s.tools.seekTo(s.t, clamp(x / box.width, 0, 1) * duration());
+    const time = clamp(x / box.width, 0, 1) * duration();
+    if (s.frames) setPosition(time);
+    else s.tools.seekTo(s.t, time);
   }
   on(overview, "pointerdown", (e) => {
     if (e.button !== 0 || !(duration() > 0)) return;
@@ -688,9 +724,10 @@ function GridEditor({ t, close, anchor }) {
 
 // The scrub area (readouts and lanes) and the tempo readout, for the transport dock.
 export function Deck({ t }) {
-  const { audio, look, updateLook, readOnly, requestWaveform, theme, gridOpen, setGridOpen } = useApp();
+  const { audio, look, updateLook, readOnly, requestWaveform, theme, gridOpen, setGridOpen, macTransport } = useApp();
   const tools = useCueTools();
-  const data = useLaneData(t, readOnly);
+  const { data, frames } = useLaneData(t, readOnly, macTransport);
+  const duration = macTransport ? (frames ? frames.totalFrames / frames.sampleRate : 0) : t.duration;
   const grid = useMemo(() => beatGrid(t), [t]);
   const cues = useMemo(() => assignSlots(t.cues ?? []), [t.cues]);
   const [span, setSpan] = useState(DEFAULT_SPAN);
@@ -717,11 +754,13 @@ export function Deck({ t }) {
     const instance = createEngine({ lane: lane.current, overview: overview.current, view: view.current, tip, out }, audio);
     engine.current = instance;
     return () => instance.destroy();
-  }, []);
+  }, [audio, macTransport]);
   const themeKey = [look.style, theme.mode, JSON.stringify(theme.tokens)].join("|");
   useLayoutEffect(() => {
     engine.current?.update({
       t,
+      frames,
+      duration,
       data,
       dataId: dataStamp.current.id,
       grid,
@@ -735,10 +774,12 @@ export function Deck({ t }) {
       editable: tools.canEdit(t),
       tools,
       themeKey,
-      overviewStamp: [dataStamp.current.id, t.duration, mode, look.cueColors, themeKey].join("|") + "|" + cuesKey(cues),
+      overviewStamp: [dataStamp.current.id, duration, mode, look.cueColors, themeKey].join("|") + "|" + cuesKey(cues),
     });
   });
-  useEffect(() => requestWaveform(t), [t.id, t.path, t.rgbOverview, requestWaveform]);
+  useEffect(() => {
+    if (!macTransport) requestWaveform(t);
+  }, [t.id, t.path, t.rgbOverview, requestWaveform, macTransport]);
   useEffect(() => setGridOpen(false), [t.id]);
   const meter = clamp(grid?.segments[0]?.meter ?? 4, 1, 8);
   const tempo = grid?.segments[0]?.bpm ?? (t.bpm > 0 ? +t.bpm : 0);
@@ -757,11 +798,12 @@ export function Deck({ t }) {
             ref={lane}
             className="deck-lane"
             data-waveform={kind}
+            data-waveform-source={data?.kind}
             tabIndex={0}
             role="slider"
             aria-label="Track position"
             aria-valuemin={0}
-            aria-valuemax={Math.round(t.duration || 0)}
+            aria-valuemax={Math.round(duration || 0)}
             aria-valuenow={0}
             aria-keyshortcuts="ArrowLeft ArrowRight PageUp PageDown Home End"
             onKeyDown={(e) => engine.current?.key(e)}
@@ -785,7 +827,7 @@ export function Deck({ t }) {
             </button>
           </div>
           <div className="deck-overview" ref={view}>
-            <canvas ref={overview} data-waveform={kind} aria-hidden="true" />
+            <canvas ref={overview} data-waveform={kind} data-waveform-source={data?.kind} aria-hidden="true" />
             <i className="deck-played" />
             <i className="deck-view" />
             <i className="deck-head" />

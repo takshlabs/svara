@@ -13,7 +13,10 @@ export const TILE = 512;
 /** @param {{ detail?: any, rgb?: any, wave?: any }} sources @param {number} duration */
 export function laneData({ detail, rgb, wave } = {}, duration) {
   if (detail?.bytes?.length >= 4 && detail.rate > 0)
-    return { rate: detail.rate, columns: detail.bytes.length >> 2, bytes: detail.bytes, bands: "level", kind: "detail" };
+    return {
+      rate: detail.rate, columns: detail.bytes.length >> 2, bytes: detail.bytes,
+      bands: "level", kind: detail.pcm ? "pcm" : "detail", pcm: detail.pcm,
+    };
   if (!(duration > 0)) return null;
   if (rgb?.length >= 4)
     return { rate: (rgb.length >> 2) / duration, columns: rgb.length >> 2, bytes: rgb, bands: "share", kind: "rgb" };
@@ -45,12 +48,16 @@ export const STRIDE = 8;
 export function reduceColumns(data, start, count, pps) {
   const out = new Float32Array(STRIDE * count);
   if (!data || !(pps > 0)) return out;
-  const { bytes, rate, columns } = data;
+  const { bytes, rate, columns, pcm } = data;
   const level = data.bands === "level";
+  // Native peak columns have fixed source-frame boundaries, including a partial last column.
+  const columnAt = pcm
+    ? (time) => Math.floor(time * pcm.sampleRate / pcm.framesPerColumn)
+    : (time) => Math.floor(time * rate);
   for (let j = 0; j < count; j++) {
     const t0 = (start + j) / pps;
-    let c0 = Math.floor(t0 * rate);
-    let c1 = Math.floor((t0 + 1 / pps) * rate);
+    let c0 = columnAt(t0);
+    let c1 = columnAt(t0 + 1 / pps);
     if (c1 <= c0) c1 = c0 + 1;
     if (c1 <= 0 || c0 >= columns) continue;
     if (c0 < 0) c0 = 0;

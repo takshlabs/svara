@@ -1,7 +1,7 @@
 {
   "name": "svara",
   "private": true,
-  "version": "0.8.2",
+  "version": "0.8.5",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -20,6 +20,9 @@
     "test:responsive": "npm run build && node test/responsive.mjs",
     "test:workspace": "npm run build && node test/workspace-ui.mjs && node test/drawers-ui.mjs",
     "test:ui": "npm run build && node test/ui.mjs",
+    "test:waveform": "npm run build && node test/waveform-playback.mjs",
+    "test:mac-native-frame": "node test/mac-native-frame.mjs",
+    "test:mac-transport": "npm run mac && node test/mac-native-frame.mjs --app",
     "test:finding": "npm run build && node test/track-finding.mjs",
     "test:analysis-ui": "npm run build && node test/audio-profile-ui.mjs",
     "test:rules-ui": "npm run build && node test/match-rules-ui.mjs",

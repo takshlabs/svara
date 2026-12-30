@@ -8,6 +8,7 @@ import {
   useMemo,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { MacTransport } from "./mac-transport.mjs";
 import {
   Rows3,
   Rows4,
@@ -225,7 +226,13 @@ function App() {
     setCollapsed(null);
     setPanel(null);
   }, [narrow]);
-  const audio = useRef(),
+  const [macTransport, setMacTransport] = useState(() => {
+    const bridge = window.webkit?.messageHandlers?.transport;
+    return bridge ? new MacTransport(bridge) : null;
+  });
+  const audio = useRef(macTransport),
+    pendingSeek = useRef(null),
+    nativeFallback = useRef(null),
     field = useRef(),
     timer = useRef();
   // A notice can carry one action, such as Undo. Notices with an action stay longer.
@@ -640,27 +647,47 @@ function App() {
     if (readOnly || t?.away) {
       if (!a.paused && a.dataset.id === t?.id && account.signedIn) return;
       a.pause();
+      setPlaying(false);
       a.removeAttribute("src");
       a.dataset.id = "";
+      a.dataset.auto = "false";
+      pendingSeek.current = null;
       a.load();
       return;
     }
     if (a.dataset.id === t?.id) return;
     a.pause();
+    setPlaying(false);
     a.dataset.id = t?.id || "";
     a.dataset.auto = "false";
-    if (t) a.src = "/audio?id=" + t.id;
-    else a.removeAttribute("src");
+    pendingSeek.current = null;
+    if (t) {
+      const params = new URLSearchParams({ id: t.id });
+      const macWebKit = window.webkit?.messageHandlers?.pick ||
+        (navigator.vendor === "Apple Computer, Inc." && navigator.platform.startsWith("Mac"));
+      // On macOS WebKit, a FLAC seek can report the new time while it plays a
+      // different part of the file. An indexed ALAC copy keeps the same audio.
+      if (macWebKit && /\.flac$/i.test(t.path || "")) params.set("format", "alac");
+      a.src = "/audio?" + params;
+    } else a.removeAttribute("src");
     a.load();
     // A Rekordbox Load mark parks the playhead, as on a CDJ.
     const start = loadPoint(t?.cues);
-    if (start > 0 && start < (t.duration || Infinity)) a.currentTime = start;
+    if (start > 0 && start < (t.duration || Infinity)) positionAudio(start);
   }
   useEffect(() => {
-    if (library.setupPending || !audio.current) return;
+    if (library.setupPending || setupImport || !audio.current) return;
     load(selected);
     setActive(selected?.id || null);
-  }, [selected?.id, selected?.away, library.setupPending, readOnly, account.signedIn, account.loading]);
+    if (nativeFallback.current && !macTransport) {
+      const { id, seconds, resume } = nativeFallback.current;
+      nativeFallback.current = null;
+      if (!readOnly && selected?.id === id && !selected.away) {
+        positionAudio(seconds);
+        if (resume) play(selected);
+      }
+    }
+  }, [selected?.id, selected?.away, library.setupPending, setupImport, readOnly, account.signedIn, account.loading, macTransport]);
   const play = (t) => {
     if (denied(t)) return;
     const a = audio.current;
@@ -669,6 +696,28 @@ function App() {
       if (e.name === "NotAllowedError") notify("Select Play to enable audio.");
     });
   };
+  function positionAudio(seconds) {
+    const a = audio.current;
+    a.currentTime = seconds;
+    pendingSeek.current = a.seeking || !a.readyState ? seconds : null;
+  }
+  function playFallback() {
+    const a = audio.current;
+    const track = byId.get(a.dataset.id);
+    if (!a.src || readOnly || !track || track.away) return;
+    if (new URL(a.src).pathname === "/preview") {
+      notify("Cannot play this file. Check its location and format.");
+      return;
+    }
+    // Loading the converted file resets the media clock. A failed source may
+    // have lost its default start position before it could complete the seek.
+    const seconds = pendingSeek.current ?? a.currentTime;
+    const resume = a.dataset.auto === "true";
+    a.src = "/preview?id=" + track.id;
+    a.load();
+    if (seconds > 0) positionAudio(seconds);
+    if (resume) play(track);
+  }
   function select(t, auto = false, index) {
     if (!t) return;
     if (auto === true && denied(t)) return;
@@ -681,8 +730,11 @@ function App() {
   function toggle(track) {
     const t = track?.id ? track : selected;
     if (!t) return;
-    if (t.id === selected?.id && !audio.current.paused) audio.current.pause();
-    else select(t, true);
+    if (t.id === selected?.id && !audio.current.paused) {
+      audio.current.dataset.auto = "false";
+      audio.current.pause();
+      setPlaying(false);
+    } else select(t, true);
   }
   // The default queue follows the visible order. Edits keep their order across views.
   const queuePosition = position(rows);
@@ -690,6 +742,26 @@ function App() {
     ? (queuePosition < 0 ? [] : rows.slice(queuePosition + 1))
     : queueIds.map(id => byId.get(id)).filter(Boolean),
     [queueIds, byId, rows, queuePosition]);
+  useEffect(() => {
+    if (!macTransport) return;
+    const listeners = {
+      playing: () => setPlaying(true),
+      pause: () => setPlaying(false),
+      seeked: () => { pendingSeek.current = null; },
+      ended: () => { if (queueTracks.length) step(1); },
+      error: ({ detail }) => {
+        nativeFallback.current = { id: macTransport.dataset.id, ...detail };
+        macTransport.removeAttribute("src");
+        macTransport.load();
+        setMacTransport(null);
+        notify("Native audio stopped. Srāva switched to WebKit audio for this session.");
+      },
+    };
+    for (const [type, listener] of Object.entries(listeners)) macTransport.addEventListener(type, listener);
+    return () => {
+      for (const [type, listener] of Object.entries(listeners)) macTransport.removeEventListener(type, listener);
+    };
+  });
   function queueNext(ids) {
     const next = [...new Set(ids)].filter(id => byId.has(id));
     if (!next.length) return;
@@ -701,7 +773,7 @@ function App() {
   function playQueued(index, auto = true) {
     const track = queueTracks[index];
     if (!track || (auto && denied(track))) return;
-    if (track === selected) audio.current.currentTime = 0;
+    if (track === selected) positionAudio(0);
     if (queueIds !== null) setQueueIds(queueTracks.slice(index + 1).map(t => t.id));
     select(track, auto, queueIds === null ? queuePosition + 1 + index : undefined);
   }
@@ -710,14 +782,14 @@ function App() {
     const q = rows.length ? rows : tracks;
     const i = position(q);
     const j = i < 0 ? 0 : (i + dir + q.length) % q.length;
-    if (q[j] === selected && selected) audio.current.currentTime = 0;
+    if (q[j] === selected && selected) positionAudio(0);
     select(q[j], auto, j);
   }
   function seek(n, auto = false, track = selected) {
     if (!track || denied(track)) return;
     if (track !== selected) select(track);
     else load(selected);
-    audio.current.currentTime = n;
+    positionAudio(n);
     if (auto) play(track);
   }
   function review(mode) {
@@ -836,7 +908,7 @@ function App() {
   }
   const store = {
     bitmap, setBitmap, openTrackMenu, theme,
-    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform,
+    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform, macTransport,
     openSettings: section => setModal({ type: "settings", section }),
     // Leaves Get started after an import made from it (the server already cleared setupPending).
     finishSetup: async () => {
@@ -1663,15 +1735,19 @@ function App() {
             {details && <Inspector key="inspector" trigger={detailsButton} />}
           </AnimatePresence>
         </main>
-        <audio
+        {!macTransport && <audio
           ref={audio}
           preload="none"
-          onPlaying={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onError={playFallback}
+          onSeeked={(event) => {
+            if (!event.currentTarget.seeking) pendingSeek.current = null;
+          }}
+          onPlaying={(event) => { if (!event.currentTarget.paused) setPlaying(true); }}
+          onPause={(event) => { if (event.currentTarget.paused) setPlaying(false); }}
           onEnded={() => {
             if (queueTracks.length) step(1);
           }}
-        />
+        />}
         <Player />
         {__SHELL_DEV__ && <ShellTools theme={theme}/>}
         {loaded && <WorkspaceTools {...{menu, setMenu, collapsed, setCollapsed, field, usesPicker, canvas, setPickerOpen, basketOpen, setBasketOpen}} />}

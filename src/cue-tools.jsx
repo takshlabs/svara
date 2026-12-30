@@ -30,7 +30,17 @@ export function useCueTools() {
   const loaded = (t) => !!t && audio.current?.dataset.id === t.id;
   const canEdit = (t) => loaded(t) && !readOnly && !t.away;
   const playhead = (t) => (loaded(t) ? audio.current.currentTime || 0 : 0);
-  const snap = (t, time) => (look.quantize !== false ? quantize(beatGrid(t), time) : time);
+  function snap(t, time) {
+    const a = audio.current;
+    const duration = (loaded(t) && a.native && a.duration) || (t.duration > 0 ? t.duration : Infinity);
+    const position = time >= duration ? Math.max(0, duration - 0.001) : Math.max(0, time);
+    if (look.quantize === false) return position;
+    const grid = beatGrid(t);
+    const nearest = quantize(grid, position);
+    if (nearest >= 0 && nearest < duration) return nearest;
+    const inside = quantize(grid, position, "beat", nearest < 0 ? "after" : "before");
+    return inside >= 0 && inside < duration ? inside : position;
+  }
   const where = (t, time) => barBeatLabel(barBeatAt(beatGrid(t), time)) || clock(time);
   const cuesOf = (t) => assignSlots(t?.cues ?? []);
   function refuse(t) {
@@ -96,7 +106,7 @@ export function useCueTools() {
       seek(cue.time, play ?? (loaded(t) && !audio.current.paused), t);
     },
     seekTo(t, time) {
-      seek(time, loaded(t) && !audio.current.paused, t);
+      seek(time, false, t);
     },
     // A pad or a number key: jump to the hot cue and play, or store the playhead in an empty pad.
     pressHot(t, num) {

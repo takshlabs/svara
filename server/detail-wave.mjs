@@ -3,6 +3,7 @@
 // peaks. All four use one scale, so the 3-band view keeps the real balance between the bands, and the band edges
 // match the overview colors (server/spectrum.mjs).
 
+import { createReadStream } from "node:fs";
 import { spawn } from "node:child_process";
 import { readFile, writeFile, mkdir, readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -29,19 +30,18 @@ function biquad(kind, freq, rate) {
   return { b0, b1, b2: b0, a1: (-2 * cos) / a0, a2: (1 - alpha) / a0 };
 }
 
-// Streaming meter over mono samples at `rate`.
-export function detailMeter(rate) {
+// Streaming meter over interleaved PCM at the supplied sample rate.
+export function detailMeter(rate, { channels = 1, framesPerColumn = rate / DETAIL_RATE } = {}) {
   const lp = biquad("low", LOW_HZ, rate),
     hp1 = biquad("high", LOW_HZ, rate),
     lp2 = biquad("low", HIGH_HZ, rate),
     hp = biquad("high", HIGH_HZ, rate);
   // Filter state: x1, x2, y1, y2 for each of the four filters.
-  const s = new Float64Array(16);
-  const per = rate / DETAIL_RATE;
+  const s = new Float64Array(16 * channels);
   let columns = new Float32Array(4 * 4096);
   let count = 0,
     sample = 0,
-    boundary = per;
+    boundary = framesPerColumn;
   let peak = 0,
     low = 0,
     mid = 0,
@@ -65,27 +65,25 @@ export function detailMeter(rate) {
   };
   return {
     push(samples) {
-      for (let i = 0; i < samples.length; i++) {
-        const x = samples[i];
-        const l = step(lp, 0, x);
-        const m = step(lp2, 8, step(hp1, 4, x));
-        const h = step(hp, 12, x);
-        const ax = Math.abs(x),
-          al = Math.abs(l),
-          am = Math.abs(m),
-          ah = Math.abs(h);
-        if (ax > peak) peak = ax;
-        if (al > low) low = al;
-        if (am > mid) mid = am;
-        if (ah > high) high = ah;
+      for (let i = 0; i < samples.length;) {
+        // Meter each channel before combining peaks so opposite phases stay visible.
+        for (let c = 0; c < channels; c++) {
+          const v = samples[i++];
+          const x = Number.isFinite(v) ? v : 0;
+          const o = c * 16;
+          peak = Math.max(peak, Math.abs(x));
+          low = Math.max(low, Math.abs(step(lp, o, x)));
+          mid = Math.max(mid, Math.abs(step(lp2, o + 8, step(hp1, o + 4, x))));
+          high = Math.max(high, Math.abs(step(hp, o + 12, x)));
+        }
         if (++sample >= boundary) {
           flush();
-          boundary += per;
+          boundary += framesPerColumn;
         }
       }
     },
     finish() {
-      if (sample > boundary - per) flush();
+      if (sample > boundary - framesPerColumn) flush();
       return pack(columns.subarray(0, 4 * count), count);
     },
   };
@@ -157,7 +155,6 @@ export function measureFile(path, signal) {
         // Copy to an aligned buffer: a pipe chunk can start at any byte offset.
         const aligned = new Float32Array(size / 4);
         new Uint8Array(aligned.buffer).set(bytes.subarray(0, size));
-        for (let i = 0; i < aligned.length; i++) if (!Number.isFinite(aligned[i])) aligned[i] = 0;
         meter.push(aligned);
       }
       rest = bytes.subarray(size);
@@ -175,6 +172,29 @@ export function measureSamples(samples, rate) {
   const meter = detailMeter(rate);
   meter.push(samples);
   return meter.finish();
+}
+
+// The Mac deck measures the exact interleaved Float32 file sent to the audio engine.
+export async function measureCanonicalWave(path, { sampleRate, channels, totalFrames }, signal) {
+  const framesPerColumn = Math.max(1, Math.round(sampleRate / DETAIL_RATE));
+  const frameBytes = channels * Float32Array.BYTES_PER_ELEMENT;
+  const meter = detailMeter(sampleRate, { channels, framesPerColumn });
+  let rest = Buffer.alloc(0);
+  let framesRead = 0;
+  for await (const chunk of createReadStream(path, { signal })) {
+    const bytes = rest.length ? Buffer.concat([rest, chunk]) : chunk;
+    const size = bytes.length - bytes.length % frameBytes;
+    // File stream buffers are normally aligned. Keep a complete-frame carry for short reads.
+    const samples = bytes.byteOffset % 4 === 0
+      ? new Float32Array(bytes.buffer, bytes.byteOffset, size / 4)
+      : new Float32Array(Uint8Array.from(bytes.subarray(0, size)).buffer);
+    meter.push(samples);
+    framesRead += size / frameBytes;
+    rest = bytes.subarray(size);
+  }
+  if (rest.length || framesRead !== totalFrames) throw Error("The PCM waveform has incomplete audio.");
+  const peaks = meter.finish();
+  return { sampleRate, totalFrames, framesPerColumn, data: Buffer.from(peaks).toString("base64") };
 }
 
 // Disk cache: one file per track, named by the audio file's size and change time so an edited file is measured

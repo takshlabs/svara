@@ -56,7 +56,7 @@ cat > "$contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 cp desktop/brand/Srava.icns "$res/Svara.icns"
-swiftc -module-cache-path "$TMPDIR/taal-swift" -target arm64-apple-macosx14.0 -D TAAL_TRIAL -O desktop/main.swift -o "$bin/Svara"
+swiftc -module-cache-path "$TMPDIR/taal-swift" -target arm64-apple-macosx14.0 -D TAAL_TRIAL -O desktop/main.swift desktop/audio/MacTransport.swift desktop/audio/MacPCMSource.swift -o "$bin/Svara"
 # Sign nested code first. Node uses JIT to run the library service.
 if [[ $identity != - ]]; then
   cat > "$work/node-entitlements.plist" <<'PLIST'
