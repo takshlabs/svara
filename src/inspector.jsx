@@ -442,7 +442,7 @@ function stamp(seconds) {
   );
 }
 function Ribbon({ t, active }) {
-  const { audio, seek, setTab, look } = useApp();
+  const { audio, seek, setTab, look, macTransport } = useApp();
   const tools = useCueTools();
   const mode = look.cueColors === "cdj" ? "cdj" : "colorful";
   const cues = useMemo(() => assignSlots(t.cues ?? []), [t.cues]);
@@ -466,7 +466,7 @@ function Ribbon({ t, active }) {
       a.removeEventListener("timeupdate", update);
       a.removeEventListener("seeked", update);
     };
-  }, [audio, active, t.duration, t.id]);
+  }, [audio, active, t.duration, t.id, macTransport]);
   return (
     <section className="ribbon">
       {t.duration > 0 && (

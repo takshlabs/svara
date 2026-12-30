@@ -9,6 +9,7 @@ import {
   assignSlots,
   cueKind,
   cueRgb,
+  cueStart,
   cueTitle,
   defaultColor,
   formatSeconds,
@@ -114,6 +115,12 @@ test("pads, memory lists and the next cue", () => {
   assert.equal(nextCue(cues, 10).time, 20);
   assert.equal(nextCue(cues, 0).time, 10, "fades are not countdown targets");
   assert.equal(nextCue(cues, 30), null);
+});
+
+test("a Load cue at the start takes priority over a later memory cue", () => {
+  const memory = { time: 10, type: 0, num: -1 };
+  assert.equal(cueStart([memory]), 10);
+  assert.equal(cueStart([{ time: 0, type: 3, num: -1 }, memory]), 0);
 });
 
 test("XML seconds use a dot and keep sub-millisecond positions", () => {

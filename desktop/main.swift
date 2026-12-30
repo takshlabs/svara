@@ -22,6 +22,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
     var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
     var smokeHome: URL?
     let pickerToken = UUID().uuidString
+    private var nativeAudio: AnyObject?
     var headerHeight: CGFloat = 44
     let shellKey = "SravaShellPreferencesV1"
     let titlebarButtons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
@@ -72,6 +73,18 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))
 
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pick")
+        #if !TAAL_TRIAL
+        let audioMode = ProcessInfo.processInfo.environment["SVARA_MAC_AUDIO"]
+        if #available(macOS 15.0, *), audioMode == nil || audioMode == "native" {
+            nativeAudio = MacTransport()
+            config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "transport")
+        }
+        #endif
+        #if TAAL_MAC_QA
+        if studioSmoke != nil {
+            config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "qaCapture")
+        }
+        #endif
         web = WKWebView(frame:.zero,configuration:config)
         web.uiDelegate = self
         web.navigationDelegate = self
@@ -135,6 +148,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
         env["PORT"] = "0"
         env["TAAL_PARENT"] = "1"
         env["TAAL_MAC_PICKER_TOKEN"] = pickerToken
+        env["TAAL_MAC_NATIVE_AUDIO"] = nativeAudio != nil ? "1" : "0"
         if smoke {
             var fixtureHome: URL?
             #if TAAL_MAC_QA
@@ -238,7 +252,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
             NSAlert(error: error).runModal()
         }
     }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if #available(macOS 15.0, *) { (nativeAudio as? MacTransport)?.reset() }
+    }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if #available(macOS 15.0, *) { (nativeAudio as? MacTransport)?.reset() }
         let now = ProcessInfo.processInfo.systemUptime
         rendererReloads.removeAll { now - $0 > 60 }
         if rendererReloads.count >= 3 {
@@ -354,7 +372,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
                         print(summary as? String ?? "Native studio test passed.")
                         NSApp.terminate(nil)
                     case .failure(let error):
-                        self.fail(error.localizedDescription)
+                        let details = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                        self.fail(details ?? error.localizedDescription)
                     }
                 }
             }
@@ -370,8 +389,28 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let sender = message.frameInfo.securityOrigin
         guard message.frameInfo.isMainFrame, let origin,
-              sender.host == origin.host, sender.port == origin.port, sender.protocol == origin.scheme,
-              let mode = message.body as? String, ["music-folder", "folder", "rekordbox-xml", "library-backup", "files"].contains(mode)
+              sender.host == origin.host, sender.port == origin.port, sender.protocol == origin.scheme
+        else { return replyHandler(nil, "The native interface is unavailable.") }
+        #if TAAL_MAC_QA
+        if message.name == "qaCapture", let studioSmoke {
+            if message.body as? String == "interrupt-output", #available(macOS 15.0, *),
+               let transport = nativeAudio as? MacTransport {
+                transport.interruptOutputForQA()
+                return replyHandler(true, nil)
+            }
+            return replyHandler(FileManager.default.fileExists(atPath:
+                studioSmoke.appendingPathComponent("capture-ready").path), nil)
+        }
+        #endif
+        if message.name == "transport" {
+            guard #available(macOS 15.0, *), let transport = nativeAudio as? MacTransport
+            else { return replyHandler(nil, "Native audio is unavailable.") }
+            if let data = message.body as? [String: Any] {
+                transport.update(data, origin: origin, token: pickerToken)
+            }
+            return replyHandler(transport.snapshot(), nil)
+        }
+        guard let mode = message.body as? String, ["music-folder", "folder", "rekordbox-xml", "library-backup", "files"].contains(mode)
         else { return replyHandler(nil, "The file chooser is unavailable.") }
         guard window.attachedSheet == nil else {
             return replyHandler(["error": "Close the open dialog and try again."], nil)
@@ -475,6 +514,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
     func applicationWillTerminate(_ notification: Notification) {
         closing = true
+        if #available(macOS 15.0, *) { (nativeAudio as? MacTransport)?.reset() }
         input.fileHandleForWriting.closeFile()
         if server.isRunning {server.terminate()}
         for file in downloads.values {

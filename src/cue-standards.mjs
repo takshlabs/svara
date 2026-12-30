@@ -238,15 +238,15 @@ export function movedCue(cues, index, time) {
 }
 
 // The position a track starts at when it loads: its Rekordbox Load mark, else 0.
-export function loadPoint(cues = []) {
+export function loadPoint(cues = [], fallback = 0) {
   const load = cues.find((c) => c.type === CUE_TYPE.LOAD && Number.isFinite(c.time));
-  return load ? load.time : 0;
+  return load ? load.time : fallback;
 }
 
 // Where a track dropped on the player waits: its Load mark, else its first memory cue (CDJ auto cue), else 0.
 export function cueStart(cues = []) {
-  const load = loadPoint(cues);
-  if (load > 0) return load;
+  const load = loadPoint(cues, null);
+  if (load !== null) return load;
   const first = memoryCues(assignSlots(cues)).find((c) => c.type === CUE_TYPE.CUE || c.type === CUE_TYPE.LOOP);
   return first ? first.time : 0;
 }

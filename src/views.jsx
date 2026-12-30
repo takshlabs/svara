@@ -49,7 +49,7 @@ const signalWidth = 288;
 const strongMatch = 85;
 
 function VinylPlayhead({ track, scale }) {
-  const { audio } = useApp();
+  const { audio, macTransport } = useApp();
   const [position, setPosition] = useState(0);
   useEffect(() => {
     const player = audio.current;
@@ -62,7 +62,7 @@ function VinylPlayhead({ track, scale }) {
       player.removeEventListener("timeupdate", update);
       player.removeEventListener("emptied", update);
     };
-  }, [audio, track.id]);
+  }, [audio, track.id, macTransport]);
   return position > 0 ? (
     <line
       className="signal-playhead"

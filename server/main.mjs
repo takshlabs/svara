@@ -4,11 +4,11 @@ import { access, changeAllowed } from "./policy.mjs";
 import http from "node:http";
 import { createReadStream } from "node:fs";
 import { join, extname, basename, dirname, isAbsolute } from "node:path";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Library, writeUpload } from "./library.mjs";
-import { existsSync, rmSync, appendFileSync } from "node:fs";
+import { existsSync, rmSync, appendFileSync, mkdtempSync } from "node:fs";
 import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
 import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
@@ -17,6 +17,8 @@ import { manifest, trackPathKey } from "./formats.mjs";
 import { killChildren, limiter, run } from "./processes.mjs";
 import { canRestoreLibrary, exportLibrary, restoreLibrary } from "./library-transfer.mjs";
 import { describe as describeLearn, learnInWorker, learnSettings } from "./learning.mjs";
+import { decodeCanonicalPCM } from "./canonical-pcm.mjs";
+import { measureCanonicalWave } from "./detail-wave.mjs";
 const conversions = new Map();
 const waveJobs = new Map();
 const measureWave = limiter(1);
@@ -27,18 +29,26 @@ const measureDetail = limiter(1);
 let pilotWork = new AbortController();
 // Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
 const conversionSlot = limiter(2);
-async function fallback(t) {
+const nativeDecodeSlot = limiter(1);
+const nativeBufferLimit = 256 * 1024 * 1024;
+let nativeLoad;
+let nativeWave;
+async function transcode(t, codec) {
   if (t.away) throw Error("Track is unavailable");
   if (t.demo) return library.source(t);
-  const dest = join(root, "audio", t.id + ".m4a");
+  const lossless = codec === "alac";
+  const dest = join(root, "audio", t.id + (lossless ? ".alac.m4a" : ".m4a"));
   // Reuse a transcode only while it is at least as new as its source.
   const [cached, source] = await Promise.all([
     stat(dest).catch(() => null),
     stat(t.path).catch(() => null),
   ]);
   if (cached && (!source || cached.mtimeMs >= source.mtimeMs)) return dest;
-  if (!conversions.has(t.id)) {
+  if (!conversions.has(dest)) {
     const temp = dest + ".part.m4a";
+    const encoding = lossless
+      ? ["-c:a", "alac", "-movflags", "+faststart"]
+      : ["-ac", "2", "-c:a", "aac", "-b:a", "192k"];
     const task = conversionSlot(() =>
       run(
         "ffmpeg",
@@ -52,18 +62,15 @@ async function fallback(t) {
           "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf",
           "-i",
           t.path,
+          "-map",
+          "0:a:0",
           "-vn",
-          "-ac",
-          "2",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "192k",
+          ...encoding,
           "-y",
           temp,
         ],
-        // AAC encodes far faster than real time. A stalled source drive hits this limit.
-        { timeout: Math.max(120e3, (Number(t.duration) || 600) * 1000), signal: pilotWork.signal },
+        // Conversion is faster than real time. A stalled source drive hits this limit.
+        { timeout: Math.max(120e3, Math.ceil((Number(t.duration) || 600) * 1000)), signal: pilotWork.signal },
       ),
     )
       .then(() => rename(temp, dest))
@@ -72,16 +79,19 @@ async function fallback(t) {
         await unlink(temp).catch(() => {});
         throw e;
       })
-      .finally(() => conversions.delete(t.id));
-    conversions.set(t.id, task);
+      .finally(() => conversions.delete(dest));
+    conversions.set(dest, task);
   }
-  return conversions.get(t.id);
+  return conversions.get(dest);
 }
 const mac = process.platform === "darwin",
   win = process.platform === "win32";
 const desktopPipe = process.env.TAAL_DESKTOP_PIPE;
 const desktopToken = process.env.TAAL_DESKTOP_TOKEN;
 const macPickerToken = mac ? process.env.TAAL_MAC_PICKER_TOKEN : undefined;
+const nativeStaging = macPickerToken && process.env.TAAL_MAC_NATIVE_AUDIO === "1"
+  ? mkdtempSync(join(tmpdir(), "srava-pcm-")) : null;
+if (nativeStaging) process.on("exit", () => rmSync(nativeStaging, { recursive: true, force: true }));
 const desktopHost = "svara.invalid";
 if (Boolean(desktopPipe) !== Boolean(desktopToken)) {
   throw new Error("The desktop pipe and token must be set together");
@@ -129,6 +139,8 @@ function releaseBackup(item) {
 function stopPilotWork() {
   stopDecoders();
   pilotWork.abort();
+  nativeLoad?.abort();
+  nativeWave = undefined;
   pilotWork = new AbortController();
   library.jobController?.abort();
   killChildren();
@@ -361,16 +373,59 @@ const server = http.createServer(async (req, res) => {
           import.meta.url,
         ),
       );
-    if (p === "/preview")
-      return await stream(req, res, await fallback(library.get(q.get("id"))));
-    if (p === "/audio" || p === "/art") {
-      const t = library.get(q.get("id"));
-      return await stream(
-        req,
-        res,
-        p === "/audio" ? library.source(t) : library.cover(t.id),
-      );
+    if (p === "/native-pcm") {
+      if (req.method !== "GET" || !nativeStaging ||
+          req.headers["x-taal-picker-token"] !== macPickerToken) {
+        res.writeHead(404);
+        return res.end();
+      }
+      if (!account.entitled()) return deny();
+      nativeLoad?.abort();
+      nativeWave = undefined;
+      const controller = new AbortController();
+      nativeLoad = controller;
+      res.once("close", () => {
+        if (!res.writableFinished) controller.abort();
+      });
+      return await nativeDecodeSlot(async () => {
+        const signal = controller.signal;
+        if (signal.aborted) return;
+        const source = library.source(library.get(q.get("id")));
+        const dir = await mkdtemp(join(nativeStaging, "track-"));
+        const path = join(dir, "track.f32");
+        try {
+          const pcm = await decodeCanonicalPCM(source, path, signal, nativeBufferLimit);
+          signal.throwIfAborted();
+          const { sampleRate, channels, totalFrames } = pcm;
+          if (channels > 2 || sampleRate < 8_000 || sampleRate > 384_000)
+            throw Error("This PCM format is unavailable in the Mac transport.");
+          const token = randomUUID();
+          const measurement = measureCanonicalWave(path, pcm, signal).catch(() => null);
+          nativeWave = { token, measurement };
+          res.setHeader("X-Svara-Sample-Rate", sampleRate);
+          res.setHeader("X-Svara-Channels", channels);
+          res.setHeader("X-Svara-Frames", totalFrames);
+          res.setHeader("X-Svara-Waveform", token);
+          try {
+            await stream(req, res, path);
+          } finally {
+            await measurement;
+          }
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
+      });
     }
+    if (p === "/preview")
+      return await stream(req, res, await transcode(library.get(q.get("id")), "aac"));
+    if (p === "/audio") {
+      const t = library.get(q.get("id"));
+      const source = library.source(t);
+      const useAlac = q.get("format") === "alac" && extname(source).toLowerCase() === ".flac";
+      return await stream(req, res, useAlac ? await transcode(t, "alac") : source);
+    }
+    if (p === "/art")
+      return await stream(req, res, library.cover(library.get(q.get("id")).id));
     if (req.headers["x-taal"] !== "1" || req.method !== "POST") {
       res.writeHead(404);
       return res.end();
@@ -572,6 +627,13 @@ const server = http.createServer(async (req, res) => {
           .finally(() => waveJobs.delete(b.id));
         waveJobs.set(b.id, job);
         return send(await job);
+      }
+      case "/native-wave": {
+        if (!account.entitled()) return deny();
+        const wave = nativeWave;
+        if (!nativeStaging || restoring || !wave || b.token !== wave.token) return send(null);
+        const data = await wave.measurement;
+        return send(wave === nativeWave ? data : null);
       }
       case "/wave-detail": {
         if (typeof b.id !== "string") throw Error("Select a track.");

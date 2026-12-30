@@ -34,6 +34,6 @@ cat > "$app/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 cp desktop/brand/Srava.icns "$res/Svara.icns"
-swiftc -module-cache-path "${TMPDIR:-/tmp}/svara-swift" -target "$(uname -m)-apple-macosx14.0" -O desktop/main.swift -o "$app/MacOS/Svara"
+swiftc -module-cache-path "${TMPDIR:-/tmp}/svara-swift" -target "$(uname -m)-apple-macosx14.0" -O desktop/main.swift desktop/audio/MacTransport.swift desktop/audio/MacPCMSource.swift -o "$app/MacOS/Svara"
 codesign --force --sign - "$bundle"
 du -sh "$bundle"

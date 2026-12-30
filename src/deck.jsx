@@ -24,9 +24,9 @@ export function Player() {
     toggle,
     step,
     audio,
+    macTransport,
     setPanel,
     panel,
-    notify,
     look,
     updateLook,
     byId,
@@ -42,18 +42,7 @@ export function Player() {
     const a = audio.current;
     a.volume = volume;
     a.loop = loop && !readOnly;
-  }, [volume, loop, readOnly]);
-  useEffect(() => {
-    const a = audio.current;
-    a.onerror = () => {
-      if (!a.src || readOnly || t?.away) return;
-      if (!a.src.includes("/preview")) {
-        const restart = a.dataset.auto === "true";
-        a.src = "/preview?id=" + t.id;
-        if (restart) a.play().catch(() => {});
-      } else notify("Cannot play this file. Check its location and format.");
-    };
-  }, [t?.id, readOnly, t?.away]);
+  }, [volume, loop, readOnly, macTransport]);
   return (
     <footer
       className="transport-dock"

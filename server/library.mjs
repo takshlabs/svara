@@ -501,7 +501,7 @@ export class Library {
         remove(join(this.dir, "covers", name));
     for (const name of readdirSync(join(this.dir, "audio"))) {
       const path = join(this.dir, "audio", name);
-      const transcode = /^([0-9a-f-]{36})\.m4a$/i.exec(name);
+      const transcode = /^([0-9a-f-]{36})(?:\.alac)?\.m4a$/i.exec(name);
       if (name.endsWith(".part") || name.endsWith(".part.m4a")) remove(path);
       else if (transcode) {
         if (!ids.has(transcode[1])) remove(path);
@@ -522,6 +522,7 @@ export class Library {
     for (const { id, path } of tracks) {
       remove(this.cover(id));
       remove(join(this.dir, "audio", id + ".m4a"));
+      remove(join(this.dir, "audio", id + ".alac.m4a"));
       void this.details.clear(id);
       if (path && managedCopy.test(basename(path)) && trackPathKey(path) === own + basename(path))
         remove(path);
