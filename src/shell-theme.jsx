@@ -38,11 +38,8 @@ function read() {
   try {
     saved = JSON.parse(localStorage.getItem(key) || window.sravaShell || "{}");
   } catch {}
-  const mode = ["legacy", "linear"].includes(saved?.mode)
-    ? saved.mode
-    : __SHELL_DEV__
-      ? "linear"
-      : "legacy";
+  // Keep saved widths and contrast when opening a library from the legacy shell.
+  const mode = "linear";
   const tokens = structuredClone(defaults);
   for (const [name, channels] of Object.entries(bounds)) {
     for (const [channel, [min, max]] of Object.entries(channels)) {
@@ -81,10 +78,9 @@ export function useShellTheme(style) {
       "--ui-base",
       color(base, light ? 1.13 - base.l : base.l),
     );
-    root.style.setProperty(
-      "--ui-accent",
-      color(accent, light ? 1.16 - accent.l : accent.l),
-    );
+    if (!custom && (style === "srava" || style === "srava-light"))
+      root.style.removeProperty("--ui-accent");
+    else root.style.setProperty("--ui-accent", color(accent, light ? 1.16 - accent.l : accent.l));
     root.style.setProperty("--ui-contrast", String(contrast));
     const json = JSON.stringify({ mode, tokens: state.tokens, custom, width });
     try {
@@ -98,7 +94,7 @@ export function useShellTheme(style) {
     });
     // The Windows shell matches its title bar to the page polarity.
     window.chrome?.webview?.postMessage({ type: "shellPreferences", mode, light });
-  }, [mode, tokenKey, custom, light, width]);
+  }, [mode, style, tokenKey, custom, light, width]);
   return {
     linear: mode === "linear",
     mode,
@@ -106,7 +102,6 @@ export function useShellTheme(style) {
     custom,
     width,
     setWidth: (width) => set({ ...state, width }),
-    setMode: (mode) => set({ ...state, mode }),
     setTokens: (tokens) => set({ ...state, tokens, custom: true }),
     setContrast: (contrast) => set({ ...state, tokens: { ...state.tokens, contrast } }),
     resetTokens: () => set({ ...state, tokens: structuredClone(defaults), custom: false }),
@@ -126,10 +121,9 @@ function exportTokens(tokens) {
 }
 
 export function ShellTools({
-  theme: { mode, linear, setMode, tokens, setTokens, setContrast, resetTokens, custom },
+  theme: { tokens, setTokens, setContrast, resetTokens, custom },
 }) {
   const [expanded, expand] = useState(false);
-  const next = linear ? "legacy" : "linear";
   function slider(title, value, [min, max, step], change) {
     return (
       <label key={title}>
@@ -183,13 +177,6 @@ export function ShellTools({
         </section>
       )}
       <div>
-        <button
-          aria-label={"Use " + next + " shell"}
-          title={"Use " + next + " shell"}
-          onClick={() => setMode(next)}
-        >
-          {mode}
-        </button>
         <button
           aria-expanded={expanded}
           aria-label="Token Inspector"

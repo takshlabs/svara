@@ -255,13 +255,6 @@ export function SettingsDialog() {
       </div>
       {section === "Account" ? <AccountSettings /> : section === "Appearance" ? (
         <>
-          <label className="style-font">
-            Window layout
-            <SelectMenu aria-label="Window layout" value={theme.mode} onValueChange={theme.setMode}>
-              <option value="linear">Compact</option>
-              <option value="legacy">Legacy</option>
-            </SelectMenu>
-          </label>
           <Appearance />
           <PlayerSettings />
         </>

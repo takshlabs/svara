@@ -228,25 +228,6 @@
 .shell main > .workspace {
   padding-bottom: 8px;
 }
-.shell > .transport-dock {
-  margin: 0 14px 12px;
-  padding: 0 14px;
-  gap: clamp(6px, 1vw, 16px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  /* Opaque instead of a backdrop blur: the list scrolls under the dock, and a blur repaints every frame. */
-  background: rgba(12, 16, 28, 0.97);
-  backdrop-filter: none;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 12px 32px rgba(15, 23, 42, 0.18);
-  color: #f8fafc;
-  --white: #f8fafc;
-  --control-ink: var(--white);
-  --muted: #aab8cd;
-  --accent: #a5f3fc;
-  --accent-ink: #0f172a;
-}
 .transport-dock .now .art {
   border-radius: var(--radius-control);
   border-color: rgba(255, 255, 255, 0.16);
@@ -631,7 +612,7 @@
 
 @container tracks (min-width: 560px) {
   .table.all-tracks .row {
-    grid-template-columns: 26px minmax(0, 1fr) 42px 36px 61px 32px 44px 120px;
+    grid-template-columns: 26px minmax(0, 1fr) 42px 36px 61px var(--cues-width, 32px) 44px 120px;
   }
   .table.all-tracks .row :is(.col-energy, .energy, .col-cues, .col-duration) {
     display: flex;
@@ -642,7 +623,7 @@
     grid-template-columns: 26px minmax(0, 1fr) 42px 36px 61px minmax(
         58px,
         12%
-      ) 32px 44px 120px;
+      ) var(--cues-width, 32px) 44px 120px;
   }
   .table.all-tracks .row .col-genre {
     display: block;
@@ -654,8 +635,8 @@
 @container tracks (min-width: 820px) {
   .table.all-tracks .row {
     grid-template-columns:
-      26px minmax(0, 1fr) minmax(64px, 12%) 42px 36px 61px
-      minmax(58px, 13%) 32px 44px 120px;
+      26px minmax(0, 1fr) minmax(64px, var(--signal-width, 12%)) 42px 36px 61px
+      minmax(58px, 13%) var(--cues-width, 32px) 44px 120px;
   }
   .table.all-tracks .row .col-signal {
     display: flex;
@@ -665,13 +646,13 @@
 /* Restore dance and RMS when the resized inspector leaves enough room. */
 @container tracks (min-width: 1180px) {
   .table.all-tracks .row {
-    grid-template-columns: 26px minmax(0, 1fr) 12% 42px 36px 61px 72px 13% 32px 44px 120px;
+    grid-template-columns: 26px minmax(0, 1fr) var(--signal-width, 12%) 42px 36px 61px 72px 13% var(--cues-width, 32px) 44px 120px;
   }
   .table.all-tracks .row .col-dance {display:flex}
 }
 @container tracks (min-width: 1400px) {
   .table.all-tracks .row {
-    grid-template-columns: 26px minmax(0, 1fr) 12% 42px 36px 61px 72px 13% 80px 32px 44px 120px;
+    grid-template-columns: 26px minmax(0, 1fr) var(--signal-width, 12%) 42px 36px 61px 72px 13% 80px var(--cues-width, 32px) 44px 120px;
   }
   .table.all-tracks .row .col-db {display:flex}
 }
@@ -682,9 +663,6 @@
 }
 .shell .top {
   margin-inline: calc(-1 * var(--brand-shell-inset, 0px));
-}
-.shell > .transport-dock {
-  margin-inline: calc(14px - var(--brand-shell-inset, 0px));
 }
 :root[data-style] .shell .top .search,
 :root[data-style] .shell .top .status {
@@ -736,11 +714,6 @@
 }
 .transport-dock .dock-wave-stack .wave {
   height: 28px;
-}
-:root[data-style] .shell > .transport-dock {
-  background: rgb(12 16 28 / 90%);
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 12px;
 }
 .inspector .cover-frame .inspector-artwork {
   width: min(100%, clamp(128px, 22vh, 240px));

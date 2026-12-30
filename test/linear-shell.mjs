@@ -42,18 +42,11 @@ try {
   await btn("Skip for now").click();
   await el(".trackrow").waitFor();
   const mode = () => el("html").getAttribute("data-ui-shell");
-  async function selectCompact() {
-    await btn("Settings").click();
-    await page.getByRole("combobox", { name: "Window layout" }).click();
-    await page.getByRole("option", { name: "Compact", exact: true }).click();
-    await btn("Back to app").click();
-  }
   const production = process.env.SRAVA_STANDARD === "1";
-  if (production) {
-    assert.equal(await mode(), "legacy");
-    assert.equal(await page.locator(".shell-tools").count(), 0);
-    await selectCompact();
-  }
+  if (production) assert.equal(await page.locator(".shell-tools").count(), 0);
+  await btn("Settings").click();
+  assert.equal(await page.getByRole("combobox", { name: "Window layout" }).count(), 0);
+  await btn("Back to app").click();
   assert.equal(await mode(), "linear");
   const checkHeader = async () => {
     for (const [sel, h] of [
@@ -65,6 +58,13 @@ try {
       await el(".heading").evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
     );
   };
+  const checkCollectionStatus = async () => {
+    assert.equal(await el(".heading .library-summary").count(), 0);
+    assert.match(await el(".collection-status [role=status]").innerText(), /\d+ tracks?/);
+    const status = await el(".collection-status").boundingBox();
+    const dock = await el(".transport-dock").boundingBox();
+    assert.ok(Math.abs(status.y + status.height - dock.y) <= 1);
+  };
   const shot = async (name) => {
     if (process.env.SHOT)
       await page.screenshot({
@@ -74,6 +74,7 @@ try {
   };
   await page.evaluate(() => document.fonts.ready);
   await checkHeader();
+  await checkCollectionStatus();
   await shot("dark");
   const geometry = () =>
     page.evaluate(() => {
@@ -132,19 +133,13 @@ try {
       () => document.querySelector("audio").currentTime > 0,
     );
     const audio = await el("audio").elementHandle();
-    await btn("Use legacy shell").click();
-    assert.ok(
-      await audio.evaluate(
-        (a) => a === document.querySelector("audio") && !a.paused,
-      ),
-    );
+    assert.equal(await btn("Use legacy shell").count(), 0);
     await audio.evaluate((a) => a.pause());
-    assert.equal(await mode(), "legacy");
-    assert.equal((await el(".top").boundingBox()).height, 44);
+    await page.evaluate(() => localStorage.setItem("srava.shell.v1", JSON.stringify({mode: "legacy", width: 360})));
     await page.reload();
     await el(".trackrow").waitFor();
-    assert.equal(await mode(), "legacy");
-    await btn("Use linear shell").click();
+    assert.equal(await mode(), "linear");
+    assert.equal(await el("html").evaluate(e => e.style.getPropertyValue("--panel-width")), "360px");
   }
   await el(".table").evaluate((e) => (e.scrollTop = 196));
   await btn("Settings").click();
@@ -211,6 +206,12 @@ try {
       .click();
     await page.getByRole("heading", { name }).first().waitFor();
     await checkHeader();
+    if (name === "Track Graph") {
+      await checkCollectionStatus();
+      const header = await el(".heading").boundingBox();
+      const graph = await el(".graph-explorer .explore-main").boundingBox();
+      assert.ok(Math.abs(graph.y - (header.y + header.height) - 12) <= 1);
+    }
     await shot(name.replaceAll(" ", ""));
     if (await el(".shell").evaluate((e) => e.classList.contains("collapsed")))
       await key("Meta+Backslash");

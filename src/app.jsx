@@ -90,7 +90,6 @@ import "./layout.css";
 import "./track-picker.css";
 import "./library-setup.css";
 import "./basket.css";
-import "./brand/theme.css";
 import "./precision.css";
 import "./workspace-polish.css";
 import "./drawers.css";
@@ -106,6 +105,7 @@ import "./inspector.css";
 import "./deck.css";
 import "./cues.css";
 import "./ux.css";
+import "./brand/theme.css";
 import { appearance } from "./appearance.mjs";
 import { loadPoint } from "./cue-standards.mjs";
 const nav = [
@@ -1111,6 +1111,31 @@ function App() {
       </button>
     );
   }
+  const trackCount = (flow?.nodes ?? rows).length;
+  const collectionTotals = (
+    <>
+      <span>{trackCount.toLocaleString()} {trackCount === 1 ? "track" : "tracks"}</span>
+      {flow && <span>{rows.length} on the main path</span>}
+      <span>{total(rows)}</span>
+      {!linear && tempo && <span>{tempo}</span>}
+      {(canvas || (linear && list?.kind === "set")) && (
+        <span title="Average key compatibility for consecutive tracks with known keys on the main path">
+          {linear ? "Flow Score" : "Harmonic flow"} {harmonicFlow}
+        </span>
+      )}
+    </>
+  );
+  const localOnly = page === "all" && tracks.some((t) => t.away) && (
+    <label>
+      <input
+        type="checkbox"
+        checked={!!library.localOnly}
+        disabled={readOnly}
+        onChange={(e) => change({ action: "local-only", value: e.target.checked })}
+      />
+      On this computer
+    </label>
+  );
   const viewHeader = (
     <div className="heading">
       <div className="heading-title">
@@ -1125,34 +1150,8 @@ function App() {
             />
           )}
         </h1>
-        {(linear || (!exploring && page !== "collection")) && (
-          <p className="library-summary">
-            <span>
-              {(flow?.nodes ?? rows).length.toLocaleString()}{" "}
-              {(flow?.nodes ?? rows).length === 1 ? "track" : "tracks"}
-            </span>
-            {flow && <span>{rows.length} on the main path</span>}
-            <span>{total(rows)}</span>
-            {page === "all" && tracks.some((t) => t.away) && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!library.localOnly}
-                  disabled={readOnly}
-                  onChange={(e) =>
-                    change({ action: "local-only", value: e.target.checked })
-                  }
-                />{" "}
-                On this computer
-              </label>
-            )}
-            {!linear && tempo && <span>{tempo}</span>}
-            {(canvas || (linear && list?.kind === "set")) && (
-              <span title="Average key compatibility for consecutive tracks with known keys on the main path">
-                {linear ? "Flow Score" : "Harmonic flow"} {harmonicFlow}
-              </span>
-            )}
-          </p>
+        {!linear && !exploring && page !== "collection" && (
+          <div className="library-summary">{collectionTotals}{localOnly}</div>
         )}
       </div>
       {linear && page === "collection" && (
@@ -1181,7 +1180,7 @@ function App() {
               </Button>
               <Button
                 icon={Plus}
-                onClick={() => setModal({ type: "add", ids: checks })}
+                onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: checks })}
               >
                 Add to
               </Button>
@@ -1288,7 +1287,7 @@ function App() {
                     label="Filters"
                     icon={linear ? ListFilter : SlidersHorizontal}
                     className={numFilters ? "on" : ""}
-                    onClick={() => setModal({ type: "filters" })}
+                    onClick={(e) => setModal({ type: "filters", anchor: e.currentTarget })}
                   >
                     <span>Filters</span>
                     {numFilters ? " (" + numFilters + ")" : ""}
@@ -1355,9 +1354,9 @@ function App() {
                 ) : undefined
               }
               disabled={!rows.length}
-              onClick={() =>
+              onClick={(e) =>
                 setModal({
-                  type: "export",
+                  type: "export", anchor: e.currentTarget,
                   name: title,
                   listId: checks.length ? undefined : list?.id,
                   ids: checks.length ? checks : rows.map((t) => t.id),
@@ -1730,6 +1729,12 @@ function App() {
               </>
             )}
             {basketOpen && <BasketTray close={() => setBasketOpen(false)} />}
+            {linear && loaded && !startupError && page !== "collection" && (
+              <div className="collection-status">
+                <p className="library-summary" role="status">{collectionTotals}</p>
+                {localOnly}
+              </div>
+            )}
           </div>
           <AnimatePresence initial={false}>
             {details && <Inspector key="inspector" trigger={detailsButton} />}

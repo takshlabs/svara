@@ -1,14 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Library,
+  LibraryBig as Library,
   Heart,
   History,
   FolderOpen,
   ChartScatter,
-  Network,
-  Layers,
+  Waypoints as Network,
+  ListMusic as Layers,
   Disc3,
   ListMusic,
+} from "./brand/icons";
+import {
   ChevronLeft,
   ChevronRight,
   X,

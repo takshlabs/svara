@@ -100,8 +100,7 @@
     background: var(--surface-chrome);
     color: var(--ink-primary);
     font:
-      13px Inter,
-      sans-serif;
+      13px var(--face);
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: var(--smoothing);
   }
@@ -135,8 +134,7 @@
     background: none;
     color: var(--ink-nav);
     font:
-      500 12px Inter,
-      sans-serif;
+      500 12px var(--face);
     gap: 5px;
     border-radius: 6px;
     box-shadow: none;
@@ -220,8 +218,7 @@
     flex: 1;
     color: var(--white);
     font:
-      12px Inter,
-      sans-serif;
+      12px var(--face);
   }
   & .shell-tabs {
     display: flex;
@@ -322,7 +319,6 @@
   }
   & .heading-title,
   & .heading-title h1,
-  & .library-summary,
   & .heading .controls {
     display: flex;
     align-items: center;
@@ -345,12 +341,32 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  & .heading .library-summary {
-    font: 11px/16px var(--data-font);
+  & .collection-status {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    min-height: 28px;
+    padding: 4px 16px;
+    border-top: 1px solid var(--border-subtle);
+    background: var(--surface-chrome);
     color: var(--muted);
+  }
+  & .collection-status .library-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    font: 11px/16px var(--data-font);
+    margin: 0;
+  }
+  & .collection-status label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
     white-space: nowrap;
-    min-width: 0;
-    overflow: hidden;
   }
   & .heading .controls {
     gap: 5px;
@@ -363,8 +379,7 @@
     border-radius: 6px;
     padding: 0 8px;
     font:
-      500 12px Inter,
-      sans-serif;
+      500 12px var(--face);
     background: transparent;
     border: 1px solid var(--border-subtle);
     color: var(--white);
@@ -422,7 +437,7 @@
     scrollbar-gutter: stable;
   }
   & .table .row {
-    font-family: Inter, sans-serif;
+    font-family: var(--face);
   }
   & .table :is(.col-bpm, .col-key, .col-db, .col-duration, .col-cues, .num) {
     font-family: var(--data-font);
@@ -453,7 +468,7 @@
     background: color-mix(in srgb, var(--accent) 10%, transparent);
     border: 0;
   }
-  & :is(.workspace-drawer, .transport-dock, .studio-menu, .batch-bar) {
+  & :is(.workspace-drawer, .studio-menu, .batch-bar) {
     background: color-mix(in srgb, var(--surface-elevated) 93%, transparent);
     color: var(--white);
     border-color: var(--border-subtle);
@@ -525,8 +540,7 @@
     box-shadow: none;
     color: var(--ink-nav);
     font:
-      500 12.5px/18px Inter,
-      sans-serif;
+      500 12.5px/18px var(--face);
     text-align: left;
     letter-spacing: 0;
     text-transform: none;
@@ -660,8 +674,8 @@
   }
 }
 @container main-pane (width < 620px) {
-  :root[data-ui-shell="linear"] body #root > .shell .heading .library-summary {
-    display: none;
+  :root[data-ui-shell="linear"] body #root > .shell .collection-status {
+    padding-inline: 8px;
   }
   :root[data-ui-shell="linear"] body #root > .shell main > .heading {
     padding: 0 7px;
@@ -730,8 +744,7 @@
   gap: 6px;
   color: var(--white);
   font:
-    11px Inter,
-    sans-serif;
+    11px var(--face);
 }
 .shell-tools > div,
 .shell-tools section {

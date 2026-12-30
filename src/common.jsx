@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef } from "react";
+import { createContext, useContext, useLayoutEffect, useId, useRef } from "react";
 import {
   Music2,
   Layers,
@@ -206,14 +206,38 @@ export function Track({ t, children, truncationTooltip = false }) {
   );
 }
 export function Modal({ title, children, wide = false, error }) {
-  const { setModal } = useApp();
+  const { setModal, modal, look } = useApp();
+  const anchor = ["srava", "srava-light"].includes(look.style) && modal?.anchor;
   const ref = useRef();
   const pressed = useRef(null);
   const heading = useId();
-  useEffect(() => {
-    ref.current.showModal();
-    return () => ref.current?.close();
-  }, []);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    // Preserve the native focus trap, Escape and backdrop dismissal.
+    function place() {
+      if (!anchor?.isConnected) return;
+      const box = anchor.getBoundingClientRect();
+      const below = innerHeight - box.bottom - 12;
+      const above = box.top - 12;
+      const up = below < dialog.scrollHeight && above > below;
+      dialog.style.maxHeight = Math.max(100, up ? above : below) + "px";
+      dialog.style.left = Math.max(8, Math.min(innerWidth - 8, box.right) - dialog.offsetWidth) + "px";
+      dialog.style.top = (up ? box.top - dialog.offsetHeight - 4 : box.bottom + 4) + "px";
+    }
+    const resize = new ResizeObserver(place);
+    if (anchor?.isConnected) {
+      dialog.dataset.anchored = "";
+      place();
+      resize.observe(dialog);
+      window.addEventListener("resize", place);
+    }
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", place);
+      dialog.close();
+    };
+  }, [anchor]);
   return (
     <dialog
       className={wide ? "wide" : ""}

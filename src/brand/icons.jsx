@@ -1,494 +1,458 @@
-export { Plus, X, ListMusic, Disc3 } from "lucide-react";
-// Interface icons from the Srāva product identity kit.
-function icon(content) {
+// Edition 03 monoline icons. The compact paths simplify the smallest controls.
+function SravaIcon({
+  name,
+  size = 24,
+  opticalGrid = 24,
+  active = false,
+  strokeWidth,
+  className = '',
+  title,
+  ...props
+}) {
+  const isCompact = opticalGrid === 16;
+  const sw = strokeWidth ?? (isCompact ? 1.25 : 1.5);
+  const strokeProps = {
+    stroke: 'currentColor',
+    strokeWidth: sw,
+    strokeLinecap: 'square',
+    strokeLinejoin: 'miter',
+    fill: 'none',
+  };
+
+  const renderGlyph = () => {
+    switch (name) {
+      case 'library':
+        // Leaning vinyl spines on shelf (replaces window grid)
+        return isCompact ? (
+          <>
+            <line x1="5" y1="4" x2="5" y2="20" {...strokeProps} />
+            <line x1="9.5" y1="4" x2="9.5" y2="20" {...strokeProps} />
+            <line x1="14" y1="5" x2="19.5" y2="19.5" {...strokeProps} />
+            <line x1="3" y1="20" x2="21" y2="20" {...strokeProps} />
+          </>
+        ) : (
+          <>
+            <rect x="4" y="4" width="3.5" height="16" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+            <rect x="9.5" y="4" width="3.5" height="16" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+            <path d="M15 5.2L18.4 4L21.5 18.8L18.1 20Z" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+            <line x1="3" y1="20" x2="21.5" y2="20" {...strokeProps} />
+          </>
+        );
+
+      case 'heart':
+        // 45° chamfered bottom facets, zero inner sparkle
+        return (
+          <path
+            d="M12 20L4 12V7L7 4H10L12 6.2L14 4H17L20 7V12L12 20Z"
+            {...strokeProps}
+            fill={active ? 'currentColor' : 'none'}
+          />
+        );
+
+      case 'set':
+        // Three precision stacked horizontal/diamond plates
+        return isCompact ? (
+          <>
+            <path d="M12 4L20 8L12 12L4 8Z" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+            <path d="M4 13L12 17L20 13" {...strokeProps} />
+            <path d="M4 17L12 21L20 17" {...strokeProps} />
+          </>
+        ) : (
+          <>
+            <path d="M12 3.5L20.5 7.5L12 11.5L3.5 7.5Z" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+            <path d="M3.5 12L12 16L20.5 12" {...strokeProps} />
+            <path d="M3.5 16.5L12 20.5L20.5 16.5" {...strokeProps} />
+          </>
+        );
+
+      case 'search':
+        // Open lens, zero center star cutout
+        return (
+          <>
+            <circle cx="10.5" cy="10.5" r={isCompact ? 6 : 6.5} {...strokeProps} />
+            <line x1="15.3" y1="15.3" x2="20" y2="20" {...strokeProps} />
+          </>
+        );
+
+      case 'add':
+        // Crisp single geometric plus (+)
+        return (
+          <>
+            <line x1="12" y1="4.5" x2="12" y2="19.5" {...strokeProps} />
+            <line x1="4.5" y1="12" x2="19.5" y2="12" {...strokeProps} />
+          </>
+        );
+
+      case 'check':
+        return <polyline points="4.5,12.5 9.5,17.5 19.5,6.5" {...strokeProps} />;
+
+      case 'play':
+        // +6% optical right shift inside 24x24 frame (center of mass at x=12 -> shifted ~+1.44px)
+        return (
+          <polygon
+            points="7.8,4.5 19.6,12 7.8,19.5"
+            {...strokeProps}
+            fill={active ? 'currentColor' : 'none'}
+          />
+        );
+
+      case 'pause':
+        return (
+          <>
+            <rect x="6" y="4.5" width="4" height="15" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+            <rect x="14" y="4.5" width="4" height="15" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+          </>
+        );
+
+      case 'next':
+        return (
+          <>
+            <polygon
+              points="5,5 15,12 5,19"
+              {...strokeProps}
+              fill={active ? 'currentColor' : 'none'}
+            />
+            <line x1="18.5" y1="5" x2="18.5" y2="19" {...strokeProps} />
+          </>
+        );
+
+      case 'previous':
+        return (
+          <>
+            <polygon
+              points="19,5 9,12 19,19"
+              {...strokeProps}
+              fill={active ? 'currentColor' : 'none'}
+            />
+            <line x1="5.5" y1="5" x2="5.5" y2="19" {...strokeProps} />
+          </>
+        );
+
+      case 'sort':
+        return (
+          <>
+            <line x1="4" y1="6.5" x2="20" y2="6.5" {...strokeProps} />
+            <line x1="4" y1="12" x2="14.5" y2="12" {...strokeProps} />
+            <line x1="4" y1="17.5" x2="9" y2="17.5" {...strokeProps} />
+          </>
+        );
+
+      case 'up':
+        return (
+          <>
+            <line x1="12" y1="19.5" x2="12" y2="5.5" {...strokeProps} />
+            <polyline points="6,11.5 12,5 18,11.5" {...strokeProps} />
+          </>
+        );
+
+      case 'down':
+        return (
+          <>
+            <line x1="12" y1="4.5" x2="12" y2="18.5" {...strokeProps} />
+            <polyline points="6,12.5 12,19 18,12.5" {...strokeProps} />
+          </>
+        );
+
+      case 'filter':
+        return (
+          <>
+            <line x1="4" y1="8" x2="20" y2="8" {...strokeProps} />
+            <rect x="7" y="5.5" width="4" height="5" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={sw} />
+            <line x1="4" y1="16" x2="20" y2="16" {...strokeProps} />
+            <rect x="13" y="13.5" width="4" height="5" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={sw} />
+          </>
+        );
+
+      case 'close':
+        return (
+          <>
+            <line x1="5.5" y1="5.5" x2="18.5" y2="18.5" {...strokeProps} />
+            <line x1="18.5" y1="5.5" x2="5.5" y2="18.5" {...strokeProps} />
+          </>
+        );
+
+      case 'cue':
+        // Sharp triangular pennant on vertical mast, zero sparkle cutout
+        return (
+          <>
+            <line x1="6.5" y1="4" x2="6.5" y2="20" {...strokeProps} />
+            <polygon
+              points="6.5,4.5 19,9 6.5,13.5"
+              {...strokeProps}
+              fill={active ? 'currentColor' : 'none'}
+            />
+          </>
+        );
+
+      case 'compare':
+        return (
+          <>
+            <circle cx="9.25" cy="12" r="5.5" {...strokeProps} />
+            <circle cx="14.75" cy="12" r="5.5" {...strokeProps} />
+          </>
+        );
+
+      case 'wave':
+        // 5 axis-snapped vertical bars (3 simplified on 16px grid)
+        return isCompact ? (
+          <>
+            <line x1="6" y1="9" x2="6" y2="15" {...strokeProps} />
+            <line x1="12" y1="4" x2="12" y2="20" {...strokeProps} />
+            <line x1="18" y1="8" x2="18" y2="16" {...strokeProps} />
+          </>
+        ) : (
+          <>
+            <line x1="4" y1="10" x2="4" y2="14" {...strokeProps} />
+            <line x1="8" y1="6.5" x2="8" y2="17.5" {...strokeProps} />
+            <line x1="12" y1="3.5" x2="12" y2="20.5" {...strokeProps} />
+            <line x1="16" y1="7" x2="16" y2="17" {...strokeProps} />
+            <line x1="20" y1="10" x2="20" y2="14" {...strokeProps} />
+          </>
+        );
+
+      case 'folder':
+        return (
+          <path
+            d="M3.5 6H9.5L11.5 8.5H20.5V18.5H3.5Z"
+            {...strokeProps}
+            fill={active ? 'currentColor' : 'none'}
+          />
+        );
+
+      case 'grip':
+        // 6 crisp pixel-snapped squares (2x3)
+        return (
+          <>
+            {[8, 16].map((cx) =>
+              [6, 12, 18].map((cy) => (
+                <rect
+                  key={`${cx}-${cy}`}
+                  x={cx - 1.3}
+                  y={cy - 1.3}
+                  width="2.6"
+                  height="2.6"
+                  fill="currentColor"
+                />
+              ))
+            )}
+          </>
+        );
+
+      case 'alert':
+        return (
+          <>
+            <polygon points="12,4 21,19.5 3,19.5" {...strokeProps} />
+            <line x1="12" y1="9.5" x2="12" y2="14" {...strokeProps} />
+            <rect x="11" y="16" width="2" height="2" fill="currentColor" />
+          </>
+        );
+
+      case 'orbit':
+        return (
+          <>
+            <circle cx="12" cy="12" r="3.2" {...strokeProps} fill={active ? 'currentColor' : 'none'} />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="9.5"
+              ry="4.2"
+              transform="rotate(-28 12 12)"
+              {...strokeProps}
+            />
+          </>
+        );
+
+      case 'energy':
+        // Stepped vertical meter / pulse tick (retired snowflake burst)
+        return isCompact ? (
+          <>
+            <line x1="5" y1="19" x2="5" y2="14" {...strokeProps} />
+            <line x1="10" y1="19" x2="10" y2="10" {...strokeProps} />
+            <line x1="15" y1="19" x2="15" y2="5" {...strokeProps} />
+            <line x1="20" y1="19" x2="20" y2="12" {...strokeProps} />
+          </>
+        ) : (
+          <>
+            <line x1="4.5" y1="19" x2="4.5" y2="14.5" {...strokeProps} />
+            <line x1="9.5" y1="19" x2="9.5" y2="9.5" {...strokeProps} />
+            <line x1="14.5" y1="19" x2="14.5" y2="4.5" {...strokeProps} />
+            <line x1="19.5" y1="19" x2="19.5" y2="11.5" {...strokeProps} />
+            <polyline points="3.5,11 9.5,5.5 14.5,10.5 20.5,4.5" {...strokeProps} />
+          </>
+        );
+
+      case 'discovery':
+        // Precision compass / radar reticle (retired 4-point sparkle)
+        return (
+          <>
+            <circle cx="12" cy="12" r="8.5" {...strokeProps} />
+            <polygon
+              points="15.5,8.5 13.5,13.5 8.5,15.5 10.5,10.5"
+              {...strokeProps}
+              fill={active ? 'currentColor' : 'none'}
+            />
+            {!isCompact && (
+              <>
+                <line x1="12" y1="3.5" x2="12" y2="5.5" {...strokeProps} />
+                <line x1="12" y1="18.5" x2="12" y2="20.5" {...strokeProps} />
+              </>
+            )}
+          </>
+        );
+
+      case 'history':
+        return (
+          <>
+            <circle cx="12" cy="12" r="8.5" {...strokeProps} />
+            <polyline points="12,7 12,12 16,14.5" {...strokeProps} />
+          </>
+        );
+
+      case 'volume':
+        return (
+          <>
+            <polygon
+              points="4,9.5 8.5,9.5 13,5.5 13,18.5 8.5,14.5 4,14.5"
+              {...strokeProps}
+              fill={active ? 'currentColor' : 'none'}
+            />
+            <path d="M16.5 9C17.8 10.5 17.8 13.5 16.5 15" {...strokeProps} />
+            {!isCompact && <path d="M19.2 6.5C21.5 9.3 21.5 14.7 19.2 17.5" {...strokeProps} />}
+          </>
+        );
+
+      case 'more':
+        // 3 crisp pixel-snapped squares (retired 4-point star dots)
+        return (
+          <>
+            <rect x="4" y="10.5" width="3" height="3" fill="currentColor" />
+            <rect x="10.5" y="10.5" width="3" height="3" fill="currentColor" />
+            <rect x="17" y="10.5" width="3" height="3" fill="currentColor" />
+          </>
+        );
+
+      case 'settings':
+        // Machined hexagonal nut with clean central bore
+        return (
+          <>
+            <polygon
+              points="12,3.5 19.5,7.8 19.5,16.2 12,20.5 4.5,16.2 4.5,7.8"
+              {...strokeProps}
+              fill={active ? 'currentColor' : 'none'}
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="3.2"
+              stroke={active ? '#0B0C10' : 'currentColor'}
+              strokeWidth={sw}
+              fill="none"
+            />
+          </>
+        );
+
+      case 'mix':
+        return (
+          <>
+            <polyline points="4,7 9,7 15,17 20,17" {...strokeProps} />
+            <polyline points="17.5,14.5 20,17 17.5,19.5" {...strokeProps} />
+            <polyline points="4,17 9,17 11,13.5" {...strokeProps} />
+            <polyline points="13,10.5 15,7 20,7" {...strokeProps} />
+            <polyline points="17.5,4.5 20,7 17.5,9.5" {...strokeProps} />
+          </>
+        );
+
+      case 'loop':
+        return (
+          <>
+            <polyline points="4,11 4,7 19,7" {...strokeProps} />
+            <polyline points="16.5,4.5 19.5,7 16.5,9.5" {...strokeProps} />
+            <polyline points="20,13 20,17 5,17" {...strokeProps} />
+            <polyline points="7.5,14.5 4.5,17 7.5,19.5" {...strokeProps} />
+          </>
+        );
+
+      case 'panel':
+        // 70/30 inspector split frame (removed inner diamond cutout)
+        return (
+          <>
+            <rect x="3" y="5" width="18" height="14" {...strokeProps} />
+            <line x1="15.5" y1="5" x2="15.5" y2="19" {...strokeProps} />
+            {active && <rect x="15.5" y="5" width="5.5" height="14" fill="currentColor" />}
+          </>
+        );
+
+      case 'disc':
+        // Vinyl groove ring + center spindle hole (no star!)
+        return (
+          <>
+            <circle cx="12" cy="12" r="8.5" {...strokeProps} />
+            {!isCompact && (
+              <path d="M7.5 12C7.5 9.5 9.5 7.5 12 7.5" {...strokeProps} strokeOpacity={0.7} />
+            )}
+            <circle cx="12" cy="12" r="2.2" {...strokeProps} fill={active ? '#FF6B47' : 'none'} />
+          </>
+        );
+    }
+  };
+
+  return (
+    <svg
+      {...props}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      className={className}
+      role={title ? 'img' : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+    >
+      {title && <title>{title}</title>}
+      {renderGlyph()}
+    </svg>
+  );
+};
+
+
+function icon(name, active = false) {
   return function BrandIcon({ size = 20, ...props }) {
-    return (
-      <svg
-        viewBox="0 0 24 24"
-        width={size}
-        height={size}
-        aria-hidden="true"
-        {...props}
-      >
-        {content}
-      </svg>
-    );
+    return <SravaIcon name={name} size={size} opticalGrid={size <= 16 ? 16 : 24} active={active} {...props} />;
   };
 }
-export const LibraryBig = icon(
-  <g fill="currentColor" color="currentColor">
-    <g transform="rotate(0.0 12 12)">
-      <path d="M2 2H11V6L6 11H2Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(90.0 12 12)">
-      <path d="M2 2H11V6L6 11H2Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(180.0 12 12)">
-      <path d="M2 2H11V6L6 11H2Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(270.0 12 12)">
-      <path d="M2 2H11V6L6 11H2Z" fillRule="evenodd" />
-    </g>
-    <path d="M12 7L17 12L12 17L7 12Z" fillRule="evenodd" />
-  </g>,
-);
-export const ChartScatter = icon(
-  <g fill="currentColor" color="currentColor">
-    <path
-      d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-      fillRule="evenodd"
-    />
-    <g transform="translate(0.5 0.5) scale(0.3333333333333333)">
-      <path
-        d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-        fillRule="evenodd"
-      />
-    </g>
-    <g transform="translate(15.5 15.5) scale(0.3333333333333333)">
-      <path
-        d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-        fillRule="evenodd"
-      />
-    </g>
-    <ellipse
-      transform="rotate(0 12 12)"
-      cx="12"
-      cy="12"
-      rx="9"
-      ry="9"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.2"
-    />
-  </g>,
-);
-export const History = icon(
-  <g fill="currentColor" color="currentColor">
-    <ellipse
-      transform="rotate(0 12 12)"
-      cx="12"
-      cy="12"
-      rx="9.5"
-      ry="9.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    />
-    <path d="M11 5H13V11L18 14L16 17L11 13Z" fillRule="evenodd" />
-  </g>,
-);
-
-export const Search = icon(
-  <g fill="currentColor" color="currentColor">
-    <ellipse
-      transform="rotate(0 10 10)"
-      cx="10"
-      cy="10"
-      rx="7.7"
-      ry="7.7"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-    />
-    <g transform="translate(3.5 3.5) scale(0.5416666666666666)">
-      <path
-        d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-        fillRule="evenodd"
-      />
-    </g>
-    <path d="M14 17L17 14L23 20L20 23Z" fillRule="evenodd" />
-  </g>,
-);
-export const Settings = icon(
-  <g fill="currentColor" color="currentColor">
-    <g transform="rotate(0.0 12 12)">
-      <path d="M9 2H15L16 6L14 8H10L8 6Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(60.0 12 12)">
-      <path d="M9 2H15L16 6L14 8H10L8 6Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(120.0 12 12)">
-      <path d="M9 2H15L16 6L14 8H10L8 6Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(180.0 12 12)">
-      <path d="M9 2H15L16 6L14 8H10L8 6Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(240.0 12 12)">
-      <path d="M9 2H15L16 6L14 8H10L8 6Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(300.0 12 12)">
-      <path d="M9 2H15L16 6L14 8H10L8 6Z" fillRule="evenodd" />
-    </g>
-    <ellipse
-      transform="rotate(0 12 12)"
-      cx="12"
-      cy="12"
-      rx="5"
-      ry="5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.6"
-    />
-  </g>,
-);
-export const PanelLeft = icon(
-  <g fill="currentColor" color="currentColor">
-    <path
-      d="M1 3H13V21H5L1 17ZM15 3H23V21H15ZM19 7L16 12L19 17L22 12Z"
-      fillRule="evenodd"
-    />
-  </g>,
-);
-
-export const Play = icon(
-  <g fill="currentColor" color="currentColor">
-    <path d="M4 2L21 12L4 22V15L10 12L4 9Z" fillRule="evenodd" />
-    <path d="M3 10L7 12L3 14Z" fillRule="evenodd" />
-  </g>,
-);
-export const Pause = icon(
-  <g fill="currentColor" color="currentColor">
-    <g transform="rotate(0.0 12 12)">
-      <path d="M4 3H10V17L6 21H4Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(180.0 12 12)">
-      <path d="M4 3H10V17L6 21H4Z" fillRule="evenodd" />
-    </g>
-  </g>,
-);
-export const SkipBack = icon(
-  <g fill="currentColor" color="currentColor">
-    <g transform="rotate(180 12 12)">
-      <path d="M2 4L13 12L2 20ZM14 4H21V16L17 20H14Z" fillRule="evenodd" />
-    </g>
-  </g>,
-);
-export const SkipForward = icon(
-  <g fill="currentColor" color="currentColor">
-    <path d="M2 4L13 12L2 20ZM14 4H21V16L17 20H14Z" fillRule="evenodd" />
-  </g>,
-);
-export const Volume2 = icon(
-  <g fill="currentColor" color="currentColor">
-    <path
-      d="M1 9H5L12 3V21L5 15H1ZM14 8Q21 12 14 16V13L15 12L14 11ZM17 4Q29 12 17 20L16 18Q25 12 16 6Z"
-      fillRule="evenodd"
-    />
-  </g>,
-);
-export const Repeat = icon(
-  <g fill="currentColor" color="currentColor">
-    <g transform="rotate(0.0 12 12)">
-      <path d="M2 13V9L6 5H14V2L21 7L14 12V9H7L5 11V13Z" fillRule="evenodd" />
-    </g>
-    <g transform="rotate(180.0 12 12)">
-      <path d="M2 13V9L6 5H14V2L21 7L14 12V9H7L5 11V13Z" fillRule="evenodd" />
-    </g>
-  </g>,
-);
-export const Heart = icon(
-  <g fill="currentColor" color="currentColor">
-    <path
-      d="M12 22L2 12V6L5.5 2.5H9L12 6L15 2.5H18.5L22 6V12ZM12 7Q11 11 7 12Q11 13 12 17Q13 13 17 12Q13 11 12 7"
-      fillRule="evenodd"
-    />
-  </g>,
-);
-
-export const Check = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M1 12L5 8L10 13L8 18ZM9 19L11 14L20 4L23 7L12 20Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-
-
-export const Compare = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <ellipse
-        transform="rotate(-25 8.5 12)"
-        cx="8.5"
-        cy="12"
-        rx="6.8"
-        ry="8"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <ellipse
-        transform="rotate(25 15.5 12)"
-        cx="15.5"
-        cy="12"
-        rx="6.8"
-        ry="8"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <g transform="translate(7.0 7.0) scale(0.4166666666666667)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-    </g>
-  </g>,
-);
-
-export const Flag = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path d="M3 2H6V22H3ZM8 2L22 8L8 14Z" fillRule="evenodd" />
-      <g transform="translate(11.0 12.0) scale(0.4166666666666667)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-    </g>
-  </g>,
-);
-
-
-
-export const Waypoints = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <ellipse
-        transform="rotate(-22 12 12)"
-        cx="12"
-        cy="12"
-        rx="11"
-        ry="4.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.55"
-      />
-      <ellipse
-        transform="rotate(0 12 12)"
-        cx="12"
-        cy="12"
-        rx="8"
-        ry="8"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.55"
-      />
-      <g transform="translate(5.5 5.5) scale(0.5416666666666666)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-    </g>
-  </g>,
-);
-
-export const ArrowDown = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M1 11L12 22L23 11H17L12 16L7 11ZM9 10L12 13L15 10V2H9Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-export const Zap = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <g transform="rotate(0.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(45.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(90.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(135.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(180.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(225.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(270.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(315.0 12 12)">
-        <path d="M10 6L12 0L14 6L12 10Z" fillRule="evenodd" />
-      </g>
-      <circle cx="12" cy="12" r="2" />
-    </g>
-  </g>,
-);
-
-export const SlidersHorizontal = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <g transform="rotate(0.0 12 12)">
-        <path d="M2 6H6L9 3L12 6H22V8H12L9 11L6 8H2Z" fillRule="evenodd" />
-      </g>
-      <g transform="rotate(180.0 12 12)">
-        <path d="M2 6H6L9 3L12 6H22V8H12L9 11L6 8H2Z" fillRule="evenodd" />
-      </g>
-    </g>
-  </g>,
-);
-
-export const FolderOpen = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M2 4H10L13 7H22V9H2ZM2 11H22V17L19 20H2ZM14 15L17 17L20 15L17 13Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-export const GripVertical = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <g transform="translate(4.3 1.2999999999999998) scale(0.30833333333333335)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-      <g transform="translate(4.3 8.3) scale(0.30833333333333335)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-      <g transform="translate(4.3 15.3) scale(0.30833333333333335)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-      <g transform="translate(12.3 1.2999999999999998) scale(0.30833333333333335)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-      <g transform="translate(12.3 8.3) scale(0.30833333333333335)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-      <g transform="translate(12.3 15.3) scale(0.30833333333333335)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-    </g>
-  </g>,
-);
-
-export const TriangleAlert = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M12 1L23 21H1ZM12 6L10 12L12 15L14 12ZM12 16L10.5 17.5L12 19L13.5 17.5Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-export const Shuffle = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M1 4H6L16 16V13L23 18L16 23V20H14ZM1 16H5L8 13L10 16L6 20H1ZM11 8L14 4H16V1L23 6L16 11V8L14 11Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-export const MoreHorizontal = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <g transform="translate(-0.25 7.75) scale(0.3541666666666667)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-      <g transform="translate(7.75 7.75) scale(0.3541666666666667)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-      <g transform="translate(15.75 7.75) scale(0.3541666666666667)">
-        <path
-          d="M12 1Q13.5 10.5 23 12Q13.5 13.5 12 23Q10.5 13.5 1 12Q10.5 10.5 12 1Z"
-          fillRule="evenodd"
-        />
-      </g>
-    </g>
-  </g>,
-);
-
-export const ArrowUp = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M1 13L12 2L23 13H17L12 8L7 13ZM9 14L12 11L15 14V22H9Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-export const ArrowUpDown = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M3 4H21L18 8H3ZM3 10H16L13 14H3ZM3 16H11L8 20H3Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-export const AudioLines = icon(
-  <g transform="translate(0 0) scale(1.0)">
-    <g fill="currentColor" color="currentColor">
-      <path
-        d="M1 12L5 6L8 12L5 18ZM8 12L12 1L16 12L12 23ZM16 12L19 6L23 12L19 18Z"
-        fillRule="evenodd"
-      />
-    </g>
-  </g>,
-);
-
-// A hot cue flag (stem and lettered flag, as on the player lane) with a plus.
-export const CueAdd = icon(
-  <g fill="currentColor" color="currentColor">
-    <path
-      d="M4 2H6.5V22H4ZM6.5 2H14A2.5 2.5 0 0 1 16.5 4.5V8.5A2.5 2.5 0 0 1 14 11H6.5ZM17 13H19.5V16H22.5V18.5H19.5V21.5H17V18.5H14V16H17Z"
-      fillRule="evenodd"
-    />
-  </g>,
-);
-
+export const LibraryBig = icon("library");
+export const ChartScatter = icon("discovery");
+export const History = icon("history");
+export const Search = icon("search");
+export const Settings = icon("settings");
+export const PanelLeft = icon("panel");
+export const Play = icon("play", true);
+export const Pause = icon("pause", true);
+export const SkipBack = icon("previous", true);
+export const SkipForward = icon("next", true);
+export const Volume2 = icon("volume");
+export const Repeat = icon("loop");
+export const Heart = icon("heart");
+export const Check = icon("check");
+export const Compare = icon("compare");
+export const Flag = icon("cue");
+export const Waypoints = icon("orbit");
+export const ArrowDown = icon("down");
+export const Zap = icon("energy");
+export const SlidersHorizontal = icon("filter");
+export const FolderOpen = icon("folder");
+export const GripVertical = icon("grip");
+export const TriangleAlert = icon("alert");
+export const Shuffle = icon("mix");
+export const MoreHorizontal = icon("more");
+export const ArrowUp = icon("up");
+export const ArrowUpDown = icon("sort");
+export const AudioLines = icon("wave");
+export const Plus = icon("add");
+export const X = icon("close");
+export const Disc3 = icon("disc");
+export const ListMusic = icon("set");
 export const Folder = FolderOpen;
 export const PanelRight = PanelLeft;
+export function CueAdd(props) {
+  return <Flag {...props} />;
+}

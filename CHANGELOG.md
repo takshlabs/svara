@@ -4,6 +4,21 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
+### Changed
+
+- Compact is the default layout. The previous layout stays hidden. Saved panel widths still apply.
+- Srāva and Srāva Light use the Edition 03 colors, symbols, surface textures, and dividers. Bricolage Grotesque is the default interface font. Azeret Mono shows track data.
+- The player spans the window. On narrow screens, the waveforms move below the controls.
+- The track table, grid, inspector, and Track Graph use the new visual style. Track totals appear in the status bar above the player. Track Graph panels have a consistent inset and gap. Filters, export options, and set menus open beside their controls.
+- Sample tracks and tracks without cover art use [contour artwork](src/brand/README.md). Existing covers stay in place.
+
+### Fixed
+
+- Hold the close-up waveform to pause playback. Drag to preview a new position. Release to seek once and restore the previous playback state. Press Escape to cancel the drag.
+- The close-up waveform and beat grid move together between pixels. A track change cancels pending waveform requests.
+
 ## [0.8.5] - 2026-12-30
 
 ### Added
@@ -35,6 +50,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 - Added the resizable track inspector, live cue controls, and compact window layout.
 
-[Unreleased]: https://github.com/takshlabs/svara/compare/v0.8.5...main
+[Unreleased]: https://github.com/takshlabs/svara/compare/v0.9.0...main
+[0.9.0]: https://github.com/takshlabs/svara/tree/v0.9.0
 [0.8.5]: https://github.com/takshlabs/svara/tree/v0.8.5
 [0.8.1]: https://github.com/takshlabs/svara/tree/0.8.1

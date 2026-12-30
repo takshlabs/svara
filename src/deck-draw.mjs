@@ -1,5 +1,4 @@
-// Canvas drawing for the player lanes (src/lanes.jsx). Every coordinate is a whole device pixel, so lines stay sharp
-// at any zoom and the grid never shimmers against the waveform. Nothing here touches React.
+// The grid and cached waveform tiles share one fractional origin in device pixels.
 import { bandRgb, THREE_BAND } from "./wave-colors.mjs";
 import { barBeatAt, beatsBetween } from "./beatgrid.mjs";
 import { cueRgb, inkOn, isHot, isLoop, rgbCss, slotLetter } from "./cue-standards.mjs";
@@ -193,7 +192,7 @@ export function drawLane(g, f) {
   g.globalAlpha = 1;
   g.clearRect(0, 0, W, H);
   if (!(pps > 0)) return [];
-  const X = (time) => Math.floor(time * pps) - origin;
+  const X = (time) => time * pps - origin;
   const from = origin / pps,
     to = (origin + W) / pps;
   const start = Math.max(0, X(0)),
@@ -228,7 +227,7 @@ export function drawLane(g, f) {
 
   if (f.tile && end > start) {
     const first = Math.floor((origin + start) / TILE),
-      last = Math.floor((origin + end - 1) / TILE);
+      last = Math.ceil((origin + end) / TILE) - 1;
     for (let i = first; i <= last; i++) {
       const tile = f.tile(i);
       if (tile) g.drawImage(tile, i * TILE - origin, 0);

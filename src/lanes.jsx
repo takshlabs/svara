@@ -66,25 +66,23 @@ function useLaneData(t, readOnly, macTransport) {
         for (const type of ["loadedmetadata", "emptied"]) macTransport.removeEventListener(type, refresh);
       };
     }
-    let stale = false,
-      detailed = false;
-    api("wave", { id: t.id, rgb: true })
+    const request = new AbortController();
+    let detailed = false;
+    api("wave", { id: t.id, rgb: true }, request.signal)
       .then((w) => {
-        if (!stale && !detailed) setSource({ rgb: w?.rgb ? readWave(w.rgb) : null, wave: w?.wave });
+        if (!request.signal.aborted && !detailed) setSource({ id: t.id, rgb: w?.rgb ? readWave(w.rgb) : null, wave: w?.wave });
       })
       .catch(() => {});
     // Only tracks with audio on this computer have a detail measurement.
     if (!readOnly && (t.path || t.demo))
-      api("wave-detail", { id: t.id })
+      api("wave-detail", { id: t.id }, request.signal)
         .then((d) => {
-          if (stale || !d?.data) return;
+          if (request.signal.aborted || !d?.data) return;
           detailed = true;
-          setSource({ detail: { rate: d.rate, bytes: readWave(d.data) } });
+          setSource({ id: t.id, detail: { rate: d.rate, bytes: readWave(d.data) } });
         })
         .catch(() => {});
-    return () => {
-      stale = true;
-    };
+    return () => request.abort();
   }, [t?.id, t?.path, t?.demo, t?.away, readOnly, macTransport]);
   // The 96-column summary that comes with the track is the last resort: too coarse for the moving lane.
   const overview = t?.rgbOverview;
@@ -93,7 +91,7 @@ function useLaneData(t, readOnly, macTransport) {
       const current = source.id === t?.id ? source : {};
       return { data: laneData(current, 0), frames: current.frames };
     }
-    const legacy = source.detail || source.rgb?.length || source.wave?.length
+    const legacy = source.id === t?.id && (source.detail || source.rgb?.length || source.wave?.length)
       ? source : { rgb: overview ? readWave(overview) : null };
     return { data: laneData(legacy, t?.duration) };
   }, [source, overview, t?.duration, t?.id, macTransport]);
@@ -139,6 +137,7 @@ function createEngine(nodes, audio) {
   // The audio clock, smoothed: some engines report the position in steps, and the lane must never step back.
   function now() {
     if (!loaded()) return 0;
+    if (drag) return drag.time;
     const a = audio.current;
     const raw = a.currentTime || 0,
       at = performance.now();
@@ -281,11 +280,10 @@ function createEngine(nodes, audio) {
 
   function laneTip() {
     if (hover == null) return;
-    const box = lane.getBoundingClientRect();
-    const time = (hover * size.dpr + geometry.origin) / geometry.pps;
+    const time = (hover.x * size.dpr + geometry.origin) / geometry.pps;
     if (time < 0 || time > duration()) return hideTip();
     const position = barBeatLabel(barBeatAt(s.grid, time));
-    placeTip(box.left + hover, box.top, clock(time) + (position ? " · " + position : ""));
+    placeTip(hover.clientX, hover.top, clock(time) + (position ? " · " + position : ""));
   }
 
   function draw() {
@@ -303,7 +301,7 @@ function createEngine(nodes, audio) {
     const meter = first?.meter || 4;
     pps = size.w / ((s.span * meter * 60) / reference);
     const needle = Math.round(size.w * s.needle);
-    const origin = Math.floor(time * pps) - needle;
+    const origin = time * pps - needle;
     const tiles_ = [s.dataId, pps.toFixed(6), size.h, s.mode, colors.light, colors.ink].join("|");
     if (tiles_ !== tileKey) {
       tiles.clear();
@@ -324,7 +322,7 @@ function createEngine(nodes, audio) {
       meter,
       cues,
       cueMode: s.cueMode,
-      hover: hover == null || drag ? null : Math.round(hover * size.dpr),
+      hover: hover == null || drag ? null : Math.round(hover.x * size.dpr),
       dataFont: colors.dataFont,
       uiFont: colors.uiFont,
       tile: s.data ? tile : null,
@@ -361,14 +359,16 @@ function createEngine(nodes, audio) {
     return null;
   }
 
-  function setPosition(time) {
-    if (!loaded()) return;
+  function bounded(time) {
     const frames = s.frames;
-    const target = frames
+    return frames
       ? clamp(Math.round(time * frames.sampleRate), 0, frames.totalFrames - 1) / frames.sampleRate
       : clamp(time, 0, Math.max(0, duration() - 0.001));
-    if (audio.current.native && !frames) return;
-    s.tools.seekTo(s.t, target);
+  }
+
+  function setPosition(time) {
+    if (drag || !loaded() || (audio.current.native && !s.frames)) return;
+    s.tools.seekTo(s.t, bounded(time));
     invalidate();
   }
 
@@ -395,64 +395,100 @@ function createEngine(nodes, audio) {
     listeners.push(() => node.removeEventListener(type, handler, options));
   };
 
+  // The pointer owns the displayed clock until release. Seeking on every move
+  // would restart the decoder and the native output queue on each event.
   on(lane, "pointerdown", (e) => {
-    if (e.button !== 0 || !s.t) return;
+    if (e.button !== 0 || e.ctrlKey || drag || overDrag != null || !loaded() || !duration()) return;
     const { x, y } = point(e, lane);
     const hit = hitAt(x, y);
-    drag = { id: e.pointerId, x0: e.clientX, moved: false, hit, start: geometry.now, cue: hit && s.cues[hit.index] };
+    const a = audio.current;
+    const resume = !a.paused;
     lane.setPointerCapture(e.pointerId);
+    a.dataset.auto = "false";
+    a.pause();
+    const start = a.currentTime;
+    drag = {
+      id: e.pointerId, x0: e.clientX, perPixel: size.dpr / geometry.pps,
+      moved: false, hit, cue: hit && s.cues[hit.index], start, time: start, resume,
+    };
+    hover = null;
+    lane.style.cursor = "grabbing";
     hideTip();
+    invalidate();
   });
-  on(lane, "pointermove", (e) => {
-    const { x, y } = point(e, lane);
-    if (!drag) {
-      hover = e.pointerType === "touch" ? null : x;
-      const hit = hitAt(x, y);
-      lane.style.cursor = hit ? (s.editable ? "grab" : "pointer") : "";
-      if (hit) {
-        const cue = s.cues[hit.index];
-        lane.title = cue ? cueTitleText(cue) : "";
-      } else lane.title = "";
-      invalidate();
-      return;
-    }
-    if (e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x0;
+
+  function moveGrab(clientX) {
+    const dx = clientX - drag.x0;
     if (!drag.moved && Math.abs(dx) < 3) return;
     drag.moved = true;
-    const perPixel = size.dpr / geometry.pps;
     if (drag.hit) {
       if (!s.editable || !drag.cue) return;
-      lane.style.cursor = "grabbing";
-      const time = s.tools.snap(s.t, drag.cue.time + dx * perPixel);
+      const time = s.tools.snap(s.t, drag.cue.time + dx * drag.perPixel);
       preview = { index: drag.hit.index, time, base: s.t.cues };
-      invalidate();
-    } else setPosition(drag.start - dx * perPixel);
+    } else drag.time = bounded(drag.start - dx * drag.perPixel);
+    invalidate();
+  }
+
+  on(lane, "pointermove", (e) => {
+    if (drag) {
+      if (drag.id === e.pointerId) moveGrab(e.clientX);
+      return;
+    }
+    const { x, y, box } = point(e, lane);
+    hover = e.pointerType === "touch" ? null : { x, clientX: e.clientX, top: box.top };
+    const hit = hitAt(x, y);
+    const cue = hit && s.cues[hit.index];
+    lane.style.cursor = hit && !s.editable ? "pointer" : "grab";
+    lane.title = cue ? cueTitleText(cue) : "";
+    invalidate();
   });
-  const release = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
+
+  function finishGrab(commit, allowResume = true) {
     const done = drag;
+    if (!done) return;
     drag = null;
+    if (lane.hasPointerCapture(done.id)) lane.releasePointerCapture(done.id);
     lane.style.cursor = "";
-    if (done.hit && done.cue) {
-      if (done.moved && preview && s.editable) {
-        const { index, time } = preview;
-        Promise.resolve(s.tools.moveCue(s.t, index, time))
-          .then((result) => {
-            if (result == null) preview = null;
-          })
-          .catch(() => (preview = null))
-          .finally(invalidate);
-      } else if (!done.moved) s.tools.jump(s.t, done.cue);
+    clockState.id = "";
+    if (!commit) preview = null;
+    if (loaded()) {
+      if (commit && done.hit && done.cue) {
+        if (done.moved && preview && s.editable) {
+          const pending = preview;
+          Promise.resolve(s.tools.moveCue(s.t, pending.index, pending.time))
+            .catch(() => null)
+            .then((result) => {
+              if (result == null && preview === pending) preview = null;
+              invalidate();
+            });
+        } else if (!done.moved) s.tools.jump(s.t, done.cue, false);
+      } else if (commit && done.moved && !done.hit) setPosition(done.time);
+      if (allowResume && done.resume && audio.current.paused) s.resume(s.t);
     }
     invalidate();
-  };
-  on(lane, "pointerup", release);
-  on(lane, "pointercancel", (e) => {
+  }
+  on(lane, "pointerup", (e) => {
     if (drag?.id !== e.pointerId) return;
-    drag = null;
-    preview = null;
-    invalidate();
+    moveGrab(e.clientX);
+    finishGrab(true);
+  });
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    on(lane, type, (e) => {
+      if (drag?.id === e.pointerId) finishGrab(false);
+    });
+  }
+  on(window, "blur", () => finishGrab(false, false));
+  on(window, "keydown", e => {
+    if (!drag) return;
+    if (e.key === "Escape") finishGrab(false);
+    if (["Escape", " ", "Home", "End", "PageUp", "PageDown", "ArrowLeft", "ArrowRight"].includes(e.key))
+      e.preventDefault();
+  }, true);
+  on(audio.current, "play", () => {
+    if (drag && loaded()) {
+      audio.current.dataset.auto = "false";
+      audio.current.pause();
+    }
   });
   on(lane, "pointerleave", () => {
     hover = null;
@@ -473,6 +509,7 @@ function createEngine(nodes, audio) {
     (e) => {
       if (!s.t) return;
       e.preventDefault();
+      if (drag) return;
       const delta = (e.deltaMode === 1 ? 40 : 1) * (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
       if (e.ctrlKey || e.metaKey) {
         zoomWheel += delta;
@@ -499,7 +536,7 @@ function createEngine(nodes, audio) {
     else s.tools.seekTo(s.t, time);
   }
   on(overview, "pointerdown", (e) => {
-    if (e.button !== 0 || !(duration() > 0)) return;
+    if (e.button !== 0 || drag || overDrag != null || !(duration() > 0)) return;
     overDrag = e.pointerId;
     overview.setPointerCapture(e.pointerId);
     seekOverview(e);
@@ -521,6 +558,7 @@ function createEngine(nodes, audio) {
   };
   on(overview, "pointerup", overEnd);
   on(overview, "pointercancel", overEnd);
+  on(overview, "lostpointercapture", overEnd);
   on(overview, "pointerleave", hideTip);
 
   for (const type of ["play", "playing", "pause", "seeked", "seeking", "timeupdate", "loadedmetadata", "emptied", "ratechange"])
@@ -533,6 +571,8 @@ function createEngine(nodes, audio) {
       const width = box ? box.inlineSize : Math.round(entry.contentRect.width * size.dpr);
       const height = box ? box.blockSize : Math.round(entry.contentRect.height * size.dpr);
       if (entry.target === lane) {
+        if (hover) hideTip();
+        hover = null;
         size.w = lane.width = width;
         size.h = lane.height = height;
       } else {
@@ -564,10 +604,12 @@ function createEngine(nodes, audio) {
       const track = next.t?.id !== s.t?.id;
       // A new style reaches the root after this layout effect: read its colors on the next frame.
       const themed = next.themeKey !== s.themeKey;
+      if (track) finishGrab(false, false);
       Object.assign(s, next);
       if (track) {
         preview = null;
-        drag = null;
+        overDrag = null;
+        wheel = zoomWheel = 0;
         hover = null;
         hideTip();
       }
@@ -579,7 +621,7 @@ function createEngine(nodes, audio) {
       else draw();
     },
     key(e) {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (drag || e.altKey || e.ctrlKey || e.metaKey) return;
       const step = {
         ArrowLeft: [-1, e.shiftKey ? "bar" : "beat"],
         ArrowRight: [1, e.shiftKey ? "bar" : "beat"],
@@ -724,7 +766,7 @@ function GridEditor({ t, close, anchor }) {
 
 // The scrub area (readouts and lanes) and the tempo readout, for the transport dock.
 export function Deck({ t }) {
-  const { audio, look, updateLook, readOnly, requestWaveform, theme, gridOpen, setGridOpen, macTransport } = useApp();
+  const { audio, toggle, look, updateLook, readOnly, requestWaveform, theme, gridOpen, setGridOpen, macTransport } = useApp();
   const tools = useCueTools();
   const { data, frames } = useLaneData(t, readOnly, macTransport);
   const duration = macTransport ? (frames ? frames.totalFrames / frames.sampleRate : 0) : t.duration;
@@ -773,6 +815,7 @@ export function Deck({ t }) {
       quantize: look.quantize !== false,
       editable: tools.canEdit(t),
       tools,
+      resume: toggle,
       themeKey,
       overviewStamp: [dataStamp.current.id, duration, mode, look.cueColors, themeKey].join("|") + "|" + cuesKey(cues),
     });
@@ -802,6 +845,7 @@ export function Deck({ t }) {
             tabIndex={0}
             role="slider"
             aria-label="Track position"
+            aria-description="Hold to pause. Drag to change the position. Release to continue. Press Escape to cancel."
             aria-valuemin={0}
             aria-valuemax={Math.round(duration || 0)}
             aria-valuenow={0}

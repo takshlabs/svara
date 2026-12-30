@@ -144,7 +144,35 @@ export async function checkStudio(tracks, expectedWave) {
       const s = await nativeState();
       return s.playing && s.frame >= 3894030 && s.frame < 3894030 + 8820;
     }, "Rapid seeks did not land at the final target.");
-    button("Pause").click();
+    const surface = lane();
+    const box = surface.getBoundingClientRect();
+    function hold(type, dx) {
+      surface.dispatchEvent(new PointerEvent(type, {
+        button: 0, pointerId: 2, bubbles: true,
+        clientX: box.left + 0.54 * box.width + dx, clientY: box.top + 0.6 * box.height,
+      }));
+    }
+    surface.setPointerCapture = () => {};
+    try {
+      hold("pointerdown", 0);
+      const frozen = await waitFor(async () => {
+        const s = await nativeState();
+        return !s.playing && s.frame;
+      }, "The hold did not pause the native engine.");
+      await sleep(250);
+      hold("pointermove", -40);
+      await sleep(150);
+      const dragged = await nativeState();
+      if (dragged.playing || dragged.frame !== frozen) throw Error("The engine moved before release.");
+      hold("pointerup", -40);
+      await waitFor(async () => {
+        const s = await nativeState();
+        return s.playing && s.frame > frozen + 2048;
+      }, "The engine did not resume after release.");
+    } finally {
+      delete surface.setPointerCapture;
+    }
+    (await waitFor(() => button("Pause"), "The deck did not resume.")).click();
     await waitFor(() => button("Play"), "The deck did not stop after rapid seeks.");
   }
 

@@ -25,7 +25,7 @@ const colors = {
   other: "var(--secondary)",
 };
 
-function graphNodes(candidates, width, height) {
+function graphNodes(candidates, width, height, radar) {
   const cx = width / 2,
     cy = height / 2;
   const compact = width <= 600;
@@ -40,6 +40,13 @@ function graphNodes(candidates, width, height) {
     const slot = compact ? Math.round((order * 8) / candidates.length) : order;
     const angle =
       (slot * 2 * Math.PI) / (compact ? 8 : candidates.length) - Math.PI / 2;
+    // The same three radii are used to paint the tempo guides.
+    if (radar && !compact) {
+      const edge = Math.max(1, Math.min(cx - 120, cy - 48));
+      const shift = Math.abs(candidate.shift ?? 0.05);
+      const ratio = 0.58 + 0.42 * Math.min(1, shift / 0.05);
+      return { candidate, x: cx + Math.cos(angle) * edge * ratio, y: cy + Math.sin(angle) * edge * ratio };
+    }
     const radius = 0.81 + (0.19 * (100 - candidate.score)) / 100;
     const horizontal = Math.cos(angle);
     const vertical = Math.sin(angle);
@@ -63,17 +70,18 @@ function beamBetween(cx, cy, x, y) {
   };
 }
 
-function drawNetwork(c, width, height, nodes, active, hover) {
+function drawNetwork(c, width, height, nodes, active, hover, radar) {
   const { accent, success, secondary, ink } = canvasPalette();
   const palette = { same: accent, compatible: success, other: secondary };
   const cx = width / 2,
     cy = height / 2;
   c.setLineDash([2, 4]);
-  const edge = Math.min(cx, cy);
-  for (const [ratio, color] of [
+  const edge = radar && width > 600 ? Math.max(1, Math.min(cx - 120, cy - 48)) : Math.min(cx, cy);
+  const rings = radar ? [[0.58, accent + "40"], [0.748, ink + "28"], [1, ink + "22"]] : [
     [0.48, accent + "55"],
     [0.82, ink + "32"],
-  ]) {
+  ];
+  for (const [ratio, color] of rings) {
     c.beginPath();
     c.arc(cx, cy, edge * ratio, 0, Math.PI * 2);
     c.strokeStyle = color;
@@ -82,16 +90,16 @@ function drawNetwork(c, width, height, nodes, active, hover) {
   c.setLineDash([]);
   for (const { candidate, x, y } of nodes) {
     const id = candidate.track.id;
-    const color = palette[relation(candidate)];
-    c.lineWidth = id === hover ? 1.5 : 1;
-    c.strokeStyle = color + (id === hover ? "ef" : "62");
+    const color = radar && id === active ? getComputedStyle(c.canvas).getPropertyValue("--cue-ink").trim() : palette[relation(candidate)];
+    c.lineWidth = id === hover || (radar && id === active) ? 1.5 : 1;
+    c.strokeStyle = color + (id === hover || (radar && id === active) ? "ef" : "62");
     c.beginPath();
     c.moveTo(cx, cy);
     c.lineTo(x, y);
     c.stroke();
   }
   const selected = nodes.find(({ candidate }) => candidate.track.id === active);
-  if (selected) {
+  if (selected && !radar) {
     const { x, y } = selected;
     const { controlX, controlY } = beamBetween(cx, cy, x, y);
     c.beginPath();
@@ -141,7 +149,8 @@ export function TrackGraph({ rows }) {
   const active =
     graphMatches.find((m) => m.track.id === candidateId) || graphMatches[0];
   const canvas = useRef(null);
-  const nodes = graphNodes(graphMatches, width, height);
+  const radar = ["srava", "srava-light"].includes(look.style);
+  const nodes = graphNodes(graphMatches, width, height, radar);
   const activeId = active?.track.id;
   const activeNode = nodes.find(({ candidate }) => candidate.track.id === activeId);
   const beam = activeNode && beamBetween(width / 2, height / 2, activeNode.x, activeNode.y);
@@ -154,6 +163,7 @@ export function TrackGraph({ rows }) {
       nodes,
       activeId,
       hover,
+      radar,
     );
   }, [width, height, matches, activeId, hover, activePage, look]);
   function pin(id) {
@@ -223,7 +233,7 @@ export function TrackGraph({ rows }) {
           aria-label="Top transition matches"
         >
           <canvas ref={canvas} aria-hidden="true" />
-          {width > 0 && beam && (
+          {!radar && width > 0 && beam && (
             <span
               className="graph-beam-match"
               style={{ left: beam.badgeX, top: beam.badgeY }}
@@ -237,7 +247,7 @@ export function TrackGraph({ rows }) {
             title={anchor.title + " · " + anchor.artist}
           >
             <div className="graph-anchor-art">
-              <SmallArt track={anchor} />
+              {!radar && <SmallArt track={anchor} />}
             </div>
             <div className="graph-anchor-name">
               <strong>{anchor.title}</strong>
@@ -264,8 +274,9 @@ export function TrackGraph({ rows }) {
                     m.score +
                     " out of 100"
                   }
+                  data-side={Math.abs(x - width / 2) < 1 ? (y < height / 2 ? "top" : "bottom") : x < width / 2 ? "left" : "right"}
                   aria-pressed={activeId === id}
-                  title={m.track.title}
+                  title={m.track.title + " · " + tempoNote(m)}
                   onMouseEnter={() => setHover(id)}
                   onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(id)}
@@ -273,7 +284,7 @@ export function TrackGraph({ rows }) {
                   data-track-id={id} data-checked={checks.includes(id)} onClick={e => choose(e,id)}
                 >
                   <span className="graph-node-art">
-                    <SmallArt track={m.track} />
+                    {!radar && <SmallArt track={m.track} />}
                   </span>
                   <span className="graph-node-copy">
                     <strong className="graph-node-title">
@@ -281,9 +292,9 @@ export function TrackGraph({ rows }) {
                     </strong>
                     <small>
                       <span>
-                        {m.track.key || "—"} · {tempoNote(m)} ·{" "}
+                        {m.track.key || "—"} · {!radar && tempoNote(m) + " · "}
                       </span>
-                      {m.score}
+                      {m.score}{radar && "%"}
                     </small>
                   </span>
                 </button>
@@ -297,6 +308,7 @@ export function TrackGraph({ rows }) {
               {["Same key", "Compatible", "Other keys"][i]}
             </span>
           ))}
+          {radar && width > 600 && <span className="ring-label">Tempo shift · 0 / ±2 / ±5%+</span>}
           <span className="score-help" title="Match scores are out of 100">
             {matches.length
               ? `${startIndex + 1}–${startIndex + graphMatches.length} of ${matches.length.toLocaleString()}`
@@ -370,7 +382,7 @@ export function TrackGraph({ rows }) {
                   icon={Plus}
                   size={15}
                   label={"Add " + active.track.title + " to a set"}
-                  onClick={() => setModal({ type: "add", ids: [active.track.id] })}
+                  onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: [active.track.id] })}
                 />
               </div>
             }>
