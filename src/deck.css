@@ -1,0 +1,438 @@
+/* Player lanes (src/lanes.jsx): a moving close-up lane over the whole-track overview, readouts at both sides.
+   Lane colors are functional (CDJ-3000 conventions) and come from these tokens, so light surfaces get their own set. */
+
+:root {
+  --bottom: 92px;
+}
+@media (max-width: 610px) {
+  :root {
+    --bottom: 126px;
+  }
+}
+
+.transport-dock {
+  --deck-light: 0;
+  --deck-bg: rgb(0 0 0 / 34%);
+  --deck-edge: rgb(255 255 255 / 7%);
+  --deck-downbeat: #ff5c5c;
+  --deck-beat: #ffffff;
+  --deck-label: rgb(255 255 255 / 80%);
+  --deck-halo: rgb(5 7 12 / 92%);
+  --deck-needle: #ffffff;
+  --deck-glow: #ffffff;
+  --deck-played: rgb(4 6 12 / 52%);
+  --deck-wash: rgb(255 255 255 / 3.5%);
+  --deck-ink: #8fa0bf;
+  --deck-chip: rgb(10 13 22 / 86%);
+}
+:root[data-ui-shell="linear"][data-polarity="light"] .transport-dock {
+  --deck-light: 1;
+  --deck-bg: rgb(0 0 0 / 5%);
+  --deck-edge: rgb(0 0 0 / 8%);
+  --deck-downbeat: #d6303a;
+  --deck-beat: #0b0d12;
+  --deck-label: rgb(12 14 20 / 82%);
+  --deck-halo: rgb(255 255 255 / 92%);
+  --deck-needle: #0b0d12;
+  --deck-glow: #0b0d12;
+  --deck-played: rgb(255 255 255 / 55%);
+  --deck-wash: rgb(0 0 0 / 3.5%);
+  --deck-ink: #5b6274;
+  --deck-chip: rgb(255 255 255 / 90%);
+}
+
+.transport-dock .scrub.deck {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.deck-read {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  min-width: 6ch;
+  font-family: var(--data-font);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.deck-read.end {
+  justify-items: start;
+}
+.deck-read > span {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted);
+}
+.deck-read > b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+  color: var(--white);
+}
+
+/* The next cue in the countdown: a hot cue flag with its letter, or a memory cue triangle. */
+.deck-chip {
+  display: none;
+  place-items: center;
+  min-width: 13px;
+  height: 13px;
+  padding-inline: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--cue);
+  color: var(--cue-ink, #0b0b0f);
+  font: 700 9px/1 var(--ui-font, Inter, sans-serif);
+  font-style: normal;
+}
+.deck-chip[data-kind="hot"] {
+  display: inline-grid;
+}
+.deck-chip[data-kind="memory"] {
+  display: inline-block;
+  min-width: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  border-inline: 5px solid transparent;
+  border-bottom: 7px solid var(--cue);
+}
+
+.deck-lanes {
+  position: relative;
+  display: grid;
+  grid-template-rows: 44px 16px;
+  gap: 4px;
+  min-width: 0;
+}
+.deck-lane {
+  display: block;
+  width: 100%;
+  height: 44px;
+  border-radius: var(--radius-control, 6px);
+  background: var(--deck-bg);
+  box-shadow: inset 0 0 0 1px var(--deck-edge);
+  cursor: crosshair;
+  touch-action: none;
+}
+.deck-lane:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.deck-overview {
+  position: relative;
+  height: 16px;
+  overflow: hidden;
+  border-radius: var(--radius-badge, 4px);
+  background: var(--deck-bg);
+  box-shadow: inset 0 0 0 1px var(--deck-edge);
+}
+.deck-overview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none;
+}
+.deck-overview i {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+.deck-played {
+  left: 0;
+  width: var(--play, 0%);
+  background: var(--deck-played);
+}
+.deck-view {
+  left: var(--view-start, 0%);
+  width: max(3px, calc(var(--view-end, 0%) - var(--view-start, 0%)));
+  border: 1px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.deck-head {
+  left: var(--play, 0%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--deck-needle);
+}
+
+/* Zoom and needle chips: shown while the pointer is over the lanes. */
+.deck-chips {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+.deck-lanes:hover .deck-chips,
+.deck-chips:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.deck-chips button {
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--deck-edge);
+  border-radius: var(--radius-badge, 4px);
+  background: var(--deck-chip);
+  color: var(--white);
+  font: 500 11px/16px var(--data-font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.deck-chips button:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* Tempo readout with beat-phase dots. It opens the beat grid tools. */
+.transport-dock .now-metrics {
+  position: relative;
+  gap: 6px;
+}
+.deck-bpm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-control, 6px);
+  background: none;
+  color: var(--white);
+  font-family: var(--data-font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.deck-bpm:hover,
+.deck-bpm[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--white) 8%, transparent);
+}
+.deck-bpm b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.deck-bpm small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.deck-phase {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+}
+.deck-phase i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--white) 22%, transparent);
+}
+.deck-phase[data-beat="1"] i:nth-child(1),
+.deck-phase[data-beat="2"] i:nth-child(2),
+.deck-phase[data-beat="3"] i:nth-child(3),
+.deck-phase[data-beat="4"] i:nth-child(4),
+.deck-phase[data-beat="5"] i:nth-child(5),
+.deck-phase[data-beat="6"] i:nth-child(6),
+.deck-phase[data-beat="7"] i:nth-child(7),
+.deck-phase[data-beat="8"] i:nth-child(8) {
+  background: var(--accent);
+}
+.deck-phase[data-beat="1"] i:nth-child(1) {
+  background: var(--deck-downbeat);
+}
+
+/* Volume: the slider opens from the speaker button on hover or focus. */
+.transport-dock .tools .volume {
+  display: flex;
+  align-items: center;
+}
+.transport-dock .tools .volume input {
+  width: 0;
+  margin: 0;
+  opacity: 0;
+  transition:
+    width 160ms ease-out,
+    opacity 120ms ease-out,
+    margin 160ms ease-out;
+}
+.transport-dock .tools .volume:is(:hover, :focus-within) input {
+  width: 72px;
+  margin-inline: 4px 2px;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .transport-dock .tools .volume input {
+    transition: none;
+  }
+}
+
+/* Quantize and add-cue tools. */
+.transport-dock .tools .quantize {
+  font: 600 11px/1 var(--data-font);
+  letter-spacing: 0;
+}
+.transport-dock .tools :is(.quantize, .add-cue)[aria-pressed="true"],
+.transport-dock .tools .quantize[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Beat grid popover, above the tempo readout. */
+.deck-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 22px);
+  z-index: 30;
+  display: grid;
+  gap: 8px;
+  width: 272px;
+  padding: 12px;
+  border: 1px solid var(--deck-edge);
+  border-radius: var(--radius-panel, 10px);
+  background: var(--deck-pop, #111724);
+  color: var(--white);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 40%);
+  font-family: var(--ui-font, inherit);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+}
+:root[data-ui-shell="linear"] .deck-popover {
+  --deck-pop: var(--surface-elevated);
+}
+.deck-popover header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deck-popover header strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.deck-popover header small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.deck-popover header .icon {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+}
+.deck-popover .grid-tempo {
+  margin: 0;
+  color: var(--muted);
+}
+.deck-popover .grid-tempo b {
+  color: var(--white);
+  font-family: var(--data-font);
+  font-variant-numeric: tabular-nums;
+}
+.deck-popover button:not(.icon) {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--deck-edge);
+  border-radius: var(--radius-control, 6px);
+  background: color-mix(in srgb, var(--white) 6%, transparent);
+  color: var(--white);
+  font: 500 12px/1 var(--data-font);
+  cursor: pointer;
+}
+.deck-popover button:not(.icon):enabled:hover {
+  background: color-mix(in srgb, var(--white) 11%, transparent);
+}
+.deck-popover button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.deck-popover .grid-wide {
+  width: 100%;
+  font-family: var(--ui-font, inherit);
+}
+.deck-popover .grid-wide.quiet {
+  background: none;
+}
+.deck-popover .grid-row {
+  display: grid;
+  grid-template-columns: 44px repeat(4, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 4px;
+}
+.deck-popover .grid-row > span,
+.deck-popover .grid-row > small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.deck-popover .minor {
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+/* A track dragged over the player loads there. */
+.transport-dock[data-drop] {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    0 16px 40px rgb(0 0 0 / 45%);
+}
+.transport-dock[data-drop]::after {
+  content: "Load";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* The toast sits centered above the dock. As a popover it also gets the UA `inset: 0; margin: auto`, which pulled it
+   to the middle of the window; clear both. It can carry one action, such as Undo. (No display rule here: the popover
+   state shows and hides it.) */
+.toast {
+  top: auto;
+  right: auto;
+  margin: 0;
+  bottom: calc(var(--bottom) + 16px);
+}
+.toast button {
+  pointer-events: auto;
+  height: 24px;
+  margin: -4px -6px -4px 12px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-badge, 4px);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 610px) {
+  .deck-read {
+    display: none;
+  }
+  .transport-dock .scrub.deck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-chips {
+    transition: none;
+  }
+}

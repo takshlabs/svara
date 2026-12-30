@@ -12,7 +12,11 @@
     "server/policy.mjs",
     "src/account.mjs",
     "src/appearance.mjs",
+    "src/beatgrid.mjs",
+    "src/cue-standards.mjs",
+    "src/deck-draw.mjs",
     "src/sound.mjs",
+    "src/wave-colors.mjs",
     "src/workspace.mjs"
   ]
 }

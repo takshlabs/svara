@@ -17,6 +17,9 @@ export const fonts = {
   outfit: "Outfit",
   mono: "Geist Mono",
 };
+// Player preferences live with the appearance, so they follow the library and need no plan.
+export const waveforms = { rgb: "RGB", "3band": "3-Band" };
+export const cueColors = { colorful: "Colorful", cdj: "CDJ" };
 export function appearance(value) {
   return {
     style:
@@ -27,5 +30,10 @@ export function appearance(value) {
       typeof value?.font === "string" && Object.hasOwn(fonts, value.font)
         ? value.font
         : "auto",
+    waveform: value?.waveform === "3band" ? "3band" : "rgb",
+    cueColors: value?.cueColors === "cdj" ? "cdj" : "colorful",
+    // Needle position in the moving lane, in percent from the left: 25 (CDJ-3000 default) or 50.
+    needle: value?.needle === 50 ? 50 : 25,
+    quantize: value?.quantize !== false,
   };
 }

@@ -468,7 +468,7 @@ dialog .style-font {
 dialog .style-font {
   font-size: 14px;
   color: var(--white);
-  font-weight: 550;
+  font-weight: 600;
   margin: 0;
 }
 .style-heading button {

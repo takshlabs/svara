@@ -104,7 +104,7 @@ small {
 strong,
 b,
 h3 {
-  font-weight: 580;
+  font-weight: 600;
 }
 h1 {
   font: 600 24px / 30px var(--title-font);
@@ -130,8 +130,8 @@ h3 {
   border-radius: var(--radius-control);
   padding: 0 13px;
   color: var(--white);
-  font-weight: 510;
-  font-size: 12.5px;
+  font-weight: 500;
+  font-size: 12px;
 }
 .btn:hover,
 .outline:hover {
@@ -142,7 +142,7 @@ h3 {
 .play {
   background: var(--accent);
   color: var(--accent-ink);
-  font-weight: 630;
+  font-weight: 600;
   border-color: transparent;
 }
 .btn.primary:hover,
@@ -214,7 +214,7 @@ summary {
   min-width: 0;
   outline: 0;
   color: var(--white);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 input::placeholder {
   color: var(--muted);
@@ -256,11 +256,11 @@ nav h4 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 1.4px;
   color: var(--muted);
   text-transform: uppercase;
-  font-weight: 630;
+  font-weight: 600;
   height: 17px;
 }
 nav h4:first-child {
@@ -291,7 +291,7 @@ nav button:not(.icon):hover {
 nav button:not(.icon).active {
   background: var(--active);
   color: var(--accent);
-  font-weight: 570;
+  font-weight: 600;
 }
 nav button small {
   margin-left: auto;
@@ -387,8 +387,8 @@ main,
 }
 .thead button {
   justify-content: flex-start;
-  font-size: 11.5px;
-  font-weight: 520;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--muted);
   gap: 6px;
   height: 100%;
@@ -409,7 +409,7 @@ main,
   height: 61px;
   position: absolute;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .trackrow:hover,
 .mini:hover {
@@ -458,8 +458,8 @@ main,
   text-align: left;
 }
 .names strong {
-  font-size: 13.5px;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: -0.12px;
   color: var(--white);
 }
@@ -506,7 +506,7 @@ main,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11.5px;
+  font-size: 11px;
   min-width: 33px;
   height: 22px;
   line-height: 22px;
@@ -514,7 +514,7 @@ main,
   background: var(--active);
   color: var(--active-ink);
   font-family: var(--mono-font);
-  font-weight: 650;
+  font-weight: 600;
 }
 .energy {
   display: flex;
@@ -559,7 +559,7 @@ header {
 }
 .tabs button {
   font-size: 12px;
-  font-weight: 520;
+  font-weight: 500;
   padding: 0 3px 11px;
   color: var(--muted);
   margin-bottom: -1px;
@@ -584,10 +584,10 @@ header {
   gap: 6px;
   min-height: 22px;
   font-size: 15px;
-  font-weight: 570;
+  font-weight: 600;
 }
 .metrics small {
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .meter {
   font-size: 12px;
@@ -693,7 +693,7 @@ footer {
   gap: 13px;
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 .scrub span:first-child {

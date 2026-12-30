@@ -15,8 +15,9 @@ import {
   rmSync,
   createWriteStream,
 } from "node:fs";
-import { stat, readdir } from "node:fs/promises";
+import { stat, readdir, readFile } from "node:fs/promises";
 import { render } from "./demo.mjs";
+import { DETAIL_RATE, detailCache, measureFile, measureSamples, readWav } from "./detail-wave.mjs";
 import {
   audioFile,
   manifest,
@@ -35,6 +36,8 @@ import {
   soundVector,
 } from "../ml/clap.mjs";
 import { TRACK_FIELDS } from "../src/portable.mjs";
+import { normalizeCues } from "../src/cue-standards.mjs";
+import { normalizeGrid } from "../src/beatgrid.mjs";
 import { computeSid } from "./sid.mjs";
 import { alikeCandidates, pairsFrom, songKey } from "../src/copies.mjs";
 import { encodeVector, soundModel, trackVector } from "../src/sound.mjs";
@@ -132,6 +135,12 @@ function applyFields(track, fields, previous = {}) {
     if (track.path && source && fields[source] !== "Manual") continue;
     if (Object.hasOwn(fields, key)) track[key] = fields[key];
     else if (Object.hasOwn(previous, key)) delete track[key];
+  }
+  // A peer's grid passes the same checks as a local edit.
+  if (Object.hasOwn(track, "beatGrid")) {
+    const grid = normalizeGrid(track.beatGrid);
+    if (grid) track.beatGrid = grid;
+    else delete track.beatGrid;
   }
   if (track.away && fields.hints)
     track.hints = { name: fields.hints.name, size: fields.hints.size };
@@ -250,29 +259,6 @@ function parseRow(text, what) {
   return null;
 }
 
-const cueKeys = (c, duration) => {
-  if (!c || typeof c !== "object" || !Number.isFinite(c.time) || c.time < 0)
-    return null;
-  if (Number.isFinite(duration) && c.time >= duration) return null;
-  const cue = {
-    name: typeof c.name === "string" ? c.name.slice(0, 300) : "Cue",
-    time: c.time,
-  };
-  if (Number.isInteger(c.type) && c.type >= 0 && c.type <= 4) cue.type = c.type;
-  if (Number.isInteger(c.num) && c.num >= -1 && c.num <= 2147483647)
-    cue.num = c.num;
-  if (Number.isFinite(c.end) && c.end > c.time) cue.end = c.end;
-  // A loop needs an end. Keep the position as a plain cue otherwise.
-  else if (cue.type === 4) cue.type = 0;
-  if (
-    Array.isArray(c.color) &&
-    c.color.length === 3 &&
-    c.color.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)
-  )
-    cue.color = c.color;
-  return cue;
-};
-
 const text = (value, limit = 300) =>
   typeof value === "string" ? value.trim().slice(0, limit) : "";
 // Lists come from the page. Validate the shape, drop unknown tracks, and keep server-owned fields.
@@ -339,6 +325,7 @@ export class Library {
     this.dir = dir;
     for (const sub of ["covers", "audio", "samples", "backups"])
       mkdirSync(join(dir, sub), { recursive: true });
+    this.details = detailCache(dir);
     this.db = openDatabase(dir);
     if (!this.setting("initialized"))
       this.atomic(() => {
@@ -535,6 +522,7 @@ export class Library {
     for (const { id, path } of tracks) {
       remove(this.cover(id));
       remove(join(this.dir, "audio", id + ".m4a"));
+      void this.details.clear(id);
       if (path && managedCopy.test(basename(path)) && trackPathKey(path) === own + basename(path))
         remove(path);
     }
@@ -682,6 +670,7 @@ export class Library {
           "key",
           "rating",
           "cues",
+          "beatGrid",
         ]) {
           if (key in patch) recordEdit(key);
         }
@@ -720,11 +709,16 @@ export class Library {
             .map((tag) => String(tag).slice(0, 200))
             .filter(Boolean);
         if (Array.isArray(patch.cues))
-          t.cues = patch.cues
-            .slice(0, 1000)
-            .map((c) => cueKeys(c, t.duration))
-            .filter(Boolean)
-            .sort((a, b) => a.time - b.time);
+          t.cues = normalizeCues(patch.cues.slice(0, 1000), t.duration).sort((a, b) => a.time - b.time);
+        // An edited beat grid wins over the imported one and is exported as <TEMPO>. null restores the import.
+        if (patch.beatGrid === null) {
+          delete t.beatGrid;
+          t.edits = t.edits.filter((k) => k !== "beatGrid");
+        } else if (Array.isArray(patch.beatGrid)) {
+          const grid = normalizeGrid(patch.beatGrid);
+          if (!grid) throw Error("Check the beat grid.");
+          t.beatGrid = grid;
+        }
         if (patch.chosic === null) delete t.chosic;
         else if (patch.chosic && typeof patch.chosic === "object")
           t.chosic = catalogReference(patch.chosic);
@@ -862,6 +856,29 @@ export class Library {
     if (current.waveColors?.full) return current.waveColors;
     this.save({ ...current, waveColors });
     return waveColors;
+  }
+  // The moving player waveform: four bytes per column at DETAIL_RATE columns per second. Measured on first use and
+  // cached on disk by file size and change time. Returns null when the file is away or changes during the read.
+  async detailWave(id, signal) {
+    const t = this.get(id);
+    if (t.away || (!t.path && !t.demo)) return null;
+    const path = this.source(t);
+    const before = await stat(path).catch(() => null);
+    if (!before) return null;
+    let bytes = await this.details.read(id, before.size, before.mtimeMs);
+    if (!bytes) {
+      if (t.demo) {
+        const wav = readWav(await readFile(path));
+        if (!wav) return null;
+        bytes = measureSamples(wav.samples, wav.rate);
+      } else bytes = await measureFile(path, signal);
+      signal?.throwIfAborted();
+      const after = await stat(path);
+      if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) return null;
+      await this.details.write(id, before.size, before.mtimeMs, bytes).catch((error) =>
+        console.error("Detail waveform cache skipped: " + error.message));
+    }
+    return { rate: DETAIL_RATE, columns: bytes.length / 4, data: Buffer.from(bytes).toString("base64") };
   }
   backfillProfiles(id, force = false) {
     if (this.job.busy || this.job.paused)

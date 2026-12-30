@@ -22,6 +22,7 @@ export const TRACK_FIELDS = [
   "cues",
   "chosic",
   "edits",
+  "beatGrid",
 ];
 export const PREF_KEYS = ["matchFork", "basket", "learnedRules", "learnSkip"];
 const pick = (object, keys) =>

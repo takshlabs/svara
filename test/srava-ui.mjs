@@ -69,8 +69,9 @@ try {
   await page
     .locator(".trackrow [data-waveform=rgb]")
     .waitFor({ state: "attached" });
-  await page.locator(".wave[data-waveform=rgb]").waitFor();
-  const samples = await page.locator(".wave").evaluate((el) => {
+  await page.locator(".deck-overview canvas:is([data-waveform=rgb],[data-waveform=detail])").waitFor({ state: "attached" });
+  await page.waitForTimeout(100);
+  const samples = await page.locator(".deck-overview canvas").evaluate((el) => {
     const { data } = el
       .getContext("2d")
       .getImageData(0, 0, el.width, el.height);
@@ -139,18 +140,23 @@ try {
       selector,
     );
   }
-  const overview = await page.locator("footer .phrase-overview").boundingBox();
-  const waveform = await page.locator("footer .wave").boundingBox();
-  assert.equal(overview.height, 12);
-  assert.equal(waveform.height, 28);
+  // The moving lane sits over the full-track overview; the old phrase boxes are gone.
+  assert.equal(await page.locator("footer .phrase-overview").count(), 0);
+  const lane = await page.locator("footer .deck-lane").boundingBox();
+  const overview = await page.locator("footer .deck-overview").boundingBox();
+  assert.equal(lane.height, 44);
+  assert.equal(overview.height, 16);
   assert.ok(await page.evaluate(async () =>
     (await document.fonts.load('11px "JetBrains Mono"')).some((font) => font.status === "loaded"),
   ));
-  assert.equal(waveform.y - overview.y - overview.height, 4);
-  await page.locator("footer .wave").hover();
+  assert.equal(overview.y - lane.y - lane.height, 4);
+  // Just after the needle (25%): the 3-second fixture ends before the middle of the 8-bar lane.
+  await page
+    .locator("footer .deck-lane")
+    .hover({ position: { x: Math.round(lane.width * 0.3), y: 20 } });
   assert.match(
     await page.locator(".wave-time:visible").innerText(),
-    /^\d+:\d{2}\.\d$/,
+    /^\d+:\d{2}\.\d( · -?\d+\.\d)?$/,
   );
   await button("1-bit artwork").click();
   await page.locator(".inspector-artwork canvas:visible").waitFor();
@@ -178,7 +184,7 @@ try {
       innerHeight - list.bottom,
     ];
   });
-  assert.deepEqual(panelSizes, [224, 0, 328, 0, 72, 14, 14, 12, 0]);
+  assert.deepEqual(panelSizes, [224, 0, 328, 0, 80, 14, 14, 12, 0]);
 
   await button("Settings").click();
   const settings = page.locator("dialog");

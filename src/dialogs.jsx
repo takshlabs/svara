@@ -2,6 +2,7 @@ import { Drawer, Queue } from "./drawers";
 import { SelectMenu } from "./select-menu";
 import { SettingsDialog } from "./settings";
 import { Preview } from "./preview";
+import { CueDialog } from "./cue-panel";
 import { useRef, useState } from "react";
 import {
   FileMusic,
@@ -522,84 +523,8 @@ export function Dialogs() {
           </Actions>
         </Modal>
       );
-    case "cue": {
-      const c = m.c;
-      return (
-        <Modal title="Edit cue" error={error}>
-          <form
-            onSubmit={submit((d) => {
-              const time = Number(d.time),
-                end = Number(d.end),
-                num = Number(d.num);
-              if (d.end && end <= time)
-                throw Error("The loop end must be later than the cue.");
-              if (
-                num >= 0 &&
-                t.cues.some((item, i) => i !== m.i && item.num === num)
-              )
-                throw Error("That hot cue slot is already used.");
-              return edit([t.id], {
-                cues: t.cues.map((item, i) =>
-                  i === m.i
-                    ? {
-                        ...c,
-                        name: d.name,
-                        time,
-                        type: d.end ? 4 : c.type === 4 ? 0 : (c.type ?? 0),
-                        num,
-                        end: d.end ? end : undefined,
-                        suggested: false,
-                      }
-                    : item,
-                ),
-              });
-            })}
-          >
-            <label>
-              Label
-              <input name="name" defaultValue={c.name} />
-            </label>
-            <div className="fields">
-              <label>
-                Start (seconds)
-                <input
-                  type="number"
-                  min="0"
-                  max={Math.max(0, t.duration - 0.001)}
-                  step="any"
-                  name="time"
-                  required
-                  defaultValue={c.time}
-                />
-              </label>
-              <label>
-                Loop end (seconds)
-                <input
-                  type="number"
-                  min="0"
-                  max={t.duration}
-                  step="any"
-                  name="end"
-                  defaultValue={c.type === 4 ? c.end : ""}
-                />
-              </label>
-            </div>
-            <label>
-              Rekordbox slot
-              <SelectMenu name="num" defaultValue={c.num ?? -1}>
-                <option value={-1}>Memory</option>
-                {Array.from({ length: 8 }, (_, i) => (
-                  <option value={i} key={i}>
-                    Hot cue {String.fromCharCode(65 + i)}
-                  </option>
-                ))}
-              </SelectMenu>
-            </label>
-            <Submit disabled={busy}>Save cue</Submit>
-          </form>
-        </Modal>
-      );
-    }
+    case "cue":
+      return <CueDialog m={m} />;
     case "edit":
       return (
         <Modal title="Edit track" wide error={error}>

@@ -1,0 +1,274 @@
+/* Cues tab and cue dialog (src/cue-panel.jsx). Pads take the Rekordbox hot cue colors; the list is quiet. */
+
+.cue-panel {
+  display: grid;
+  gap: 12px;
+}
+.cue-pads {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+.cue-pads .pad {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 36px;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control, 6px);
+  background: var(--cue);
+  color: var(--cue-ink);
+  font: 700 12px/1 var(--data-font);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 18%);
+  cursor: pointer;
+}
+.cue-pads .pad:hover {
+  filter: brightness(1.08);
+}
+.cue-pads .pad:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A hot loop: a bar under the letter. */
+.cue-pads .pad.loop::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 5px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.75;
+}
+.cue-pads .pad.empty {
+  border: 1px dashed color-mix(in srgb, var(--white) 22%, transparent);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+.cue-pads .pad.empty:enabled:hover {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--white);
+  filter: none;
+}
+.cue-pads .pad.empty:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cue-panel .cueControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.cue-panel .cueControls .btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+.cue-panel .pad-range {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-badge, 4px);
+  background: none;
+  color: var(--muted);
+  font: 500 11px/1 var(--data-font);
+  cursor: pointer;
+}
+.cue-panel .pad-range[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cue-list {
+  display: grid;
+  gap: 2px;
+}
+.inspector .cue-panel .cue,
+.cue-panel .cue {
+  display: grid;
+  grid-template-columns: 20px 56px minmax(0, 1fr) 24px 24px;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 2px;
+  border-radius: var(--radius-control, 6px);
+}
+.cue-panel .cue:hover,
+.cue-panel .cue:focus-within {
+  background: color-mix(in srgb, var(--white) 4%, transparent);
+}
+.cue-panel .cue .cue-badge {
+  display: inline-grid;
+  place-items: center;
+  justify-self: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--cue);
+  color: var(--cue-ink);
+  font: 700 10px/1 var(--data-font);
+  cursor: pointer;
+}
+.cue-panel .cue .cue-badge[data-kind="memory"] {
+  width: 0;
+  height: 0;
+  border-radius: 0;
+  background: none;
+  border-inline: 6px solid transparent;
+  border-bottom: 9px solid var(--cue);
+}
+.cue-panel .cue .cue-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cue-panel .cue-at {
+  display: grid;
+  gap: 1px;
+  font-family: var(--data-font);
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+}
+.cue-panel .cue-at b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--white);
+}
+.cue-panel .cue-at small {
+  font-size: 11px;
+  color: var(--muted);
+}
+:root[data-style] .cue-panel .cue input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control, 6px);
+  background: transparent;
+  color: var(--white);
+  font-size: 13px;
+}
+:root[data-style] .cue-panel .cue input:hover {
+  border-color: var(--line);
+}
+:root[data-style] .cue-panel .cue input:focus {
+  border-color: var(--accent);
+  background: var(--deck, transparent);
+  outline: 0;
+}
+.cue-panel .cue .icon {
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+}
+.cue-panel .cue:is(:hover, :focus-within) .icon,
+.cue-panel .cue .icon:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .cue-panel .cue .icon {
+    opacity: 1;
+  }
+}
+.cue-panel > .minor {
+  margin: 0;
+}
+
+/* Cue dialog. */
+.cue-form {
+  display: grid;
+  gap: 12px;
+}
+.cue-colors {
+  display: grid;
+  grid-template-columns: repeat(9, 24px);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cue-colors legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cue-colors .swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control, 6px);
+  background: var(--cue);
+  cursor: pointer;
+}
+/* Default color first, then the Rekordbox palette in two rows of eight. */
+.cue-colors .swatch:nth-of-type(10) {
+  grid-column-start: 2;
+}
+.cue-colors .swatch.auto {
+  background: linear-gradient(135deg, var(--cue) 50%, color-mix(in srgb, var(--cue) 55%, #000) 50%);
+}
+.cue-colors .swatch[aria-pressed="true"] {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+.cue-colors .swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cue-form .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.cue-form .actions > span {
+  flex: 1;
+}
+.cue-form .actions .danger {
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--error, #f87171);
+  cursor: pointer;
+}
+
+/* Inspector ribbon: hot cues are flags on top, memory cues are triangles below (Rekordbox). */
+.ribbon .cue-wave .cue-tick[data-kind="memory"] {
+  background: linear-gradient(var(--tick), var(--tick)) center/1px 100% no-repeat;
+  opacity: 0.85;
+}
+.ribbon .cue-wave .cue-tick[data-kind="memory"]::after {
+  inset: auto 0 0;
+  height: 0;
+  background: none;
+  border-inline: 4px solid transparent;
+  border-bottom: 5px solid var(--tick);
+}
+.ribbon .jump-chips .chip-letter {
+  display: inline-grid;
+  place-items: center;
+  min-width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--tick);
+  color: var(--tick-ink, #0b0b0f);
+  font: 700 9px/1 var(--data-font);
+  vertical-align: 1px;
+}

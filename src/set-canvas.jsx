@@ -309,6 +309,7 @@ export function SetCanvas({ list, open, setOpen }) {
         onPointerMove={motion}
         onPointerUp={end}
         onPointerCancel={end}
+        data-drop-zone="set"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();

@@ -1,0 +1,51 @@
+/* Interaction states that cross components. */
+
+/* Drag focus (dragTracks in src/common.jsx): while tracks move, the places that take them stay clear and the
+   rest steps back. Drop targets carry data-drop-zone. Only the filter changes, so motion's inline opacity on the
+   inspector stays its own. */
+.shell main :is(.workspace > *, .inspector),
+.shell #library-nav {
+  transition: filter 160ms ease-out;
+}
+:root[data-drag="tracks"] .shell {
+  & main .workspace > :not([data-drop-zone], :has([data-drop-zone])),
+  & main .inspector:not(:has([data-drop-zone])) {
+    filter: blur(2px) saturate(0.6) opacity(0.45);
+  }
+  & #library-nav :is(button, a, h4):not([data-drop-zone], :has([data-drop-zone])) {
+    filter: opacity(0.4);
+  }
+  & [data-drop-zone]:not(.basket-toggle) {
+    outline: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: -1px;
+  }
+  & #library-nav [data-drop-zone]:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  & .basket-toggle {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  & > .transport-dock:not([data-drop]) {
+    outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+    outline-offset: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell main :is(.workspace > *, .inspector),
+  .shell #library-nav {
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
+  :root[data-drag="tracks"] .shell {
+    & main .workspace > :not([data-drop-zone], :has([data-drop-zone])),
+    & main .inspector:not(:has([data-drop-zone])) {
+      filter: saturate(0.6) opacity(0.45);
+    }
+  }
+}
+
+/* The selection toolbar sits above the basket, not over it. */
+.shell:has(main .workspace > .basket) .batch-bar {
+  bottom: calc(var(--dock-clearance, 120px) + 128px + 8px);
+}

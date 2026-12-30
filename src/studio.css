@@ -228,7 +228,7 @@ nav button small {
 .thead > span {
   color: var(--muted);
   font-size: 11px;
-  font-weight: 510;
+  font-weight: 500;
   white-space: nowrap;
 }
 .trackrow {
@@ -264,7 +264,7 @@ nav button small {
 .col-dance,
 .row .col-cues {
   color: var(--muted);
-  font-size: 11.7px;
+  font-size: 12px;
 }
 .art,
 .overlay {
@@ -322,7 +322,7 @@ nav button small {
   font-size: 12px;
 }
 .dense .names small {
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .overlay:focus-visible {
   opacity: 1;
@@ -603,7 +603,7 @@ nav button small {
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
 }
 .selected .vinyl-energy {
@@ -633,7 +633,7 @@ nav button small {
 .cover-meta .key {
   min-width: 25px;
   height: 18px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .cover-cues {
   margin-inline-start: auto;
@@ -899,7 +899,7 @@ footer {
   display: flex;
   justify-content: space-between;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .suggestions .subhead {
   display: flex;
@@ -933,7 +933,7 @@ footer {
     min-width: 67px;
   }
   .mini .names strong {
-    font-size: 11.5px;
+    font-size: 12px;
   }
 }
 
@@ -1093,14 +1093,14 @@ dialog:has(.mix-tape) section {
 }
 @media (min-width: 1570px) {
   .trackrow .names strong {
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .trackrow .names small {
     font-size: 12px;
   }
   .thead button,
   .thead > span {
-    font-size: 11.5px;
+    font-size: 11px;
   }
 }
 .mix-decks {
@@ -1206,7 +1206,7 @@ dialog:has(.mix-tape) section {
 .mix-skip-note {
   display: block;
   margin-top: 8px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .mix-wave input[type="range"] {
   position: absolute;

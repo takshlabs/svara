@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useApp, api, Button, revealLabel } from "./common";
 import { addToFlow, withFlow } from "./flow.mjs";
+import { useCueTools } from "./cue-tools";
 
 function BatchBar() {
   const { checks, setChecks, setModal, queueNext, addToBasket, edit, notify } =
@@ -205,7 +206,6 @@ export function WorkspaceTools({
     step,
     toggle,
     playing,
-    seek,
     checks,
     setChecks,
     setModal,
@@ -231,7 +231,15 @@ export function WorkspaceTools({
     setBitmap,
     saveList,
     page,
+    look,
+    updateLook,
+    undoTrackEdit,
+    canUndoTrackEdit,
+    gridOpen,
+    setGridOpen,
+    addToBasket,
   } = useApp();
+  const cueTools = useCueTools();
   const [preview, setPreview] = useState(false);
   const [palette, setPalette] = useState(false);
   const [index, setIndex] = useState(0);
@@ -366,6 +374,16 @@ export function WorkspaceTools({
         } else if (e.shiftKey && e.code === "KeyQ") {
           e.preventDefault();
           setDrawer(drawer === "queue" ? null : "queue");
+        } else if (
+          e.code === "KeyZ" &&
+          !e.shiftKey &&
+          canUndoTrackEdit() &&
+          // A Flow keeps its own undo.
+          !document.querySelector(".flow-board") &&
+          !e.target.closest("input,select,textarea,[contenteditable=true]")
+        ) {
+          e.preventDefault();
+          undoTrackEdit();
         }
         return;
       }
@@ -404,14 +422,32 @@ export function WorkspaceTools({
           );
         return;
       }
+      // The player lane is a slider, but it lets the deck keys through.
       if (
         e.target.closest(
-          "input,select,textarea,[contenteditable=true],[role=slider],[role=combobox]",
-        ) ||
-        e.shiftKey
+          "input,select,textarea,[contenteditable=true],[role=slider]:not(.deck-lane),[role=combobox]",
+        )
       )
         return;
+      if (e.shiftKey) {
+        if (e.repeat) return;
+        const pad = /^Digit([1-8])$/.exec(e.code);
+        if (pad && selected) {
+          e.preventDefault();
+          cueTools.deleteHot(selected, Number(pad[1]) - 1);
+        } else if (e.code === "KeyQ") {
+          e.preventDefault();
+          const on = look.quantize === false;
+          updateLook({ ...look, quantize: on });
+          notify(on ? "Quantize is on." : "Quantize is off.");
+        }
+        return;
+      }
       if (e.key === "Escape") {
+        if (gridOpen) {
+          setGridOpen(false);
+          return;
+        }
         if (drawer) return;
         if (basketOpen) setBasketOpen(false);
         else if (checks.length) setChecks([]);
@@ -501,10 +537,25 @@ export function WorkspaceTools({
       else if (e.code === "KeyA" && ids.length) quickAdd(ids);
       else if (e.code === "KeyC" && t) inspect(t);
       else if (e.code === "KeyH" && t) edit(ids, { fav: !t.fav });
-      else if (t && /^[1-5]$/.test(e.key)) {
-        const cue = t.cues?.[Number(e.key) - 1];
-        if (cue) seek(cue.time, true, t);
-        else notify("Cue " + e.key + " is empty.");
+      else if (e.code === "KeyB" && ids.length) {
+        addToBasket(ids);
+        notify(
+          ids.length === 1
+            ? `Put ${byId.get(ids[0])?.title ?? "the track"} in the basket.`
+            : `Put ${ids.length} tracks in the basket.`,
+          basketOpen ? undefined : { label: "Show", run: () => setBasketOpen(true) },
+        );
+      }
+      // Deck keys act on the track in the player, like the pads on a CDJ.
+      else if (/^Digit[1-8]$/.test(e.code) && selected) {
+        e.preventDefault();
+        cueTools.pressHot(selected, Number(e.code.slice(5)) - 1);
+      } else if (e.code === "KeyM" && selected) {
+        e.preventDefault();
+        cueTools.addMemory(selected);
+      } else if (e.code === "KeyG" && selected) {
+        e.preventDefault();
+        setGridOpen(!gridOpen);
       }
     }
     window.addEventListener("contextmenu", context);

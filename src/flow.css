@@ -175,7 +175,7 @@
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.9);
   color: #93c5fd;
-  font: 10px/1.25 var(--mono-font);
+  font: 11px/1.25 var(--mono-font);
   text-align: center;
   white-space: nowrap;
 }

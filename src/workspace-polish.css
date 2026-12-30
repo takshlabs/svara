@@ -236,7 +236,7 @@
 }
 .map-tooltip strong {
   white-space: normal;
-  font: 600 10px / 1.45 var(--data-font);
+  font: 600 11px / 1.45 var(--data-font);
   font-variant-numeric: tabular-nums;
 }
 .map-tooltip small {
@@ -249,7 +249,7 @@
 @media (max-width: 610px) {
   .tempo-zones button {
     padding-inline: 5px;
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 

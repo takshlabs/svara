@@ -4,8 +4,7 @@ import { analyzer, pcm } from "./dsp.mjs";
 import { audioProfileVersion, spectrumMeter } from "./spectrum.mjs";
 import { camelot, cuesFor } from "../src/music.mjs";
 import { parentPort, workerData } from "node:worker_threads";
-import { run, track } from "./processes.mjs";
-const formats = "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf";
+import { formats, run, track } from "./processes.mjs";
 // Stop a decode when FFmpeg delivers no audio for this long.
 const STALL_MS = Number(process.env.TAAL_DECODE_STALL_MS) || 60000;
 function loudness(log, duration) {
