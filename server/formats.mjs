@@ -11,6 +11,8 @@ import {
 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { camelot, note } from "../src/music.mjs";
+import { CUE_TYPE, MEMORY, assignSlots, formatSeconds } from "../src/cue-standards.mjs";
+import { normalizeGrid } from "../src/beatgrid.mjs";
 export const audioFile =
   /\.(mp[23]|m4a|aac|flac|wav|wave|ogg|opus|aif[f]?|alac|wma|caf|ape|wv)$/i;
 export const manifest = /\.(xml|nml|m3u8?|crate)$/i;
@@ -133,6 +135,12 @@ function readMark(node) {
   if (end !== undefined) mark.end = end;
   const rgb = ["Red", "Green", "Blue"].map((k) => numeric(attr(node, k)));
   if (validColor(rgb)) mark.color = rgb;
+  // A loop needs an End after its Start. Keep the position as a cue rather than lose it.
+  if (mark.type === CUE_TYPE.LOOP && !(Number.isFinite(mark.end) && mark.end > mark.time)) {
+    mark.type = CUE_TYPE.CUE;
+    delete mark.end;
+    mark.repaired = true;
+  }
   return mark;
 }
 function validTempo({ time, bpm, meter, beat }) {
@@ -175,6 +183,12 @@ function xmlTrack(node, warnings) {
       "Invalid grid or cue skipped on track " +
         (attributes.Name || attributes.TrackID),
     );
+  if (rekordbox.marks.some((m) => m.repaired))
+    warnings.push(
+      "Loop without an end kept as a cue on track " +
+        (attributes.Name || attributes.TrackID),
+    );
+  for (const mark of rekordbox.marks) delete mark.repaired;
   const rating = numeric(attributes.Rating);
   return {
     title: attributes.Name,
@@ -418,10 +432,8 @@ function attributes(fields) {
     .map(([k, v]) => " " + k + '="' + esc(v) + '"')
     .join("");
 }
-function seconds(value) {
-  // Keep sub-millisecond positions when present. Limit floating point noise.
-  return value.toFixed(9).replace(/(\.\d{3}\d*?)0+$/, "$1");
-}
+// Keep sub-millisecond positions when present. Limit floating point noise. Never locale formatted.
+const seconds = formatSeconds;
 function xmlMarkers(t) {
   const originals = t.rekordbox?.marks || [];
   // The generic read API exposes plain cues as well as rich marks. Pair the two
@@ -439,15 +451,10 @@ function xmlMarkers(t) {
     if (source) available.delete(source);
     return { ...source, ...c };
   });
-  const taken = new Set(
-    marks.map((c) => c.num).filter((n) => Number.isInteger(n) && n >= 0),
-  );
-  const free = Array.from({ length: 8 }, (_, i) => i).filter(
-    (i) => !taken.has(i),
-  );
-  return marks.map((c) => {
-    const type = c.type ?? 0;
-    const num = c.num ?? (type === 0 || type === 4 ? (free.shift() ?? -1) : -1);
+  // Plain cues from other apps take the free pads A–H, as the player shows them.
+  return assignSlots(marks).map((c) => {
+    const type = c.type ?? CUE_TYPE.CUE;
+    const num = c.num ?? MEMORY;
     if (!validMark({ ...c, type, num }))
       throw Error("Check the cue or loop on " + t.title);
     const [Red, Green, Blue] = validColor(c.color) ? c.color : [];
@@ -465,7 +472,7 @@ function xmlMarkers(t) {
   });
 }
 function xmlTempos(t) {
-  const tempos = t.beatGrid ?? t.rekordbox?.tempos ?? [];
+  const tempos = normalizeGrid(t.beatGrid) ?? t.rekordbox?.tempos ?? [];
   return tempos.map((segment) => {
     if (!validTempo(segment)) throw Error("Check the beat grid on " + t.title);
     const row = {

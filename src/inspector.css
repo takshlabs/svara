@@ -91,7 +91,7 @@
     color: var(--muted);
   }
   & .track-utils small {
-    font-size: 10px;
+    font-size: 11px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -120,7 +120,7 @@
     box-shadow: inset 0 -2px var(--accent);
   }
   & .track-tabs small {
-    font: 10px var(--mono);
+    font: 11px var(--mono);
     padding: 1px 3px;
     border-radius: 4px;
     background: var(--soft);
@@ -148,7 +148,7 @@
   }
   & .track-compact span {
     margin-left: auto;
-    font: 10px var(--mono);
+    font: 11px var(--mono);
     color: var(--muted);
     white-space: nowrap;
   }
@@ -215,7 +215,7 @@
     border-radius: 4px;
     right: 5px;
     top: 5px;
-    font: 10px var(--mono);
+    font: 11px var(--mono);
   }
   & .inspector-artwork .cover-play {
     inset: auto auto 5px 5px;
@@ -289,7 +289,7 @@
   & .pip-meter span {
     color: var(--readout-label);
     font:
-      500 9px Inter,
+      500 11px Inter,
       sans-serif;
     letter-spacing: 0.04em;
   }
@@ -410,7 +410,7 @@
     border-radius: 4px;
     padding: 0 5px;
     height: 20px;
-    font-size: 10.5px;
+    font-size: 11px;
     background: var(--soft);
     color: var(--muted);
     white-space: nowrap;
@@ -450,9 +450,9 @@
     gap: 5px;
   }
   & .harmonic strong {
-    font-size: 10px;
+    font-size: 11px;
     text-transform: uppercase;
-    letter-spacing: 0.07em;
+    letter-spacing: 0.04em;
     color: var(--muted);
   }
   & .harmonic button {
@@ -620,11 +620,11 @@
       sans-serif;
   }
   & .candidate-info :is(span, small) {
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--muted);
   }
   & .candidate-info :is(b, small, em) {
-    font: 10px var(--mono);
+    font: 11px var(--mono);
     white-space: nowrap;
   }
   & .candidate-info b {
@@ -687,32 +687,6 @@
     display: block;
     flex: none;
     max-width: 85%;
-  }
-  & .cueControls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  & .cueControls .btn {
-    font-size: 11px;
-    padding: 0 6px;
-    min-height: 26px;
-  }
-  & .cue {
-    display: grid;
-    grid-template-columns: auto 22px minmax(0, 1fr) 22px 22px;
-    gap: 4px;
-  }
-  & .cue button:first-child {
-    font: 10px var(--mono);
-    padding: 0;
-  }
-  & .cue-slot {
-    border-left: 3px solid var(--cue, var(--accent));
-  }
-  & .cue input {
-    min-width: 0;
-    width: 100%;
   }
   & .signal-meter {
     display: block;

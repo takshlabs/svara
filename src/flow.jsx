@@ -592,6 +592,7 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
         onPointerMove={motion}
         onPointerUp={end}
         onPointerCancel={end}
+        data-drop-zone="flow"
         onDragOver={(e) => {
           if (!hasTracks(e)) return;
           e.preventDefault();

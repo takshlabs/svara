@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { Check } from "./brand/icons";
 import { api, Button, Modal, useApp, modKey } from "./common";
-import { appearance, styles, fonts } from "./appearance.mjs";
+import { appearance, styles, fonts, waveforms, cueColors } from "./appearance.mjs";
 import { MatchRulesSwitch } from "./match-rules";
 import { version } from "../package.json";
 
@@ -20,7 +20,7 @@ function Appearance() {
       <div className="style-heading">
         <h3>Interface style</h3>
         <button
-          onClick={() => updateLook(appearance())}
+          onClick={() => updateLook({ ...look, style: appearance().style, font: appearance().font })}
           disabled={look.style === appearance().style && look.font === appearance().font}
         >
           <RotateCcw size={14} /> Reset
@@ -61,6 +61,51 @@ function Appearance() {
               {name}
             </option>
           ))}
+        </SelectMenu>
+      </label>
+    </div>
+  );
+}
+
+// Player preferences: Rekordbox and CDJ-3000 display options.
+function PlayerSettings() {
+  const { look, updateLook } = useApp();
+  const set = (patch) => updateLook({ ...look, ...patch });
+  return (
+    <div className="player-settings">
+      <h3>Player</h3>
+      <label className="style-font">
+        Waveform colors
+        <SelectMenu value={look.waveform ?? "rgb"} onValueChange={(waveform) => set({ waveform })}>
+          {Object.entries(waveforms).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </SelectMenu>
+      </label>
+      <label className="style-font">
+        Cue colors
+        <SelectMenu value={look.cueColors ?? "colorful"} onValueChange={(value) => set({ cueColors: value })}>
+          {Object.entries(cueColors).map(([id, name]) => (
+            <option key={id} value={id}>
+              {id === "cdj" ? name + " · green hot cues, red memory cues" : name + " · Rekordbox colors"}
+            </option>
+          ))}
+        </SelectMenu>
+      </label>
+      <label className="style-font">
+        Playhead position
+        <SelectMenu value={String(look.needle === 50 ? 50 : 25)} onValueChange={(value) => set({ needle: Number(value) })}>
+          <option value="25">Left · more of what comes next</option>
+          <option value="50">Center</option>
+        </SelectMenu>
+      </label>
+      <label className="style-font">
+        Quantize
+        <SelectMenu value={look.quantize === false ? "off" : "on"} onValueChange={(value) => set({ quantize: value === "on" })}>
+          <option value="on">On · cues snap to the beat grid</option>
+          <option value="off">Off</option>
         </SelectMenu>
       </label>
     </div>
@@ -218,6 +263,7 @@ export function SettingsDialog() {
             </SelectMenu>
           </label>
           <Appearance />
+          <PlayerSettings />
         </>
       ) : section === "Library" ? (
         <>
@@ -254,8 +300,16 @@ export function SettingsDialog() {
             <br />P · Switch instant preview on or off
             <br />Q · Play the selection next
             <br />A · Add to the last open DJ set
+            <br />B · Put the selection in the basket
             <br />H · Change favorite status
-            <br />1–5 · Play from a cue
+            <br />1–8 · Play from hot cue A–H, or set it at the playhead
+            <br />Shift 1–8 · Delete hot cue A–H
+            <br />M · Add a memory cue at the playhead
+            <br />Shift Q · Switch quantize on or off
+            <br />G · Open or close the beat grid
+            <br />← / → in the player · Move one beat (Shift: one bar)
+            <br />{modKey} + scroll in the player · Zoom the waveform
+            <br />{modKey} Z · Undo the last cue or grid change
             <br />C · Inspect cues
             <br />{modKey} K · Search tracks or type &gt; for commands
             <br />{modKey} {"\\"} · Show or hide the library

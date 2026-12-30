@@ -173,7 +173,7 @@
 }
 @container vinyl (max-width: 248px) {
   .cover-tile .cover-meta {
-    font-size: 10px;
+    font-size: 11px;
   }
   .cover-tile .cover-body {
     gap: 8px;

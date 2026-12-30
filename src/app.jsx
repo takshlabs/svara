@@ -55,6 +55,8 @@ import {
   modKey,
   shortcut,
   droppedTracks,
+  hasTracks,
+  noteDrop,
 } from "./common";
 import { BasketToggle, BasketTray } from "./basket";
 import { Rows, SetView, Groups } from "./views";
@@ -100,7 +102,11 @@ import { SelectMenu } from "./select-menu";
 import { PanelLeft as RailIcon, PanelRight as DetailsIcon, Settings as Gear, ListFilter, Search as Find } from "lucide-react";
 import "./linear-shell.css";
 import "./inspector.css";
+import "./deck.css";
+import "./cues.css";
+import "./ux.css";
 import { appearance } from "./appearance.mjs";
+import { loadPoint } from "./cue-standards.mjs";
 const nav = [
   ["all", "All Tracks", LibraryBig],
   ["favorites", "Favorites", Heart],
@@ -132,7 +138,12 @@ function Toast({ notice }) {
   }, [notice]);
   return (
     <div ref={ref} className="toast" role="status" popover="manual" hidden={!popovers && !notice}>
-      {notice}
+      {notice?.text}
+      {notice?.action && (
+        <button type="button" onClick={notice.action.run}>
+          {notice.action.label}
+        </button>
+      )}
     </div>
   );
 }
@@ -170,7 +181,7 @@ function App() {
     [job, setJob] = useState({}),
     // An import started from Get started keeps that screen up until the user moves on.
     [setupImport, setSetupImport] = useState(false),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useState(null),
     [page, setPage] = useState("all"),
     [panel, setPanel] = useState(null),
     [tab, setTab] = useState("Overview"),
@@ -205,6 +216,7 @@ function App() {
   const addNext = useRef(null);
   const [bitmap, setBitmap] = useState(false);
   const [menu, setMenu] = useState(null);
+  const [gridOpen, setGridOpen] = useState(false);
   function openTrackMenu(event,track,playlist) {
     event.preventDefault();
     setMenu({x:event.clientX, y:event.clientY, track, playlist});
@@ -216,14 +228,34 @@ function App() {
   const audio = useRef(),
     field = useRef(),
     timer = useRef();
-  const notify = useCallback((msg) => {
-    setNotice(String(msg));
+  // A notice can carry one action, such as Undo. Notices with an action stay longer.
+  const notify = useCallback((msg, action) => {
+    setNotice({ text: String(msg), action });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setNotice(""), 4800);
+    timer.current = setTimeout(() => setNotice(null), action ? 8000 : 4800);
   }, []);
   // `loading` holds the first paint until the app knows whether this build needs a sign-in.
   const [account, setAccount] = useState({ enabled: false, loading: true });
   const readOnly = account.enabled && !account.entitlement?.entitled;
+  // Drag focus: the basket opens while tracks move and closes again unless they went into it.
+  const autoBasket = useRef(false);
+  const [dragCount, setDragCount] = useState(0);
+  useEffect(() => {
+    const onDrag = ({ detail }) => {
+      setDragCount(detail.active ? detail.ids.length : 0);
+      if (detail.active) {
+        if (!basketOpen && detail.from !== "basket" && !readOnly) {
+          autoBasket.current = true;
+          setBasketOpen(true);
+        }
+      } else if (autoBasket.current) {
+        autoBasket.current = false;
+        if (detail.zone !== "basket") setBasketOpen(false);
+      }
+    };
+    window.addEventListener("srava-drag", onDrag);
+    return () => window.removeEventListener("srava-drag", onDrag);
+  }, [basketOpen, readOnly]);
   const waveformQueue = useRef(Promise.resolve());
   const requestedWaveforms = useRef(new Map());
   const requestWaveform = useCallback((track) => {
@@ -534,6 +566,27 @@ function App() {
       tracks: l.tracks.map((t) => updated.get(t.id) || t),
     }));
   };
+  // Cue and beat grid changes go through here: saved at once, kept for undo, shown with an Undo action.
+  const trackHistory = useRef([]);
+  async function changeTrack(t, patch, label) {
+    if (readOnly) return denied();
+    const before = Object.fromEntries(Object.keys(patch).map((k) => [k, t[k] ?? null]));
+    await edit([t.id], patch);
+    trackHistory.current = [...trackHistory.current.slice(-49), { id: t.id, before, label }];
+    notify(label, { label: "Undo", run: undoTrackEdit });
+    return true;
+  }
+  async function undoTrackEdit() {
+    const last = trackHistory.current.pop();
+    if (!last) return false;
+    try {
+      await edit([last.id], last.before);
+      notify("Undone: " + last.label);
+    } catch (error) {
+      notify(error.message);
+    }
+    return true;
+  }
   const change = async (payload) => {
     if (readOnly && !["appearance", "layout"].includes(payload.action)) throw Error(planBar(account)?.text || "Srāva is read-only.");
     await pendingSaves.current;
@@ -599,6 +652,9 @@ function App() {
     if (t) a.src = "/audio?id=" + t.id;
     else a.removeAttribute("src");
     a.load();
+    // A Rekordbox Load mark parks the playhead, as on a CDJ.
+    const start = loadPoint(t?.cues);
+    if (start > 0 && start < (t.duration || Infinity)) a.currentTime = start;
   }
   useEffect(() => {
     if (library.setupPending || !audio.current) return;
@@ -876,6 +932,12 @@ function App() {
     customQueue: queueIds !== null,
     playQueued,
     edit,
+    changeCues: (t, cues, label) => changeTrack(t, { cues }, label),
+    changeGrid: (t, beatGrid, label) => changeTrack(t, { beatGrid }, label),
+    undoTrackEdit,
+    canUndoTrackEdit: () => trackHistory.current.length > 0,
+    gridOpen,
+    setGridOpen,
     go,
     change,
     saveList,
@@ -886,6 +948,7 @@ function App() {
     basket,
     basketIds,
     addToBasket,
+    dragCount,
     removeFromBasket,
     query,
     trackIndex,
@@ -936,6 +999,29 @@ function App() {
     }
     return high ? (low === high ? low : `${low}–${high}`) + " BPM" : "";
   }, [rows, table]);
+  // Drop tracks on Favorites to make them favorites.
+  const favoriteDrop = readOnly
+    ? {}
+    : {
+        "data-drop-zone": "favorites",
+        onDragOver: (e) => {
+          if (hasTracks(e)) e.preventDefault();
+        },
+        onDrop: (e) => {
+          const dropped = droppedTracks(e);
+          if (!dropped.length) return;
+          e.preventDefault();
+          noteDrop("favorites");
+          const ids = dropped.filter((id) => !byId.get(id)?.fav);
+          if (!ids.length) return notify("Already in Favorites.");
+          edit(ids, { fav: true });
+          notify(
+            ids.length === 1
+              ? "Added " + (byId.get(ids[0])?.title ?? "the track") + " to Favorites."
+              : "Added " + ids.length + " tracks to Favorites.",
+          );
+        },
+      };
   function navButton([id, label, LegacyIcon]) {
     const Icon = linear ? viewIcon(id) : LegacyIcon;
     return (
@@ -945,6 +1031,7 @@ function App() {
         title={label} aria-label={label}
         aria-current={page === id ? "page" : undefined}
         onClick={() => go(id)}
+        {...(id === "favorites" ? favoriteDrop : {})}
       >
         <Icon size={18} />
         <span>{label}</span>
@@ -1405,13 +1492,16 @@ function App() {
                   .filter((l) => l.kind === kind && !l.origin)
                   .map((l, i) => (
                     <button
-                      key={l.id} data-list-id={l.id}
+                      key={l.id} data-list-id={l.id} data-drop-zone="list"
                       title={l.name} aria-label={l.name}
                       className={page === l.id ? "active" : ""}
                       onClick={() => go(l.id)}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
-                        const ids = droppedTracks(e).filter(
+                        const dropped = droppedTracks(e);
+                        if (!dropped.length) return;
+                        noteDrop("list");
+                        const ids = dropped.filter(
                           (id) =>
                             !(l.flow
                               ? l.flow.nodes.some((n) => n.id === id)
@@ -1428,7 +1518,7 @@ function App() {
                             ),
                           });
                           notify("Added to " + l.name);
-                        }
+                        } else notify("Already in " + l.name);
                       }}
                     >
                       {kind === "set" ? (

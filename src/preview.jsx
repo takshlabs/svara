@@ -13,6 +13,7 @@ import { match, clamp } from "./music.mjs";
 import { transitionPlan, dropTarget } from "./grid.mjs";
 
 import { WaveBars, lightWaveform } from "./waveform";
+import { assignSlots, cueLabel } from "./cue-standards.mjs";
 
 function Tape({ levels, plan, position, seek, error }) {
   const { look } = useApp();
@@ -45,7 +46,7 @@ function Tape({ levels, plan, position, seek, error }) {
             aria-hidden="true"
           >
             <WaveBars colors={levels?.colors?.[k]} levels={levels?.peaks?.[k]}
-              width={960} height={60} light={lightWaveform(look.style)} />
+              width={960} height={60} light={lightWaveform(look.style)} mode={look.waveform} />
           </svg>
         ))}
         {target !== null && target >= lead && target < total && (
@@ -351,16 +352,24 @@ export function Preview({ a, b, audition }) {
                   </option>
                 )}
               {[
-                ...track.cues,
-                ...(track.suggested || []).filter(
-                  (c) =>
-                    !track.cues.some((x) => Math.abs(x.time - c.time) < 0.1),
-                ),
+                ...assignSlots(track.cues).map((c) => ({
+                  time: c.time,
+                  label: cueLabel(c),
+                })),
+                ...(track.suggested || [])
+                  .filter(
+                    (c) =>
+                      !track.cues.some((x) => Math.abs(x.time - c.time) < 0.1),
+                  )
+                  .map((c) => ({
+                    time: c.time,
+                    label: c.name || "Suggested cue",
+                  })),
               ]
                 .filter((c) => c.time > 0)
                 .map((c, i) => (
                   <option key={i} value={c.time}>
-                    {c.name || "Cue"} · {time(c.time)}
+                    {c.label} · {time(c.time)}
                   </option>
                 ))}
             </SelectMenu>
@@ -394,9 +403,9 @@ export function Preview({ a, b, audition }) {
                   Manual · {time(options.target)}
                 </option>
               )}
-            {b.cues.map((c, i) => (
+            {assignSlots(b.cues).map((c, i) => (
               <option key={i} value={c.time}>
-                {c.name || "Cue"} · {time(c.time)}
+                {cueLabel(c)} · {time(c.time)}
               </option>
             ))}
           </SelectMenu>

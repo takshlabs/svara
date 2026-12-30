@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
 import { isMainThread, parentPort } from "node:worker_threads";
 
+// Containers that FFmpeg may open. Every decoder uses this list.
+export const formats = "aac,aiff,flac,mov,mp3,ogg,wav,wv,asf,ape,caf";
+
 // Children started by the service. Shutdown ends them so no FFmpeg outlives the app,
 // including on macOS, which has no job object to do it.
 const children = new Set();

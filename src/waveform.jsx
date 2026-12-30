@@ -1,4 +1,7 @@
 import { useId, useMemo } from "react";
+import { bandRgb, threeBandRgb } from "./wave-colors.mjs";
+
+export { bandRgb };
 
 export function readWave(encoded) {
   return encoded
@@ -6,25 +9,9 @@ export function readWave(encoded) {
     : new Uint8Array();
 }
 
-export function bandColor(data, index, light) {
-  const r = data[index + 1] / 255,
-    g = data[index + 2] / 255,
-    b = data[index + 3] / 255;
-  const rgb = light
-    ? [14 + 234 * r, 10 + 166 * g, 30 + 225 * b + 35 * g * (1 - b)]
-    : [
-        35 + 220 * r,
-        38 + 217 * g + 38 * b * (1 - g),
-        51 + 204 * b + 33 * r * (1 - b),
-      ];
-  const scale = light
-    ? Math.min(1, 130 / (rgb[0] * 0.213 + rgb[1] * 0.715 + rgb[2] * 0.072))
-    : 1;
-  return (
-    "rgb(" +
-    rgb.map((value) => Math.min(255, Math.round(value * scale))).join(",") +
-    ")"
-  );
+export function bandColor(data, index, light, mode) {
+  const paint = mode === "3band" ? threeBandRgb : bandRgb;
+  return paint(data[index + 1] / 255, data[index + 2] / 255, data[index + 3] / 255, light);
 }
 
 export function WaveBars({
@@ -34,6 +21,7 @@ export function WaveBars({
   height,
   baseline = height / 2,
   light,
+  mode,
 }) {
   const id = useId();
   const rgb = useMemo(() => readWave(colors), [colors]);
@@ -69,7 +57,7 @@ export function WaveBars({
               <stop
                 key={i}
                 offset={(i + 0.5) / bandCount}
-                stopColor={bandColor(rgb, i * 4, light)}
+                stopColor={bandColor(rgb, i * 4, light, mode)}
               />
             ))}
           </linearGradient>
@@ -80,7 +68,7 @@ export function WaveBars({
         fill="none"
         stroke={bandCount ? `url(#${id})` : "currentColor"}
         strokeWidth={Math.min(2, width / count || 2)}
-        data-waveform={bandCount ? "rgb" : "amplitude"}
+        data-waveform={bandCount ? (mode === "3band" ? "3band" : "rgb") : "amplitude"}
       />
     </>
   );

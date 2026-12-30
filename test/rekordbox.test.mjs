@@ -214,8 +214,14 @@ test("Bad references, invalid timings, and missing files cannot create phantom t
   const parsed = parse(xml);
   const { tempos, marks } = parsed.tracks.get(pathA).rekordbox;
   assert.equal(tempos.length, 1);
-  assert.equal(marks.length, 4);
-  assert.equal(parsed.warnings.length, 2);
+  // The NaN cue is dropped. The loop that ends before it starts stays as a cue at its start.
+  assert.equal(marks.length, 5);
+  assert.deepEqual(
+    marks.find((m) => m.name === "Loop"),
+    { name: "Loop", time: 46.2001, type: 0, num: 0, color: [255, 0, 0] },
+  );
+  assert.equal(parsed.warnings.length, 3);
+  assert.ok(parsed.warnings.some((w) => /Loop without an end kept as a cue/.test(w)));
   assert.deepEqual(parsed.lists[0].paths, [pathB, pathA]);
   assert.throws(
     () => parse(fixture.replace('TrackID="48"', 'TrackID="824"')),
@@ -245,4 +251,37 @@ test("Collection roots at a drive, a share, or with a trailing separator contain
   assert.ok(inside("\\\\nas\\share\\a.wav", "\\\\NAS\\Share"));
   assert.ok(inside("/Volumes/USB/a.wav", "/Volumes/USB/"));
   assert.ok(!inside("/Volumes/USB2/a.wav", "/Volumes/USB"));
+});
+
+test("Hot cues A–P, memory loops and edited grids round-trip with exact numbers", () => {
+  const marks = [
+    ...Array.from({ length: 16 }, (_, num) =>
+      `<POSITION_MARK Name="Pad ${String.fromCharCode(65 + num)}" Start="${(num * 4.125).toFixed(3)}" Type="0" Num="${num}" ` +
+      `Red="${10 + num}" Green="${200 - num}" Blue="${num * 15}"/>`),
+    '<POSITION_MARK Name="Memory loop" Start="80.5" End="82.25" Type="4" Num="-1"/>',
+    '<POSITION_MARK Name="Hot loop" Start="90.000125" End="92.000125" Type="4" Num="9" Red="224" Green="100" Blue="27"/>',
+    '<POSITION_MARK Name="Load" Start="0.4" Type="3" Num="-1"/>',
+  ].join("");
+  const xml = fixture.replace(/<POSITION_MARK[^>]*\/>/g, "").replace("</TRACK><TRACK TrackID=\"48\"", marks + "</TRACK><TRACK TrackID=\"48\"");
+  const imported = parse(xml);
+  const track = imported.tracks.get(pathA);
+  assert.deepEqual(imported.warnings, []);
+  assert.equal(track.rekordbox.marks.length, 19);
+  assert.deepEqual(track.rekordbox.marks.slice(0, 16).map((m) => m.num), Array.from({ length: 16 }, (_, i) => i));
+  assert.deepEqual(track.rekordbox.marks[12].color, [22, 188, 180]);
+  const tracks = toTracks(imported);
+  tracks[0].cues = track.rekordbox.marks.map((m) => ({ ...m }));
+  const out = serialize("Archive", tracks, "xml", imported.lists);
+  for (const num of [8, 12, 15]) assert.match(out, new RegExp(`Num="${num}"`));
+  assert.match(out, /Name="Hot loop" Type="4" Start="90\.000125" End="92\.000125" Num="9" Red="224" Green="100" Blue="27"/);
+  assert.match(out, /Name="Memory loop" Type="4" Start="80\.500" End="82\.250" Num="-1"/);
+  assert.doesNotMatch(out, /Start="[^"]*,/);
+  assert.deepEqual(parse(out).tracks.get(pathA).rekordbox.marks, track.rekordbox.marks);
+  // An edited grid replaces the imported <TEMPO> list on export.
+  tracks[0].beatGrid = [{ time: 0.125, bpm: 172.5, meter: "4/4", beat: 1 }];
+  const edited = parse(serialize("Archive", tracks, "xml", imported.lists)).tracks.get(pathA);
+  assert.deepEqual(edited.rekordbox.tempos, [{ time: 0.125, bpm: 172.5, meter: "4/4", beat: 1 }]);
+  // An invalid edited grid falls back to the import instead of failing the export.
+  tracks[0].beatGrid = [{ time: 0.125, bpm: -5, meter: "4/4", beat: 1 }];
+  assert.equal(parse(serialize("Archive", tracks, "xml", imported.lists)).tracks.get(pathA).rekordbox.tempos.length, 2);
 });

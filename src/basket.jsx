@@ -13,6 +13,7 @@ import {
   dragTracks,
   droppedTracks,
   hasTracks,
+  noteDrop,
   useApp,
 } from "./common";
 import { MatchRulesSwitch, useNextOrder } from "./match-rules";
@@ -37,6 +38,7 @@ export function useBasketDrop() {
         const ids = droppedTracks(e);
         if (!ids.length) return;
         e.preventDefault();
+        noteDrop("basket");
         addToBasket(ids);
       },
     },
@@ -54,6 +56,7 @@ export function BasketToggle({ open, setOpen }) {
         `${basket.length} ${basket.length === 1 ? "track" : "tracks"}`
       }
       className={"basket-toggle" + (over ? " over" : "")}
+      data-drop-zone="basket"
       aria-expanded={open}
       onClick={() => setOpen(!open)}
       {...props}
@@ -76,6 +79,7 @@ export function BasketTray({ close }) {
     setModal,
     flowNext,
     addNext,
+    dragCount,
   } = useApp();
   const { over, props } = useBasketDrop();
   const [picks, setPicks] = useState([]);
@@ -127,6 +131,7 @@ export function BasketTray({ close }) {
     <section
       className={"basket" + (over ? " over" : "")}
       aria-label="Basket"
+      data-drop-zone="basket"
       {...props}
     >
       <header>
@@ -233,7 +238,11 @@ export function BasketTray({ close }) {
           })}
         </ul>
       ) : (
-        <p>Drag tracks here, or use the basket button on any track.</p>
+        <p>
+          {dragCount
+            ? `Drop here to keep ${dragCount === 1 ? "the track" : dragCount + " tracks"} for later.`
+            : "Drag tracks here, or use the basket button on any track."}
+        </p>
       )}
     </section>
   );

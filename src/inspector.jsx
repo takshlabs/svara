@@ -5,8 +5,6 @@ import {
   Pin,
   ChevronRight,
   ChevronLeft,
-  Trash2,
-  WandSparkles,
   ExternalLink,
   FolderOpen,
   ArrowUpRight,
@@ -30,13 +28,25 @@ import {
   api,
   revealLabel,
 } from "./common";
-import { note, describe, match, cuesFor } from "./music.mjs";
+import { note, describe, match } from "./music.mjs";
 import { MatchRulesSwitch, useRankedMatches } from "./match-rules";
-import { gridAt, positionOnGrid, tempoChange } from "./grid.mjs";
+import { tempoChange } from "./grid.mjs";
 import { matchesText, searchTerms } from "./track-search.mjs";
 import { AudioMeasurements, CatalogCheck } from "./audio-profile";
 import { readWave } from "./waveform";
 import { SelectMenu } from "./select-menu";
+import { CuePanel } from "./cue-panel";
+import { useCueTools } from "./cue-tools";
+import {
+  assignSlots,
+  cueCss,
+  cueLabel,
+  cueRgb,
+  hotCues,
+  inkOn,
+  slotLetter,
+  isHot,
+} from "./cue-standards.mjs";
 
 const tabs = ["Overview", "Cues", "Matches", "Analysis"];
 const clampWidth = (value) => Math.min(420, Math.max(300, Math.round(value)));
@@ -421,8 +431,6 @@ function Harmonic({ t, filter, setFilter }) {
     </section>
   );
 }
-const cueColor = (c) =>
-  c.color ? "rgb(" + c.color.join(",") + ")" : "var(--accent)";
 function stamp(seconds) {
   const ms = Math.round(seconds * 1000);
   return (
@@ -433,8 +441,15 @@ function stamp(seconds) {
     String(ms % 1000).padStart(3, "0")
   );
 }
-function Ribbon({ t, addCue, active }) {
-  const { audio, seek, setTab } = useApp();
+function Ribbon({ t, active }) {
+  const { audio, seek, setTab, look } = useApp();
+  const tools = useCueTools();
+  const mode = look.cueColors === "cdj" ? "cdj" : "colorful";
+  const cues = useMemo(() => assignSlots(t.cues ?? []), [t.cues]);
+  const chips = useMemo(() => {
+    const hot = hotCues(cues);
+    return (hot.length ? hot : cues).slice(0, 4);
+  }, [cues]);
   const cursor = useRef(null);
   const samples = useMemo(() => readWave(t.overview), [t.overview]);
   useEffect(() => {
@@ -480,15 +495,16 @@ function Ribbon({ t, addCue, active }) {
               ))}
             </svg>
           </button>
-          {t.cues.map((c, i) => (
+          {cues.map((c, i) => (
             <button
               key={i}
               className="cue-tick"
-              aria-label={"Jump to " + stamp(c.time)}
-              title={c.name + " · " + stamp(c.time)}
+              data-kind={isHot(c) ? "hot" : "memory"}
+              aria-label={"Jump to " + cueLabel(c) + " at " + stamp(c.time)}
+              title={cueLabel(c) + " · " + stamp(c.time)}
               style={{
                 left: (c.time / t.duration) * 100 + "%",
-                "--tick": cueColor(c),
+                "--tick": cueCss(c, mode),
               }}
               onClick={() => seek(c.time, true, t)}
             />
@@ -497,20 +513,25 @@ function Ribbon({ t, addCue, active }) {
         </div>
       )}
       <div className="jump-chips">
-        {t.cues.length ? (
-          t.cues.slice(0, 4).map((c, i) => (
+        {chips.length ? (
+          chips.map((c, i) => (
             <button
               key={i}
-              title={stamp(c.time)}
+              title={cueLabel(c) + " · " + stamp(c.time)}
+              style={{
+                "--tick": cueCss(c, mode),
+                "--tick-ink": inkOn(cueRgb(c, mode)),
+              }}
               onClick={() => seek(c.time, true, t)}
             >
-              {c.name || "Cue " + (i + 1)}
+              {isHot(c) && <b className="chip-letter">{slotLetter(c.num)}</b>}
+              {c.name || (isHot(c) ? "Hot cue" : "Memory cue")}
             </button>
           ))
         ) : (
           <>
             No cues yet
-            <button disabled={!active} onClick={addCue}>
+            <button disabled={!active} onClick={() => tools.addCue(t)}>
               + Drop cue at playhead
             </button>
           </>
@@ -824,121 +845,6 @@ function MatchList({ t, matches }) {
     </>
   );
 }
-function CueList({ t, active, addCue }) {
-  const { seek, edit, setModal, readOnly } = useApp();
-  const patch = (cues) => edit([t.id], { cues });
-  const grid = gridAt(t, 0);
-  const suggestions =
-    t.suggested ?? cuesFor(t.duration, t.bpm, t.phase, t.drop || undefined);
-  return (
-    <>
-      <div className="cueControls">
-        <Button icon={Plus} label="Add cue" disabled={!active} onClick={addCue}>
-          Add cue at playhead
-        </Button>
-        <Button
-          icon={WandSparkles}
-          disabled={!suggestions.length || t.tempoVariable}
-          onClick={() => {
-            const extra = suggestions.filter(
-              (c) =>
-                !t.cues.some(
-                  (existing) => Math.abs(existing.time - c.time) < 0.15,
-                ),
-            );
-            if (!extra.length) return;
-            patch([
-              ...t.cues,
-              ...extra.map((c) => ({
-                ...c,
-                time: positionOnGrid(t, c.time, true),
-                type: 0,
-                num: -1,
-                suggested: true,
-              })),
-            ]);
-          }}
-        >
-          Add suggestions
-        </Button>
-      </div>
-      {t.cues.map((c, i) => (
-        <div key={i + "-" + c.time + "-" + c.name} className="cue">
-          <button title="Play from cue" onClick={() => seek(c.time, true, t)}>
-            {stamp(c.time)}
-          </button>
-          <span
-            className="cue-slot"
-            title={
-              c.type === 4 ? "Loop" : c.suggested ? "Suggested cue" : "Cue"
-            }
-            style={{
-              "--cue": c.color ? "rgb(" + c.color.join(",") + ")" : undefined,
-            }}
-          >
-            {Number.isInteger(c.num) && c.num >= 0
-              ? String.fromCharCode(65 + c.num)
-              : c.type === 4
-                ? "Loop"
-                : "M"}
-          </span>
-          <input
-            aria-label="Cue name"
-            defaultValue={c.name}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.target.blur();
-            }}
-            onBlur={(e) => {
-              const v = e.target.value;
-              if (v !== c.name)
-                patch(t.cues.map((x) => (x === c ? { ...x, name: v } : x)));
-            }}
-          />
-          <Button
-            icon={Pencil}
-            size={14}
-            label="Edit cue"
-            onClick={() => setModal({ type: "cue", t, c, i })}
-          />
-          <Button
-            icon={Trash2}
-            label="Delete cue"
-            size={15}
-            onClick={() => patch(t.cues.filter((x) => x !== c))}
-          />
-        </div>
-      ))}
-      {grid?.source === "Rekordbox" && <p className="minor">M · Memory cue</p>}
-      {t.cueConflict && (
-        <p className="minor">
-          Compare local cue edits with the Rekordbox snapshot before export.
-        </p>
-      )}
-
-      <p className="minor">
-        {!t.cues.length
-          ? "No cues yet"
-          : t.cueConflict
-            ? "Rekordbox XML · Review required"
-            : t.edits?.includes("cues")
-              ? "Rekordbox XML · Local cue edits"
-              : t.rekordbox?.marks?.length
-                ? "Rekordbox XML · Imported cues"
-                : "Rekordbox XML · " + t.cues.length + " cues in library"}
-      </p>
-      {t.cues.length > 0 && (
-        <Button
-          disabled={readOnly || t.away}
-          onClick={() =>
-            setModal({ type: "export", name: t.title, ids: [t.id] })
-          }
-        >
-          Export track with cues
-        </Button>
-      )}
-    </>
-  );
-}
 function Analysis({ t }) {
   const { edit } = useApp();
   if (t.demo)
@@ -1098,20 +1004,6 @@ export function Inspector({ trigger }) {
     if (pin) setPin(rows[next].id);
     else select(rows[next], false, next);
   }
-  function addCue() {
-    if (!active || audio.current.dataset.id !== t.id || readOnly) return;
-    edit([t.id], {
-      cues: [
-        ...t.cues,
-        {
-          name: "Cue " + (t.cues.length + 1),
-          time: audio.current.currentTime,
-          type: 0,
-          num: -1,
-        },
-      ],
-    });
-  }
   return (
     <motion.aside
       id="track-details"
@@ -1127,20 +1019,6 @@ export function Inspector({ trigger }) {
       animate={{ "--closed": 0, opacity: 1 }}
       exit={{ "--closed": 1, opacity: 0 }}
       transition={{ duration: reduced ? 0 : 0.18, ease: [0.22, 0.8, 0.25, 1] }}
-      onKeyDown={(e) => {
-        if (
-          e.ctrlKey ||
-          e.metaKey ||
-          e.altKey ||
-          e.target.closest("input,textarea,[contenteditable],dialog")
-        )
-          return;
-        if (/^[1-4]$/.test(e.key)) {
-          e.preventDefault();
-          e.stopPropagation();
-          setTab(tabs[+e.key - 1]);
-        }
-      }}
     >
       <ResizeHandle />
       <div className="track-utils">
@@ -1224,11 +1102,7 @@ export function Inspector({ trigger }) {
           <>
             <Hero t={t} colors={colors} onLoad={onLoad} />
             <Harmonic t={t} filter={filter} setFilter={setFilter} />
-            <Ribbon
-              t={t}
-              active={active && !readOnly && !t.away}
-              addCue={addCue}
-            />
+            <Ribbon t={t} active={active && !readOnly && !t.away} />
             <MixNext key={filter} t={t} matches={matches} filter={filter} />
             {t.notes && <p className="notes">{t.notes}</p>}
             {t.away && <p className="minor">Add the file to play it.</p>}
@@ -1238,11 +1112,7 @@ export function Inspector({ trigger }) {
         ) : tab === "Analysis" ? (
           <Analysis t={t} />
         ) : tab === "Cues" ? (
-          <CueList
-            t={t}
-            active={active && !readOnly && !t.away}
-            addCue={addCue}
-          />
+          <CuePanel t={t} active={active && !readOnly && !t.away} />
         ) : (
           <MatchList t={t} matches={matches} />
         )}

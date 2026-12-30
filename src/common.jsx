@@ -128,9 +128,43 @@ const endDrag = () => (dragging = []);
 window.addEventListener("dragstart", endDrag, true);
 window.addEventListener("dragend", endDrag);
 window.addEventListener("drop", endDrag);
+// Drag focus: while tracks move, <html data-drag="tracks"> lets the places that take them stand out (ux.css),
+// and a "srava-drag" event tells the app when a drag starts and ends, and where the tracks went.
+let drag = null;
+function endTrackDrag() {
+  if (!drag) return;
+  const { zone } = drag;
+  drag.ended = true;
+  drag = null;
+  if (document.documentElement.dataset.drag !== "tracks") return;
+  delete document.documentElement.dataset.drag;
+  window.dispatchEvent(new CustomEvent("srava-drag", { detail: { active: false, zone } }));
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("dragend", endTrackDrag, true);
+  // After the drop handlers, in case the dragged row left the page during the drag and gets no dragend.
+  window.addEventListener("drop", () => setTimeout(endTrackDrag), true);
+  window.addEventListener("mousemove", (e) => e.buttons || endTrackDrag(), true);
+}
 export function dragTracks(e, ids) {
   dragging = ids;
   e.dataTransfer.setData("track", ids[0]);
+  const current = { ids, zone: null, ended: false };
+  drag = current;
+  // After the browser takes the drag image, so the image keeps its full color.
+  requestAnimationFrame(() => {
+    if (current.ended) return;
+    document.documentElement.dataset.drag = "tracks";
+    window.dispatchEvent(
+      new CustomEvent("srava-drag", {
+        detail: { active: true, ids, from: e.target?.closest?.("[data-drop-zone]")?.dataset.dropZone },
+      }),
+    );
+  });
+}
+// A drop target names itself, so the app knows where the tracks went.
+export function noteDrop(zone) {
+  if (drag) drag.zone = zone;
 }
 export const droppedTracks = (e) =>
   e.dataTransfer.types.includes("Files") ? [] : dragging;

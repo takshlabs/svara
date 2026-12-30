@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { SelectMenu } from "./select-menu";
 import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
+import { assignSlots, cueCss, isHot, isLoop } from "./cue-standards.mjs";
 import {
   BookmarkCheck,
   ListPlus,
@@ -75,6 +76,8 @@ function VinylPlayhead({ track, scale }) {
 function Signal({ t, vinyl = false }) {
   const { seek, selected, look, requestWaveform } = useApp();
   const ref = useRef();
+  const cueMode = look.cueColors === "cdj" ? "cdj" : "colorful";
+  const cues = useMemo(() => assignSlots(t.cues ?? []), [t.cues]);
   useEffect(() => {
     if (!ref.current || t.rgbOverview || !t.path || t.away) return;
     const observer = new IntersectionObserver(([entry]) => {
@@ -112,29 +115,32 @@ function Signal({ t, vinyl = false }) {
         {vinyl && (
           <>
             <line x2={signalWidth} y1={14} y2={14} className="signal-center" />
-            {t.cues.map((cue, i) =>
-              cue.end > cue.time ? (
+            {cues.map((cue, i) =>
+              isLoop(cue) ? (
                 <rect
                   key={i}
                   className="signal-loop"
                   x={cue.time * scale}
                   width={(cue.end - cue.time) * scale}
                   height={28}
+                  style={{ fill: cueCss(cue, cueMode) }}
                 />
               ) : null,
             )}
           </>
         )}
         <WaveBars colors={t.rgbOverview} levels={t.rgbOverview ? undefined : t.overview}
-          width={signalWidth} height={28} light={lightWaveform(look.style)} />
-        {t.cues.map((c, i) => (
+          width={signalWidth} height={28} light={lightWaveform(look.style)} mode={look.waveform} />
+        {cues.map((c, i) => (
           <line
             key={i}
+            className={isHot(c) ? "signal-cue hot" : "signal-cue"}
             x1={c.time * scale}
             x2={c.time * scale}
+            y1={isHot(c) ? 0 : 14}
             y2={28}
-            stroke={vinyl ? "var(--warning)" : "var(--secondary)"}
-            strokeWidth={2}
+            stroke={cueCss(c, cueMode)}
+            strokeWidth={isHot(c) ? 2 : 1.5}
           />
         ))}
         {vinyl && selected?.id === t.id && (
@@ -759,7 +765,7 @@ function SetTimeline({ tracks, chapters, selectChapter }) {
               aria-hidden="true"
             >
               <WaveBars colors={t.rgbOverview} levels={t.rgbOverview ? undefined : t.overview}
-                width={288} height={48} baseline={48} light={isLight} />
+                width={288} height={48} baseline={48} light={isLight} mode={look.waveform} />
             </svg>
           </button>
         ))}
@@ -864,6 +870,7 @@ export function SetView({ list }) {
         </div>
         <div
           className="sequence"
+          data-drop-zone="list"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => add(...droppedTracks(e))}
         >

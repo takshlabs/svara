@@ -20,6 +20,9 @@ import { describe as describeLearn, learnInWorker, learnSettings } from "./learn
 const conversions = new Map();
 const waveJobs = new Map();
 const measureWave = limiter(1);
+// The moving player waveform. One decode at a time; repeated requests for one track share it.
+const detailJobs = new Map();
+const measureDetail = limiter(1);
 // Replaced after each stop so work can resume if the pilot is activated again.
 let pilotWork = new AbortController();
 // Each conversion runs its own FFmpeg. Two at a time keeps the machine responsive.
@@ -568,6 +571,16 @@ const server = http.createServer(async (req, res) => {
         const job = measureWave(() => library.measureWaveform(b.id, signal))
           .finally(() => waveJobs.delete(b.id));
         waveJobs.set(b.id, job);
+        return send(await job);
+      }
+      case "/wave-detail": {
+        if (typeof b.id !== "string") throw Error("Select a track.");
+        if (detailJobs.has(b.id)) return send(await detailJobs.get(b.id));
+        if (detailJobs.size >= 4 || restoring) return send(null);
+        const signal = pilotWork.signal;
+        const job = measureDetail(() => library.detailWave(b.id, signal))
+          .finally(() => detailJobs.delete(b.id));
+        detailJobs.set(b.id, job);
         return send(await job);
       }
       case "/status":

@@ -66,6 +66,7 @@ export function Queue() {
     <Drawer
       title="Queue"
       data-drawer="queue"
+      data-drop-zone="queue"
       onDragOver={(event) => {
         if (hasTracks(event) || dragFrom.current !== null)
           event.preventDefault();

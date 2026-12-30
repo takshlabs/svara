@@ -480,5 +480,15 @@ export const AudioLines = icon(
   </g>,
 );
 
+// A hot cue flag (stem and lettered flag, as on the player lane) with a plus.
+export const CueAdd = icon(
+  <g fill="currentColor" color="currentColor">
+    <path
+      d="M4 2H6.5V22H4ZM6.5 2H14A2.5 2.5 0 0 1 16.5 4.5V8.5A2.5 2.5 0 0 1 14 11H6.5ZM17 13H19.5V16H22.5V18.5H19.5V21.5H17V18.5H14V16H17Z"
+      fillRule="evenodd"
+    />
+  </g>,
+);
+
 export const Folder = FolderOpen;
 export const PanelRight = PanelLeft;
