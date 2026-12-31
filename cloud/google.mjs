@@ -50,7 +50,7 @@ async function keysFor(env, kid, now) {
   if (env.GOOGLE_KEYS) return env.GOOGLE_KEYS;
   if (keyCache?.until > now && keyCache.keys.some(key => key.kid === kid))
     return keyCache.keys;
-  const response = await fetch(GOOGLE_KEYS_URL, { redirect: "error", signal: AbortSignal.timeout(5000) });
+  const response = await fetch(GOOGLE_KEYS_URL, { redirect: "manual", signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw unfinished();
   const { keys } = await response.json();
   if (!Array.isArray(keys)) throw unfinished();
@@ -85,7 +85,7 @@ async function exchange(env, { code, verifier, redirectUri }, now) {
   let body;
   try {
     const response = await send(GOOGLE_TOKEN_URL, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+      method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000),
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: new URLSearchParams({
         grant_type: "authorization_code", code, code_verifier: verifier,

@@ -26,7 +26,7 @@ export async function requestProvider(env, path, method = "GET", body) {
   let response;
   try {
     response = await (env.FETCH ?? fetch)(endpoint + path, {
-      method, redirect: "error", signal: AbortSignal.timeout(7000),
+      method, redirect: "manual", signal: AbortSignal.timeout(7000),
       headers: {
         Authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET),
         "Content-Type": "application/json",
