@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { Library } from "../server/library.mjs";
+import { trackPathKey } from "../server/formats.mjs";
 import { albumBlocker, importReferenceLibrary } from "./helpers/reference-library.mjs";
 
 test("source sync adds local tracks and applies XML changes only when enabled", {
@@ -44,21 +45,21 @@ test("source sync adds local tracks and applies XML changes only when enabled", 
     const source = library.sourceSync().folders.find(({ path }) => path === folder);
     assert.equal(source.auto, false);
     assert.equal(await library.scanSources(), null);
-    assert.equal(library.committedPaths().has(second), false);
+    assert.equal(library.committedPaths().has(trackPathKey(second)), false);
     assert.deepEqual((await library.reviewSource(source.id)).entries.filter(({ old }) => !old).map(({ path }) => path).sort(), [ignored, second].sort());
     library.setSourceSync({ id: source.id, enabled: true });
     assert.equal((await library.scanSources()).automatic, true);
     await finish();
-    const priorId = library.committedPaths().get(first);
-    const newId = library.committedPaths().get(second);
+    const priorId = library.committedPaths().get(trackPathKey(first));
+    const newId = library.committedPaths().get(trackPathKey(second));
     assert.ok(newId);
-    assert.equal(library.committedPaths().has(ignored), false);
+    assert.equal(library.committedPaths().has(trackPathKey(ignored)), false);
     assert.equal(await library.scanSources(), null);
     await rename(folder, join(home, "Disconnected"));
     library.setSourceSync({ id: source.id, enabled: true });
     assert.equal(await library.scanSources(), null);
     assert.ok(library.sourceSync().error);
-    assert.equal(library.committedPaths().get(first), priorId);
+    assert.equal(library.committedPaths().get(trackPathKey(first)), priorId);
     library.setSourceSync({ id: source.id, enabled: false });
 
     const xml = join(home, "rekordbox.xml");
