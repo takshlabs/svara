@@ -5,18 +5,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Account } from "../server/account.mjs";
 import { startLoopback } from "../server/google.mjs";
+import { googleKeys, googleToken } from "./helpers/google-token.mjs";
 import { createCloud } from "./helpers/cloud.mjs";
 process.env.TAAL_VAULT = "memory";
 
 const CLIENT_ID = "client-123.apps.googleusercontent.com";
 const email = "signin@example.org";
 const password = "correct horse battery";
-const b64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "svara-signin-"));
   let cloud;
   const tokenCalls = [];
+  let nonce;
   const googleFetch = async (url, init) => {
     tokenCalls.push(Object.fromEntries(new URLSearchParams(init.body)));
     const claims = {
@@ -25,13 +26,15 @@ async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs
       sub: "42",
       email: "Google@Example.org",
       email_verified: true,
+      hd: "example.org",
+      nonce,
       exp: Math.floor(cloud.now() / 1000) + 3600,
     };
-    return Response.json({ id_token: `${b64url({ alg: "RS256" })}.${b64url(claims)}.c2ln` });
+    return Response.json({ id_token: googleToken(claims) });
   };
   cloud = await createCloud(
     google
-      ? { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: "shh", GOOGLE_FETCH: googleFetch }
+      ? { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: "shh", GOOGLE_FETCH: googleFetch, GOOGLE_KEYS: googleKeys }
       : {},
   );
   const server = await cloud.serve();
@@ -42,6 +45,7 @@ async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs
     const url = new URL(u);
     if (url.origin !== "https://accounts.google.com") return;
     const params = url.searchParams;
+    nonce = params.get("nonce");
     const back = new URL(params.get("redirect_uri"));
     const reply = answer ? answer(params) : { code: "google-code", state: params.get("state") };
     if (reply === null) return;
@@ -171,4 +175,29 @@ test("config reports an unreachable account service", async (t) => {
   });
   assert.deepEqual(await account.config(), { google: false, vault: true, online: false });
   await assert.rejects(account.signIn(email, password, true), /internet|reach/i);
+});
+
+test("a remembered desktop session opens offline until grace expires", async (t) => {
+  const { cloud, account, dir } = await setup(t);
+  account.releaseSessions = true;
+  await account.signUpStart(email);
+  await account.signUpFinish(email, cloud.lastCode(email), password, true);
+  const local = readFileSync(join(dir, "account.json"), "utf8");
+  assert.equal(JSON.parse(local).v, 3);
+  assert(!local.includes(account.refreshToken));
+  assert.equal(JSON.parse(local).pass, undefined);
+  const options = {
+    dir, cloud: account.cloud, passKey: cloud.publicKey, releaseSessions: true,
+    fetch: async () => { throw Error("offline"); },
+  };
+  const offline = new Account(options);
+  assert.equal(offline.signedIn, true);
+  assert.equal(offline.token, undefined);
+  assert.equal((await offline.refresh()).entitled, true);
+  const expired = new Account({ ...options, now: () => offline.status().offlineUntil + 1000 });
+  assert.equal(expired.signedIn, true);
+  assert.deepEqual(expired.status().features, []);
+  assert.equal(expired.status().entitled, false);
+  expired.signOutLocal();
+  assert.equal(new Account(options).signedIn, false);
 });

@@ -230,7 +230,7 @@ export function SettingsDialog() {
     }
   }
   return (
-    <Modal title="Settings">
+    <Modal title="Settings" wide={section === "Account"}>
       {theme.linear && <Button onClick={()=>setModal(null)}>Back to app</Button>}
       <div
         className="settings-sections"
@@ -253,7 +253,7 @@ export function SettingsDialog() {
           </button>
         ))}
       </div>
-      {section === "Account" ? <AccountSettings /> : section === "Appearance" ? (
+      {section === "Account" ? <AccountSettings initialTab={modal?.accountTab} /> : section === "Appearance" ? (
         <>
           <Appearance />
           <PlayerSettings />

@@ -14,7 +14,10 @@ export function entitlement(user, sub, now) {
   let until = null;
   let renews = null;
 
-  if (sub?.status === "active" && now < sub.period_end + LEEWAY_DAYS * DAY) {
+  if (sub?.cancel_end && now < paidUntil) {
+    state = "cancelled";
+    until = paidUntil;
+  } else if (sub?.status === "active" && sub.period_end && now < sub.period_end + LEEWAY_DAYS * DAY) {
     state = "active";
     until = sub.period_end + GRACE_DAYS * DAY;
     renews = sub.period_end;
@@ -22,7 +25,7 @@ export function entitlement(user, sub, now) {
     state = "active";
     until = sub.paid_until + GRACE_DAYS * DAY;
     renews = sub.paid_until;
-  } else if (sub?.status === "pending" && now < sub.grace_end) {
+  } else if (["pending", "halted"].includes(sub?.status) && now < sub.grace_end) {
     state = "grace";
     until = sub.grace_end;
   } else if (now < paidUntil) {

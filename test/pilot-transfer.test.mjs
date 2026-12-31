@@ -1,3 +1,4 @@
+import { albumBlocker, importReferenceLibrary } from "./helpers/reference-library.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -81,7 +82,7 @@ test("A backup restores edits, repeated set positions, mixes, preferences, artwo
   }
 });
 
-test("An expired pilot still exports, and a fresh version restores", { timeout: 30_000 }, async (t) => {
+test("An expired pilot still exports, and a fresh version restores", { timeout: 30_000 }, { skip: process.env.CI ? albumBlocker : false }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "svara-pilot-transfer-"));
   const stops = [];
   const ui = "// Test interface";
@@ -145,6 +146,7 @@ test("An expired pilot still exports, and a fresh version restores", { timeout: 
       throw error;
     }
   }
+  await importReferenceLibrary(join(dir, "alpha"));
   const seeded = new Library(join(dir, "alpha"));
   seeded.save({ ...demo().tracks[3], demo: false });
   seeded.db.close();

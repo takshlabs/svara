@@ -9,7 +9,8 @@
     "types": []
   },
   "include": [
-    "server/policy.mjs",
+    "cloud/entitlement.mjs",
+    "cloud/plans.mjs",
     "src/account.mjs",
     "src/appearance.mjs",
     "src/beatgrid.mjs",

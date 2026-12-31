@@ -56,10 +56,20 @@ Section "${NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+!if "${KEY}" == "Srava"
+  WriteRegStr HKCU "Software\Classes\srava" "" "URL:Srava Billing"
+  WriteRegStr HKCU "Software\Classes\srava" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\srava\shell\open\command" "" '$\"$INSTDIR\Svara.exe$\" $\"%1$\"'
+!endif
 SectionEnd
 
 Section "Uninstall"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
+!if "${KEY}" == "Srava"
+  ReadRegStr $0 HKCU "Software\Classes\srava\shell\open\command" ""
+  StrCmp $0 '$\"$INSTDIR\Svara.exe$\" $\"%1$\"' 0 +2
+  DeleteRegKey HKCU "Software\Classes\srava"
+!endif
   RMDir /r "$INSTDIR"
 SectionEnd

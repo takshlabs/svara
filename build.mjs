@@ -10,7 +10,10 @@ for (const family of ["outfit", "geist-mono", "inter"]) {
 await build({
   entryPoints: ["src/app.jsx"],
   bundle: true,
-  define: { __SHELL_DEV__: JSON.stringify(process.argv.includes("--dev-shell")) },
+  define: {
+    __SHELL_DEV__: JSON.stringify(process.argv.includes("--dev-shell")),
+    __SRAVA_VERSION__: JSON.stringify(JSON.parse(readFileSync("package.json", "utf8")).version),
+  },
   loader: { ".woff2": "file", ".svg": "dataurl" },
   assetNames: "[name]",
   external: ["/aeonik-fono-regular.otf"],

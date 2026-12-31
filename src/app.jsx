@@ -67,10 +67,9 @@ import { Inspector, Player } from "./deck";
 import { Collection, PlaylistTree } from "./collection";
 import { Dialogs, Drawers } from "./dialogs";
 import { FileDrop } from "./drawers";
-import { PlanBar } from "./account";
-import { planBar } from "./account.mjs";
+import { PlanBar, UserButton } from "./account";
 import { LibrarySetup } from "./library-setup";
-import { StartScreen } from "./start-screen";
+import { StartScreen, WelcomeBack } from "./start-screen";
 import { harmony } from "./music.mjs";
 import { songGroups } from "./copies.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
@@ -243,7 +242,9 @@ function App() {
   }, []);
   // `loading` holds the first paint until the app knows whether this build needs a sign-in.
   const [account, setAccount] = useState({ enabled: false, loading: true });
-  const readOnly = account.enabled && !account.entitlement?.entitled;
+  const [startupOpen, setStartupOpen] = useState(false);
+  const startupOpening = useRef(false);
+  const initialLaunch = useRef(true);
   // Drag focus: the basket opens while tracks move and closes again unless they went into it.
   const autoBasket = useRef(false);
   const [dragCount, setDragCount] = useState(0);
@@ -251,7 +252,7 @@ function App() {
     const onDrag = ({ detail }) => {
       setDragCount(detail.active ? detail.ids.length : 0);
       if (detail.active) {
-        if (!basketOpen && detail.from !== "basket" && !readOnly) {
+        if (!basketOpen && detail.from !== "basket") {
           autoBasket.current = true;
           setBasketOpen(true);
         }
@@ -262,11 +263,11 @@ function App() {
     };
     window.addEventListener("srava-drag", onDrag);
     return () => window.removeEventListener("srava-drag", onDrag);
-  }, [basketOpen, readOnly]);
+  }, [basketOpen]);
   const waveformQueue = useRef(Promise.resolve());
   const requestedWaveforms = useRef(new Map());
   const requestWaveform = useCallback((track) => {
-    if (readOnly || job.busy || !track?.path || track.away || track.rgbOverview) return;
+    if (job.busy || !track?.path || track.away || track.rgbOverview) return;
     const previous = requestedWaveforms.current.get(track.id);
     if (previous && Date.now() - previous < 30000) return;
     requestedWaveforms.current.set(track.id, Date.now());
@@ -278,29 +279,42 @@ function App() {
           ? { ...t, rgbOverview: data.overview } : t),
       }));
     }).catch(() => {});
-  }, [readOnly, job.busy]);
+  }, [job.busy]);
 
   const refreshAccount = () =>
     api("account")
-      .then(setAccount)
+      .then(status => { setAccount(status); return status; })
       .catch(() => setAccount((a) => (a.loading ? { enabled: false } : a)));
   useEffect(() => {
     refreshAccount();
     const timer = setInterval(refreshAccount, 30000);
-    window.addEventListener("focus", refreshAccount);
+    const onFocus = () => refreshAccount().then(status => {
+      if (status?.signedIn && status.offline)
+        return api("account/refresh").then(setAccount).catch(() => {});
+    });
+    window.addEventListener("focus", onFocus);
     window.addEventListener("svara:plan", refreshAccount);
+    const billingReturn = () => {
+      window.sravaBillingReturn = false;
+      return api("account/billing/sync").then(refreshAccount).catch(() => {});
+    };
+    window.addEventListener("srava:billing-return", billingReturn);
+    if (window.sravaBillingReturn) void billingReturn();
+    const googleCancelled = () => api("account/google/cancel").catch(() => {});
+    window.addEventListener("srava:oauth-cancel", googleCancelled);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", refreshAccount);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("svara:plan", refreshAccount);
+      window.removeEventListener("srava:billing-return", billingReturn);
+      window.removeEventListener("srava:oauth-cancel", googleCancelled);
     };
   }, []);
   useEffect(() => {
     if (account.sync?.last) void reload();
   }, [account.sync?.last]);
   function denied(t) {
-    if (readOnly) notify(planBar(account)?.text || "Srāva is read-only.");
-    else if (t?.away) notify("This track is not on this computer. Add the file to play it.");
+    if (t?.away) notify("This track is not on this computer. Add the file to play it.");
     else return false;
     return true;
   }
@@ -318,7 +332,6 @@ function App() {
   async function openLibrary() {
     setStartupError(false);
     try {
-      await refreshAccount();
       const lib = await reload();
       setLook(lib.appearance);
       setLayout(lib.layout);
@@ -347,7 +360,6 @@ function App() {
     };
   }, []);
   async function readImport(message, work) {
-    if (readOnly) return denied();
     if (reviewPending.current) return;
     if (job.busy || job.paused) {
       notify(job.paused
@@ -383,9 +395,20 @@ function App() {
       e.preventDefault();
     };
     window.addEventListener("unhandledrejection", error);
-    void openLibrary();
     return () => window.removeEventListener("unhandledrejection", error);
   }, []);
+  useEffect(() => {
+    if (account.loading) return;
+    if (!startupOpen && account.enabled) {
+      if (initialLaunch.current && account.signedIn && account.persistent && account.autoOpen)
+        setStartupOpen(true);
+      initialLaunch.current = false;
+      return;
+    }
+    if (loaded || startupOpening.current) return;
+    startupOpening.current = true;
+    void openLibrary().finally(() => { startupOpening.current = false; });
+  }, [account.loading, account.enabled, account.signedIn, account.persistent, account.autoOpen, startupOpen, loaded]);
   const { tracks, lists, recent } = library;
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   // Copies of one song share a number, so lists of suggestions show each song once.
@@ -564,7 +587,6 @@ function App() {
     setSorting({});
   };
   const edit = async (ids, patch) => {
-    if (readOnly) return denied();
     const updated = new Map(
       (await api("edit", { ids, patch })).map((t) => [t.id, t]),
     );
@@ -576,7 +598,6 @@ function App() {
   // Cue and beat grid changes go through here: saved at once, kept for undo, shown with an Undo action.
   const trackHistory = useRef([]);
   async function changeTrack(t, patch, label) {
-    if (readOnly) return denied();
     const before = Object.fromEntries(Object.keys(patch).map((k) => [k, t[k] ?? null]));
     await edit([t.id], patch);
     trackHistory.current = [...trackHistory.current.slice(-49), { id: t.id, before, label }];
@@ -595,7 +616,6 @@ function App() {
     return true;
   }
   const change = async (payload) => {
-    if (readOnly && !["appearance", "layout"].includes(payload.action)) throw Error(planBar(account)?.text || "Srāva is read-only.");
     await pendingSaves.current;
     await api("change", payload);
     await reload();
@@ -615,7 +635,6 @@ function App() {
       });
   }
   function changeBasket(value, ids, update) {
-    if (readOnly) return denied();
     setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
     queueSave(
       { action: "basket", value, ids },
@@ -623,7 +642,6 @@ function App() {
     );
   }
   function saveFlow(list, flow) {
-    if (readOnly) return denied();
     const next = withFlow(list, flow);
     setLibrary((lib) => ({
       ...lib,
@@ -644,7 +662,7 @@ function App() {
   };
   function load(t) {
     const a = audio.current;
-    if (readOnly || t?.away) {
+    if (t?.away) {
       if (!a.paused && a.dataset.id === t?.id && account.signedIn) return;
       a.pause();
       setPlaying(false);
@@ -682,12 +700,12 @@ function App() {
     if (nativeFallback.current && !macTransport) {
       const { id, seconds, resume } = nativeFallback.current;
       nativeFallback.current = null;
-      if (!readOnly && selected?.id === id && !selected.away) {
+      if (selected?.id === id && !selected.away) {
         positionAudio(seconds);
         if (resume) play(selected);
       }
     }
-  }, [selected?.id, selected?.away, library.setupPending, setupImport, readOnly, account.signedIn, account.loading, macTransport]);
+  }, [selected?.id, selected?.away, library.setupPending, setupImport, startupOpen, account.signedIn, account.loading, macTransport]);
   const play = (t) => {
     if (denied(t)) return;
     const a = audio.current;
@@ -704,7 +722,7 @@ function App() {
   function playFallback() {
     const a = audio.current;
     const track = byId.get(a.dataset.id);
-    if (!a.src || readOnly || !track || track.away) return;
+    if (!a.src || !track || track.away) return;
     if (new URL(a.src).pathname === "/preview") {
       notify("Cannot play this file. Check its location and format.");
       return;
@@ -908,8 +926,9 @@ function App() {
   }
   const store = {
     bitmap, setBitmap, openTrackMenu, theme,
-    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform, macTransport,
-    openSettings: section => setModal({ type: "settings", section }),
+    account, setAccount, refreshAccount, reloadLibrary: reload, requestWaveform, macTransport,
+    showWelcome: () => { setModal(null); setStartupOpen(false); },
+    openSettings: (section, accountTab) => setModal({ type: "settings", section, accountTab }),
     // Leaves Get started after an import made from it (the server already cleared setupPending).
     finishSetup: async () => {
       await change({ action: "complete-setup" });
@@ -1072,9 +1091,7 @@ function App() {
     return high ? (low === high ? low : `${low}–${high}`) + " BPM" : "";
   }, [rows, table]);
   // Drop tracks on Favorites to make them favorites.
-  const favoriteDrop = readOnly
-    ? {}
-    : {
+  const favoriteDrop = {
         "data-drop-zone": "favorites",
         onDragOver: (e) => {
           if (hasTracks(e)) e.preventDefault();
@@ -1130,7 +1147,6 @@ function App() {
       <input
         type="checkbox"
         checked={!!library.localOnly}
-        disabled={readOnly}
         onChange={(e) => change({ action: "local-only", value: e.target.checked })}
       />
       On this computer
@@ -1385,20 +1401,17 @@ function App() {
     </div>
   );
   if (account.loading) return <div className="shell-boot" aria-busy="true" />;
-  if (account.enabled && !account.signedIn)
-    return (
-      <StartScreen
-        account={account}
-        onDone={(result) => {
-          setAccount(result);
-          void reload();
-        }}
-      />
-    );
+  if (account.enabled && !startupOpen) {
+    const enter = () => setStartupOpen(true);
+    if (account.signedIn)
+      return <WelcomeBack account={account} onOpen={enter} onChange={setAccount} />;
+    return <StartScreen account={account} onDone={setAccount} onOpen={enter} />;
+  }
   // Get started stays up after its import so the last step (first set) can be offered.
-  if (library.setupPending || (setupImport && !readOnly))
+  if (library.setupPending || (setupImport))
     return (
       <Context.Provider value={store}>
+        {account.enabled && <div className="setup-account"><UserButton /></div>}
         <LibrarySetup />
         <FileDrop />
         <Drawers />
@@ -1529,6 +1542,7 @@ function App() {
             >
               <span>{linear ? "Import" : "Import Music"}</span>
             </Button>
+            {account.enabled && <UserButton />}
           </div>
         </header>
         {narrow && !collapsed && (

@@ -17,25 +17,34 @@ export function json(value, status = 200, headers = {}) {
   });
 }
 
-export async function readText(request, limit) {
-  const tooLarge = () =>
-    new HttpError(413, "This request is too large.", "size");
+export async function readBytes(request, limit) {
+  const tooLarge = () => new HttpError(413, "This request is too large.", "size");
   if (Number(request.headers.get("Content-Length")) > limit) throw tooLarge();
-  if (!request.body) return "";
-  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
-  let size = 0,
-    text = "";
+  const chunks = [];
+  let size = 0;
   while (true) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    if (done) break;
     size += value.byteLength;
     if (size > limit) {
       await reader.cancel();
       throw tooLarge();
     }
-    text += decoder.decode(value, { stream: true });
+    chunks.push(value);
   }
+  const raw = new Uint8Array(size);
+  let offset = 0;
+  for (const bytes of chunks) {
+    raw.set(bytes, offset);
+    offset += bytes.byteLength;
+  }
+  return raw;
+}
+
+export async function readText(request, limit) {
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readBytes(request, limit));
 }
 
 export async function readJson(request, limit = 65536) {

@@ -54,7 +54,6 @@ export function useRekordboxExports(enabled = true) {
   return { found, scanning, failed, scanAgain: () => setScan((value) => value + 1) };
 }
 
-import { SignInCard } from "./account";
 export function LibrarySetup() {
   const { readOnly, library, job, setModal, finishRestore, finishSetup, controlImport } = useApp();
   const [sources, setSources] = useState({});
@@ -243,7 +242,6 @@ export function LibrarySetup() {
         <p className="library-setup-intro">
           Four steps to your first set. Skip any of them and come back from Import Music.
         </p>
-        {readOnly && <SignInCard />}
         <ol className="getting-started-steps">
           <Step n={1} id="music-folder" state={stepState.music} title="Add your music folder" actions={musicStep.actions}>
             {musicStep.info}

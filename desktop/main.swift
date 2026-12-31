@@ -1,4 +1,5 @@
 import AppKit
+import AuthenticationServices
 import UniformTypeIdentifiers
 import WebKit
 
@@ -10,13 +11,17 @@ let studioSmoke: URL? = {
     return URL(fileURLWithPath: CommandLine.arguments[option + 1], isDirectory: true)
 }()
 #endif
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate, ASWebAuthenticationPresentationContextProviding {
     var window: NSWindow!
     var web: WKWebView!
     let server = Process()
     let input = Pipe()
     let output = Pipe()
     var origin: URL?
+    private var outputBuffer = Data()
+    private var authentication: ASWebAuthenticationSession?
+    private var authID: UUID?
+    private var pendingBillingReturn = false
     var closing = false
     var rendererReloads: [TimeInterval] = []
     var downloads: [ObjectIdentifier: (temporary: URL, destination: URL)] = [:]
@@ -146,6 +151,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
         env["PATH"] = paths.joined(separator:":")
         #endif
         env["PORT"] = "0"
+        env["SVARA_NATIVE_GOOGLE"] = "1"
         env["TAAL_PARENT"] = "1"
         env["TAAL_MAC_PICKER_TOKEN"] = pickerToken
         env["TAAL_MAC_NATIVE_AUDIO"] = nativeAudio != nil ? "1" : "0"
@@ -174,12 +180,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
         output.fileHandleForReading.readabilityHandler = { h in
             let data = h.availableData
             guard !data.isEmpty else {h.readabilityHandler = nil;return}
-            guard let line = String(data:data,encoding:.utf8)?.trimmingCharacters(in:.whitespacesAndNewlines),let url = URL(string:line),url.host=="127.0.0.1" else {return}
-            h.readabilityHandler = nil
-            DispatchQueue.main.async {
-                self.origin = url
-                self.web.load(URLRequest(url:url))
-            }
+            DispatchQueue.main.async { self.receiveServerOutput(data) }
         }
         do {try server.run()} catch {fail(error.localizedDescription)}
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
@@ -197,6 +198,89 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
             }
         }
     }
+    private func receiveServerOutput(_ data: Data) {
+        outputBuffer.append(data)
+        if outputBuffer.count > 32768 {
+            outputBuffer.removeAll()
+            return
+        }
+        while let newline = outputBuffer.firstIndex(of: 10) {
+            let line = String(decoding: outputBuffer[..<newline], as: UTF8.self)
+            outputBuffer.removeSubrange(...newline)
+            if origin == nil, let url = URL(string: line), url.scheme == "http",
+               url.host == "127.0.0.1", url.port != nil {
+                origin = url
+                web.load(URLRequest(url: url))
+            } else if line.hasPrefix("oauth-start "), let google = URL(string: String(line.dropFirst(12))) {
+                startAuthentication(google)
+            } else if line == "oauth-cancel" {
+                cancelAuthentication()
+            }
+        }
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
+
+    private func cancelAuthentication() {
+        authID = nil
+        authentication?.cancel()
+        authentication = nil
+    }
+
+    private func startAuthentication(_ url: URL) {
+        guard url.scheme == "https", url.host == "accounts.google.com",
+              url.port == nil, url.user == nil, url.password == nil,
+              url.path == "/o/oauth2/v2/auth" else { return }
+        cancelAuthentication()
+        let id = UUID()
+        authID = id
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "srava-google-auth") {
+            [weak self] _, error in
+            DispatchQueue.main.async {
+                guard let self, self.authID == id else { return }
+                self.authentication = nil
+                self.authID = nil
+                if let failure = error as? ASWebAuthenticationSessionError, failure.code != .canceledLogin {
+                    self.googleFallback()
+                } else if error != nil {
+                    self.web.evaluateJavaScript("window.dispatchEvent(new Event('srava:oauth-cancel'))")
+                }
+            }
+        }
+        session.presentationContextProvider = self
+        authentication = session
+        if !session.start() {
+            cancelAuthentication()
+            googleFallback()
+        }
+    }
+
+    private func googleFallback() {
+        guard let url = origin?.appendingPathComponent("account/google/fallback") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("1", forHTTPHeaderField: "X-Taal")
+        request.setValue(pickerToken, forHTTPHeaderField: "X-Taal-Picker-Token")
+        request.httpBody = Data("{}".utf8)
+        URLSession.shared.dataTask(with: request).resume()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.absoluteString == "srava://billing/return" }) else { return }
+        if let window {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        pendingBillingReturn = true
+        deliverBillingReturn()
+    }
+
+    private func deliverBillingReturn() {
+        guard pendingBillingReturn, let web, web.url != nil, !web.isLoading else { return }
+        pendingBillingReturn = false
+        web.evaluateJavaScript("window.sravaBillingReturn = true; window.dispatchEvent(new Event('srava:billing-return'))")
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let url = action.request.url, url.scheme=="http",url.host=="127.0.0.1",url.port==origin?.port {
             decisionHandler(action.shouldPerformDownload ? .download : .allow)
@@ -288,6 +372,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
         alignWindowButtons()
     }
     func webView(_ webView: WKWebView,didFinish navigation: WKNavigation!) {
+        deliverBillingReturn()
         #if TAAL_MAC_QA
         if let studioSmoke {
             runStudioSmoke(in: studioSmoke)

@@ -4,6 +4,11 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 ## [Unreleased]
 
+- Add welcome screens for sign-in and saved sessions. Open the library from the welcome screen or turn on auto-open.
+- Manage your profile, devices, subscription, receipts, and privacy settings from the User Button.
+- Open Google sign-in and Razorpay checkout outside the app display.
+- Keep local playback, edits, and export available after a trial or subscription ends.
+
 ## [0.9.0] - 2026-12-31
 
 ### Changed
