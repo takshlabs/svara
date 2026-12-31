@@ -1,5 +1,7 @@
 # Srāva Cloud
 
+For the deployed test Worker, see [Srāva staging](STAGING.md).
+
 Run these commands from the project root. Use Node.js 22.13 or later. Use a separate Cloudflare account or test resources for staging.
 
 ## Prepare the service
