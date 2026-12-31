@@ -73,8 +73,8 @@ try {
       return [
         p.querySelector(".details").scrollWidth -
           p.querySelector(".details").clientWidth,
-        q(".mix-list").bottom - q(".inspector-foot").top,
-        q(".candidate").height * 4 - q(".mix-list").height,
+        q(".match-results").bottom - q(".inspector-foot").top,
+        p.querySelectorAll(".match-results .candidate").length - 3,
       ];
     });
     assert.ok(

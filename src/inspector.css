@@ -726,6 +726,7 @@
   #track-details.inspector {
   top: 44px;
   grid-area: auto;
+  max-width: 100%;
 }
 @media (max-height: 850px) {
   :root[data-style] body #root > .shell main #track-details.inspector {
@@ -763,4 +764,140 @@
 
 .shell:has(#track-details) .shell-tools {
   right: min(calc(100vw - 88px), calc(var(--panel-width) + 18px));
+}
+
+/* Match controls, results, and track membership each have their own surface. */
+:root[data-style] body #root > .shell main #track-details.inspector {
+  container: track-inspector / inline-size;
+
+  & .match-controls {
+    display: grid;
+    gap: 8px;
+    margin-block-end: 8px;
+    padding: 8px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    background: var(--soft);
+  }
+  & .match-controls .match-search {
+    margin: 0;
+  }
+  & .match-settings {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .match-settings .match-rules {
+    margin: 0;
+  }
+  & .match-settings .match-rules .btn[aria-pressed="true"] {
+    color: var(--white);
+    background: var(--surface-chrome);
+    box-shadow: inset 0 -2px var(--accent);
+  }
+  & .match-filters {
+    margin: 0;
+  }
+  & .match-filters button {
+    min-height: 26px;
+  }
+  & .match-results {
+    display: grid;
+  }
+  & .match-section-title {
+    margin-block-end: 4px;
+  }
+  & .candidate {
+    min-height: 48px;
+    height: auto;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  & .candidate .match-actions {
+    position: static;
+    flex: none;
+    gap: 1px;
+    padding: 0;
+    opacity: 1;
+    transform: none;
+    background: transparent;
+    pointer-events: auto;
+  }
+  & .candidate .match-actions .icon {
+    width: 26px;
+    height: 30px;
+  }
+  & .candidate-info small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .inspector-foot {
+    position: relative;
+    z-index: 2;
+    justify-content: flex-end;
+    min-height: 42px;
+    gap: 6px;
+  }
+  & .track-membership {
+    margin-inline-end: auto;
+    min-width: 0;
+  }
+  & .track-membership summary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    cursor: pointer;
+    white-space: nowrap;
+    list-style: none;
+  }
+  & .track-membership summary::-webkit-details-marker {
+    display: none;
+  }
+  & .track-membership summary span {
+    padding-inline: 4px;
+    border-radius: 3px;
+    background: var(--soft);
+    font-family: var(--mono);
+  }
+  & .inspector-foot .membership-list {
+    position: absolute;
+    inset: auto 8px calc(100% + 4px);
+    display: grid;
+    overflow: auto;
+    max-height: min(40vh, 240px);
+    padding: 5px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    background: var(--surface-elevated, var(--side));
+    box-shadow: 0 6px 18px #0005;
+  }
+  & .inspector-foot .membership-list button {
+    max-width: 100%;
+    min-height: 30px;
+    text-align: left;
+  }
+  & .membership-list p {
+    margin: 6px;
+  }
+  & .inspector-foot :is(.icon, a, .membership-add) {
+    min-width: 28px;
+    min-height: 30px;
+  }
+}
+
+@container track-inspector (width < 300px) {
+  :root[data-style] body #root > .shell main #track-details.inspector {
+    & .candidate {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    & .candidate .match-actions {
+      grid-column: 2;
+      justify-self: end;
+    }
+  }
 }

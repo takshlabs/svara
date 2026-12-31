@@ -252,7 +252,7 @@ function App() {
     const onDrag = ({ detail }) => {
       setDragCount(detail.active ? detail.ids.length : 0);
       if (detail.active) {
-        if (!basketOpen && detail.from !== "basket") {
+        if (!basketOpen && !["basket", "sequence"].includes(detail.from)) {
           autoBasket.current = true;
           setBasketOpen(true);
         }
@@ -346,19 +346,49 @@ function App() {
       setStartupError(true);
     }
   }
-  // Notice when Rekordbox writes the linked collection export again.
+  // Check a linked XML even when automatic updates are off. An automatic job
+  // shares the normal import queue and never changes the current library view.
+  const autoSources = library.sourceSync?.autoXml || library.sourceSync?.folders?.some((folder) => folder.auto);
   useEffect(() => {
-    const check = () => {
-      if (!document.hidden)
-        api("rekordbox-status").then(setRekordbox, () => {});
+    if (!loaded || (account.enabled && !startupOpen)) return;
+    let active = true, checking = false;
+    const check = async () => {
+      if (document.hidden || checking || reviewPending.current) return;
+      checking = true;
+      try {
+        if (!autoSources) {
+          const result = await api("rekordbox-status");
+          if (active) setRekordbox(result);
+          return;
+        }
+        const { job: next, sourceSync, rekordbox: status } = await api("source-scan");
+        if (!active) return;
+        setLibrary((current) => ({ ...current, sourceSync }));
+        setRekordbox(status);
+        if (next) setJob(next);
+      } catch {
+        // The next scheduled check retries if the library service is restarting.
+      } finally {
+        checking = false;
+      }
     };
+    void check();
     window.addEventListener("focus", check);
-    const poll = setInterval(check, 60000);
+    const poll = setInterval(check, 60_000);
     return () => {
+      active = false;
       window.removeEventListener("focus", check);
       clearInterval(poll);
     };
-  }, []);
+  }, [account.enabled, autoSources, loaded, startupOpen]);
+  async function setSourceSync(id, enabled) {
+    try {
+      const sourceSync = await api("source-sync", { id, enabled });
+      setLibrary((current) => ({ ...current, sourceSync }));
+    } catch (error) {
+      notify(error.message);
+    }
+  }
   async function readImport(message, work) {
     if (reviewPending.current) return;
     if (job.busy || job.paused) {
@@ -435,6 +465,16 @@ function App() {
     : exploring
       ? explorePanel
       : (panel ?? (!narrow && page !== "collection"));
+  function showDetails(value) {
+    if (value) {
+      if (drawer === "queue") setDrawer(null);
+      if (narrow) {
+        setPeek(false);
+        setCollapsed(true);
+      }
+    }
+    (exploring ? setExplorePanel : setPanel)(value);
+  }
   const query = useCallback(
     (t) => {
       const f = filters;
@@ -784,7 +824,10 @@ function App() {
     const next = [...new Set(ids)].filter(id => byId.has(id));
     if (!next.length) return;
     const added = new Set(next);
-    setQueueIds(current => [...next, ...(current || []).filter(id => !added.has(id))]);
+    setQueueIds((current) => [
+      ...next,
+      ...(current ?? queueTracks.map((track) => track.id)).filter((id) => !added.has(id)),
+    ]);
     if (drawer !== "queue") notify(next.length === 1
       ? "Up next · " + byId.get(next[0]).title : next.length + " tracks queued");
   }
@@ -867,7 +910,7 @@ function App() {
           }
           // Show the new imports, unless that would stop the track that is playing.
           const idle = !audio.current || audio.current.paused;
-          if (j.added && !j.setup && idle) {
+          if (j.added && !j.setup && !j.automatic && idle) {
             go("recent");
             setActive(l.recent[0]);
           }
@@ -884,7 +927,7 @@ function App() {
             notify(j.errors[0]);
             setModal((current) => current ?? { type: "report", title, msg: j.errors });
           }
-          else notify(title);
+          else if (!j.automatic || j.added || j.updated) notify(title);
         }
         setJob(j);
       } catch {
@@ -1004,10 +1047,7 @@ function App() {
     toggle,
     seek,
     panel: details,
-    setPanel: value => {
-      if(value && drawer === "queue")setDrawer(null);
-      (exploring ? setExplorePanel : setPanel)(value);
-    },
+    setPanel: showDetails,
     openGraph,
     graphSeed,
     tab,
@@ -1056,6 +1096,9 @@ function App() {
     setChecks,
     review,
     reviewRekordbox,
+    rekordbox,
+    setSourceSync,
+    reviewSource: (id) => readImport("Checking folder…", () => api("source-review", { id })),
     busy,
     upload,
     startJob,
@@ -1078,7 +1121,7 @@ function App() {
     return count ? Math.round(100 * score / count) + "%" : "—";
   }, [list, rows]);
   const tempo = useMemo(() => {
-    if (!table) return "";
+    if (!table && !exploring) return "";
     let low = Infinity;
     let high = 0;
 
@@ -1089,7 +1132,7 @@ function App() {
       }
     }
     return high ? (low === high ? low : `${low}–${high}`) + " BPM" : "";
-  }, [rows, table]);
+  }, [rows, table, exploring]);
   // Drop tracks on Favorites to make them favorites.
   const favoriteDrop = {
         "data-drop-zone": "favorites",
@@ -1142,6 +1185,35 @@ function App() {
       )}
     </>
   );
+  const trackLabel = (count) => count.toLocaleString() + (count === 1 ? " track" : " tracks");
+  const sourceStatus = library.sourceSync;
+  let statusModules = [
+    [title, trackLabel(trackCount)],
+    ["Duration", total(rows)],
+  ];
+  if (list) {
+    statusModules[0][0] = list.kind === "set" ? "Set" : "Playlist";
+    if (flow) statusModules.push(["Main path", trackLabel(rows.length)]);
+    if (list.kind === "set" && harmonicFlow !== "—")
+      statusModules.push(["Flow score", harmonicFlow]);
+    else if (list.origin === "rekordbox") statusModules.push(["Source", "Rekordbox"]);
+  } else if (exploring) {
+    statusModules = [
+      ["Track pool", trackLabel(rows.length)],
+      ["Tempo", tempo || trackLabel(rows.filter((track) => track.bpm > 0).length) + " with BPM"],
+    ];
+  } else if (page === "collection") {
+    const folders = sourceStatus?.folders.length ?? 0;
+    statusModules = [
+      ["Sources", folders + (folders === 1 ? " folder" : " folders")],
+      ["Rekordbox", rekordbox?.missing ? "Export missing" : rekordbox?.changed ? "Update ready" : rekordbox ? "Linked" : "Unlinked"],
+    ];
+    if (job.busy || job.paused) statusModules.push(["Import", job.paused ? "Paused" : "In progress"]);
+  } else if (page === "groups") {
+    statusModules = [["Group pool", trackLabel(rows.length)], ["Duration", total(rows)]];
+  } else if (tempo) statusModules.push(["Tempo", tempo]);
+  if (checks.length && page !== "collection" && !exploring)
+    statusModules.push(["Selection", trackLabel(checks.length)]);
   const localOnly = page === "all" && tracks.some((t) => t.away) && (
     <label>
       <input
@@ -1170,23 +1242,6 @@ function App() {
           <div className="library-summary">{collectionTotals}{localOnly}</div>
         )}
       </div>
-      {linear && page === "collection" && (
-        <div className="controls">
-          {library.collection ? (
-            <Button
-              icon={RefreshCw}
-              disabled={job.busy || job.paused}
-              onClick={store.refresh}
-            >
-              Rescan
-            </Button>
-          ) : (
-            <Button icon={Upload} onClick={() => setDrawer("import")}>
-              Import
-            </Button>
-          )}
-        </div>
-      )}
       {page !== "collection" && (
         <div className="controls">
           {checks.length === 1 && !exploring ? (
@@ -1222,7 +1277,7 @@ function App() {
                   split={details && layout === "list"}
                   choose={(mode) => {
                     const id = mode === "split" ? "list" : mode;
-                    setPanel(mode === "split");
+                    showDetails(mode === "split");
                     setLayout(id);
                     api("change", { action: "layout", value: id });
                   }}
@@ -1386,7 +1441,7 @@ function App() {
               label="Show details"
               ref={detailsButton}
               onClick={(event) => {
-                (exploring ? setExplorePanel : setPanel)(true);
+                showDetails(true);
                 if (event.detail === 0)
                   requestAnimationFrame(() =>
                     document
@@ -1438,7 +1493,11 @@ function App() {
               label="Toggle sidebar"
               aria-expanded={!collapsed || peeking}
               aria-controls="library-nav"
-              onClick={() => { setPeek(false); setCollapsed(!collapsed); }}
+              onClick={() => {
+                setPeek(false);
+                if (narrow && collapsed && details) showDetails(false);
+                setCollapsed(!collapsed);
+              }}
             />
             {linear && <HistoryButtons navigation={navigation}/>}
             <button
@@ -1581,10 +1640,15 @@ function App() {
                       title={l.name} aria-label={l.name}
                       className={page === l.id ? "active" : ""}
                       onClick={() => go(l.id)}
-                      onDragOver={(e) => e.preventDefault()}
+                      onDragOver={(event) => {
+                        if (!hasTracks(event)) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "copy";
+                      }}
                       onDrop={(e) => {
                         const dropped = droppedTracks(e);
                         if (!dropped.length) return;
+                        e.preventDefault();
                         noteDrop("list");
                         const ids = dropped.filter(
                           (id) =>
@@ -1743,9 +1807,13 @@ function App() {
               </>
             )}
             {basketOpen && <BasketTray close={() => setBasketOpen(false)} />}
-            {linear && loaded && !startupError && page !== "collection" && (
+            {linear && loaded && !startupError && (
               <div className="collection-status">
-                <p className="library-summary" role="status">{collectionTotals}</p>
+                <div className="workspace-meters library-summary" role="status" aria-label="View status">
+                  {statusModules.map(([label, value]) => <div key={label} className="workspace-meter">
+                    <span>{label}</span><strong>{value}</strong>
+                  </div>)}
+                </div>
                 {localOnly}
               </div>
             )}

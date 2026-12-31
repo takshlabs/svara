@@ -34,6 +34,10 @@ import {
   BasketButton,
   dragTracks,
   droppedTracks,
+  hasTracks,
+  noteDrop,
+  sequenceFrom,
+  useTouchReorder,
   Track,
   Empty,
   time,
@@ -788,9 +792,10 @@ function SetTimeline({ tracks, chapters, selectChapter }) {
   );
 }
 export function SetView({ list }) {
-  const { byId, saveList, setModal, select, toggle, selected, library } =
+  const { byId, saveList, setModal, select, toggle, selected, library, notify } =
     useApp();
   const [index, setIndex] = useState(0);
+  const touchReorder = useTouchReorder(move);
   const ci = Math.min(index, list.chapters.length - 1);
   const chapters = list.chapters,
     c = chapters[ci];
@@ -805,6 +810,8 @@ export function SetView({ list }) {
     return save(chapters.map((v, i) => (i === ci ? { ...v, ...patch } : v)));
   }
   function move(from, to) {
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from === to || from < 0 ||
+      to < 0 || from >= c.ids.length || to >= c.ids.length) return;
     const ids = c.ids.slice();
     ids.splice(to, 0, ...ids.splice(from, 1));
     update({ ids });
@@ -876,8 +883,21 @@ export function SetView({ list }) {
         <div
           className="sequence"
           data-drop-zone="list"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => add(...droppedTracks(e))}
+          data-reorder-list
+          onDragOver={(event) => {
+            if (!hasTracks(event)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = sequenceFrom(list.id, ci) ? "move" : "copy";
+          }}
+          onDrop={(event) => {
+            if (!hasTracks(event)) return;
+            event.preventDefault();
+            noteDrop("list");
+            const from = sequenceFrom(list.id, ci);
+            const row = event.target.closest("[data-reorder-index]");
+            if (from) move(c.ids.indexOf(from), row ? Number(row.dataset.reorderIndex) : c.ids.length - 1);
+            else if (!add(...droppedTracks(event))) notify("Already in this list.");
+          }}
         >
           {!c.ids.length && (
             <Empty>
@@ -893,19 +913,15 @@ export function SetView({ list }) {
               <div
                 key={id + i}
                 className={"mini " + (t === selected ? "highlight" : "")}
+                data-reorder-index={i}
                 draggable
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("position", String(i))
-                }
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const v = e.dataTransfer.getData("position");
-                  if (v !== "") move(+v, i);
-                }}
+                onDragStart={(event) => dragTracks(event, [id], { list: list.id, chapter: ci, id })}
                 onClick={() => select(t)}
                 onDoubleClick={() => toggle(t)}
               >
-                <GripVertical size={16} />
+                <span className="reorder-grip" aria-hidden="true" {...touchReorder}>
+                  <GripVertical size={16} />
+                </span>
                 <Track t={t} />
                 {prev && (
                   <button

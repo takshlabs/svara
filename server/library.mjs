@@ -45,6 +45,7 @@ import { cleanFlow, remove as removePlaces, withFlow } from "../src/flow.mjs";
 import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
 const uid = () => randomUUID();
+const sourceId = (path) => createHash("sha256").update(trackPathKey(path)).digest("hex");
 const needsProfile = (t) =>
   t.path && !t.demo && t.audioProfile?.version !== audioProfileVersion;
 const hasSound = (t) => t.sound?.model === soundModel;
@@ -628,6 +629,7 @@ export class Library {
       basket: this.setting("basket") || [],
       dir: this.dir,
       collection: this.setting("collection"),
+      sourceSync: this.sourceSync(),
       appearance: appearance(this.setting("appearance")),
       layout: this.setting("layout") || "list",
       localOnly: this.setting("localOnly") === true,
@@ -1024,12 +1026,14 @@ export class Library {
       errors = [],
       xml = [];
     let relinked = 0;
-    const visit = async ({ path, filename, role }) => {
+    const folders = [];
+    const visit = async ({ path, filename, role }, top = false) => {
       try {
         if (role === "xml" && extname(path).toLowerCase() !== ".xml")
           throw Error("Select a Rekordbox collection XML file.");
         const info = await stat(path);
         if (info.isDirectory()) {
+          if (top && !filename) folders.push(path);
           for (const entry of await readdir(path, { withFileTypes: true }))
             if (
               !entry.name.startsWith(".") &&
@@ -1052,7 +1056,7 @@ export class Library {
         errors.push(basename(path) + ": " + e.message);
       }
     };
-    for (const file of files) await visit(file);
+    for (const file of files) await visit(file, true);
     const byIdentity = new Map();
     const identity = (name, size) =>
       JSON.stringify([name.normalize("NFC").toLowerCase(), size]);
@@ -1138,7 +1142,7 @@ export class Library {
       entries.push({ path, meta, old, missing: !present, ...(from && { from }) });
     }
     const token = uid();
-    this.pending.set(token, { entries, lists, xml, incomplete: errors.length > 0, created: Date.now() });
+    this.pending.set(token, { entries, lists, xml, folders, incomplete: errors.length > 0, created: Date.now() });
     if (this.pending.size > 5)
       this.pending.delete(this.pending.keys().next().value);
     return {
@@ -1154,7 +1158,7 @@ export class Library {
       errors,
     };
   }
-  start({ token, selection, playlists = [], setup }) {
+  start({ token, selection, playlists = [], setup }, { automatic = false } = {}) {
     // A retry of the last accepted review must not start another job.
     if (token && token === this.lastImportToken) return;
     const batch = this.pending.get(token);
@@ -1177,9 +1181,21 @@ export class Library {
       updated: 0,
       errors: [],
       setup: setup === true && this.setting("setupPending") === true,
+      ...(automatic && { automatic }),
     };
+    // Keep the files skipped in a manual review out of later automatic imports.
+    const reviewed = new Set(entries.map(({ path }) => trackPathKey(path)));
+    const folders = (batch.folders || []).map((path) => {
+      if (automatic) return { path };
+      const prefix = rootKeyPrefix(path);
+      const excluded = batch.entries
+        .filter((entry) => !entry.old && !entry.missing &&
+          trackPathKey(entry.path).startsWith(prefix) && !reviewed.has(trackPathKey(entry.path)))
+        .map((entry) => trackPathKey(entry.path));
+      return { path, excluded };
+    });
     const queue = {
-      entries, lists, xml: batch.xml,
+      entries, lists, xml: batch.xml, folders,
       incomplete: batch.incomplete || batch.entries.some((track) => track.missing),
     };
     this.atomic(() => {
@@ -1226,7 +1242,7 @@ export class Library {
       })
       .finally(() => (job.busy = false));
   }
-  async run(job, { entries, lists, xml, incomplete }, signal) {
+  async run(job, { entries, lists, xml, folders = [], incomplete }, signal) {
     const prior = this.committedPaths();
     const completed = entries.slice(0, job.done);
     const recent = this.importedIds(completed, prior);
@@ -1248,6 +1264,7 @@ export class Library {
       const next = {
         total: job.total, done: job.done + 1, setup: job.setup,
         added: job.added, updated: job.updated, errors: job.errors,
+        ...(job.automatic && { automatic: true }),
       };
       let track;
       let valid = false;
@@ -1329,11 +1346,103 @@ export class Library {
       }
       for (const [snapshot, group] of importedSnapshots)
         saveSourceLists(this, group, known, snapshot, partial);
+      const completedFolders = folders.filter(({ path }) => {
+        const prefix = rootKeyPrefix(path);
+        return [...known.keys()].some((key) => key.startsWith(prefix));
+      });
+      if (completedFolders.length) {
+        const { folders: current } = this.sourceSync();
+        const saved = new Map(current.map((folder) => [folder.id, folder]));
+        for (const { path, excluded } of completedFolders) {
+          const id = sourceId(path);
+          saved.set(id, {
+            id, path, auto: false, ...saved.get(id), checked: Date.now(),
+            ...(excluded && { excluded }),
+          });
+        }
+        this.setting("sourceFolders", [...saved.values()]);
+      }
       if (job.setup && known.size && !job.errors.length)
         this.setting("setupPending", false);
       // Remember the imported export so Svara can offer an update when Rekordbox writes it again.
       if (xml.length) this.setting("rekordboxXml", { ...xml.at(-1), needsReview: partial });
     });
+  }
+  sourceSync() {
+    const saved = this.setting("sourceFolders") || [];
+    const root = this.setting("collection")?.root;
+    const legacy = root && !saved.some((folder) => folder.id === sourceId(root))
+      ? [{ id: sourceId(root), path: root, auto: false }] : [];
+    return {
+      folders: [...saved, ...legacy],
+      autoXml: this.setting("autoRekordbox") === true,
+      ...this.setting("sourceScanStatus"),
+    };
+  }
+  setSourceSync({ id, enabled }) {
+    if (typeof enabled !== "boolean") throw Error("Select a valid sync setting.");
+    if (id === "rekordbox") {
+      if (enabled && !this.setting("rekordboxXml")) throw Error("Link a Rekordbox export first.");
+      this.setting("autoRekordbox", enabled);
+      this.lastAutomaticXml = null;
+    } else {
+      const { folders } = this.sourceSync();
+      if (!folders.some((folder) => folder.id === id)) throw Error("Import this folder first.");
+      this.setting("sourceFolders", folders.map((folder) => folder.id === id ? { ...folder, auto: enabled } : folder));
+    }
+    this.nextSourceScan = 0;
+    return this.sourceSync();
+  }
+  reviewSource(id) {
+    const folder = this.sourceSync().folders.find((entry) => entry.id === id);
+    if (!folder) throw Error("Import this folder first.");
+    return this.prepare([{ path: folder.path, role: "music" }]);
+  }
+  async scanSources() {
+    if (this.scanningSources || this.job.busy || this.job.paused || Date.now() < (this.nextSourceScan || 0))
+      return null;
+    const settings = this.sourceSync();
+    const folders = settings.folders.filter((folder) => folder.auto);
+    if (!folders.length && !settings.autoXml) return null;
+
+    this.scanningSources = true;
+    this.nextSourceScan = Date.now() + 55_000;
+    let review;
+    try {
+      const linked = settings.autoXml ? await this.rekordboxStatus() : null;
+      const version = linked && JSON.stringify([linked.path, linked.modified, linked.size]);
+      const updateXml = linked?.changed && version !== this.lastAutomaticXml;
+      const files = folders.map(({ path }) => ({ path, role: "music" }));
+      if (updateXml) files.push({ path: linked.path, role: "xml" });
+      if (!files.length) return null;
+      review = await this.prepare(files);
+      const current = this.sourceSync();
+      if (this.job.busy || this.job.paused ||
+        folders.some(({ id }) => !current.folders.some((folder) => folder.id === id && folder.auto)) ||
+        (updateXml && (!current.autoXml || linked.path !== this.setting("rekordboxXml")?.path)))
+        return null;
+
+      const selection = [];
+      const batch = this.pending.get(review.token);
+      const excluded = new Set(current.folders.flatMap((folder) => folder.excluded || []));
+      batch.entries.forEach((track, index) => {
+        if (!track.missing && (track.meta.rekordbox || !track.old && !excluded.has(trackPathKey(track.path))))
+          selection.push(index);
+      });
+      const lastError = review.errors[0];
+      this.setting("sourceScanStatus", { checked: Date.now(), error: lastError });
+      if (updateXml) this.lastAutomaticXml = version;
+      if (!selection.length) return null;
+      this.start({
+        token: review.token,
+        selection,
+        playlists: batch.lists.map((_, index) => index),
+      }, { automatic: true });
+      return this.job;
+    } finally {
+      if (review) this.pending.delete(review.token);
+      this.scanningSources = false;
+    }
   }
   async rekordboxStatus() {
     const linked = this.setting("rekordboxXml");
@@ -1344,7 +1453,8 @@ export class Library {
       return {
         ...status,
         modified: mtimeMs,
-        changed: !!linked.needsReview || mtimeMs > linked.modified + 1 || size !== linked.size,
+        size,
+        changed: !!linked.needsReview || Math.abs(mtimeMs - linked.modified) > 1 || size !== linked.size,
       };
     } catch {
       return { ...status, missing: true, changed: false };

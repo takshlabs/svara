@@ -651,6 +651,14 @@ const server = http.createServer(async (req, res) => {
           })),
         );
       }
+      case "/source-sync":
+        return send(library.setSourceSync(b));
+      case "/source-review":
+        return send(await library.reviewSource(b.id));
+      case "/source-scan": {
+        const job = await library.scanSources();
+        return send({ job, sourceSync: library.sourceSync(), rekordbox: await library.rekordboxStatus() });
+      }
       case "/rekordbox-status":
         return send(await library.rekordboxStatus());
       case "/rekordbox-update":

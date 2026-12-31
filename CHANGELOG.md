@@ -10,6 +10,9 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 - Manage your profile, devices, subscription, receipts, and privacy settings from the User Button.
 - Open Google sign-in and Razorpay checkout outside the app display.
 - Keep local playback, edits, and export available after a trial or subscription ends.
+- Organize match controls, set membership, and view status in responsive panels.
+- Link imported folders in Sources and turn on automatic imports or updates from a linked Rekordbox XML export.
+- Keep the workspace readable during a drag. Highlight drop targets and support touch reordering in playlists and the queue.
 
 ## [0.9.0] - 2026-12-31
 

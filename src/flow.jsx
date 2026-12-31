@@ -22,6 +22,7 @@ import {
   Button,
   KeyTag,
   droppedTracks,
+  noteDrop,
   hasTracks,
   total,
   useApp,
@@ -436,7 +437,7 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
     gesture.current = null;
     setTarget(null);
     setDrag(null);
-    if (e.type === "pointercancel") {
+    if (e.type !== "pointerup") {
       if (g.type === "link") setLinking(null);
       return;
     }
@@ -592,6 +593,7 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
         onPointerMove={motion}
         onPointerUp={end}
         onPointerCancel={end}
+        onLostPointerCapture={end}
         data-drop-zone="flow"
         onDragOver={(e) => {
           if (!hasTracks(e)) return;
@@ -607,6 +609,7 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
           e.preventDefault();
           const at = under(e);
           setTarget(null);
+          noteDrop("flow");
           drop(ids, at, e);
         }}
         style={{

@@ -19,7 +19,7 @@ import {
   Plus,
   Disc3,
 } from "./brand/icons";
-import { Button, useApp, KeyTag, droppedTracks } from "./common";
+import { Button, useApp, KeyTag, droppedTracks, hasTracks, noteDrop } from "./common";
 import { Art } from "./art";
 import { describe, match } from "./music.mjs";
 import { tempoNote } from "./discovery.mjs";
@@ -250,7 +250,7 @@ export function SetCanvas({ list, open, setOpen }) {
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
     gesture.current = null;
-    if (!drag || e.type === "pointercancel") {
+    if (!drag || e.type !== "pointerup") {
       setDrag(null);
       return;
     }
@@ -309,11 +309,15 @@ export function SetCanvas({ list, open, setOpen }) {
         onPointerMove={motion}
         onPointerUp={end}
         onPointerCancel={end}
+        onLostPointerCapture={end}
         data-drop-zone="set"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          drop(droppedTracks(e));
+        onDragOver={(event) => { if (hasTracks(event)) event.preventDefault(); }}
+        onDrop={(event) => {
+          const ids = droppedTracks(event);
+          if (!ids.length) return;
+          event.preventDefault();
+          noteDrop("set");
+          if (!drop(ids)) notify("Already in this set.");
         }}
         style={{
           backgroundSize:

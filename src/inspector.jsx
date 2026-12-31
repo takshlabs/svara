@@ -570,11 +570,13 @@ function Candidate({ t, m, full }) {
       draggable
       onDragStart={(e) => dragTracks(e, [m.id])}
       title={Number.isFinite(score) ? describe(t, m) : m.title}
+      aria-label={(full ? "Select " : "Preview transition to ") + m.title}
       onClick={() => (full ? select(m) : preview())}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) {
           e.preventDefault();
-          preview();
+          if (full) select(m);
+          else preview();
         }
       }}
     >
@@ -649,97 +651,73 @@ function MixNext({ t, matches, filter }) {
         : matches,
     [matches, t, filter],
   );
-  const [limit, more] = useState(12);
   return (
-    <section className="next-up quick-match">
-      <div>
+    <section className="next-up quick-match" aria-label="Mix next">
+      <div className="match-section-title">
         <strong>Mix next</strong>
-        <button onClick={() => setTab("Matches")}>
+        <button type="button" onClick={() => setTab("Matches")}>
           All matches <ChevronRight size={12} />
         </button>
       </div>
-      <div
-        className="mix-list"
-        role="region"
-        aria-label="Mix next tracks"
-        data-more={items.length > 4 ? "" : undefined}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
-          if (end && items.length > limit) more(limit + 12);
-          el.toggleAttribute(
-            "data-more",
-            items.length > 4 && (!end || items.length > limit),
-          );
-        }}
-      >
-        {items.slice(0, limit).map((m) => (
-          <Candidate key={m.id} t={t} m={m} />
-        ))}
-        {!items.length && (
-          <p className="minor">
-            {filter
-              ? "No matches for this filter."
-              : "No other tracks available."}
-          </p>
-        )}
+      <div className="match-results" role="region" aria-label="Mix next tracks">
+        {items.slice(0, 3).map((m) => <Candidate key={m.id} t={t} m={m} />)}
+        {!items.length && <p className="minor">
+          {filter ? "No matches for this filter." : "Import more tracks to find matches."}
+        </p>}
       </div>
     </section>
   );
 }
 function Footer({ t }) {
   const { library, go, setModal, notify } = useApp();
+  const membership = useRef(null);
   const lists = useMemo(
-    () =>
-      library.lists.filter((l) =>
-        l.flow
-          ? l.flow.nodes.some((n) => n.id === t.id)
-          : l.chapters.some((c) => c.ids.includes(t.id)),
-      ),
+    () => library.lists.filter((list) => list.flow
+      ? list.flow.nodes.some((node) => node.id === t.id)
+      : list.chapters.some((chapter) => chapter.ids.includes(t.id))),
     [library.lists, t.id],
   );
   return (
     <div className="inspector-foot">
-      <div>
-        {lists.length > 0 && "In:"}
-        {lists.map((l) => (
-          <button
-            role="link"
-            key={l.id}
-            title={l.name}
-            onClick={() => go(l.id)}
-          >
-            {l.name}
-          </button>
-        ))}
-        <button
-          title="Add to Set"
-          onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: [t.id] })}
-        >
-          {lists.length ? "+" : "+ Add to Set"}
-        </button>
-      </div>
+      <details className="track-membership" key={t.id} ref={membership} onKeyDown={(event) => {
+        if (event.key === "Escape" && membership.current.open) {
+          event.stopPropagation();
+          membership.current.open = false;
+          membership.current.querySelector("summary")?.focus();
+        }
+      }}>
+        <summary><ChevronDown size={13} /> In sets <span>{lists.length}</span></summary>
+        <div className="membership-list">
+          {lists.length ? lists.map((list) => (
+            <button type="button" role="link" key={list.id} title={list.name} onClick={() => {
+              membership.current.open = false;
+              go(list.id);
+            }}>{list.name}</button>
+          )) : <p>Track is in no sets or playlists.</p>}
+        </div>
+      </details>
       <Button
+        icon={Plus}
+        label="Add to Set"
+        className="membership-add"
+        onClick={(event) => {
+          membership.current.open = false;
+          setModal({ type: "add", anchor: event.currentTarget, ids: [t.id] });
+        }}
+      >Add</Button>
+      {!t.demo && !t.away && <Button
         label={revealLabel}
         icon={FolderOpen}
         size={15}
-        disabled={t.demo || t.away}
-        onClick={() =>
-          api("reveal", { id: t.id }).catch((e) => notify(e.message))
-        }
-      />
+        onClick={() => api("reveal", { id: t.id }).catch((error) => notify(error.message))}
+      />}
       <a
         aria-label="Search Beatport"
         title="Search Beatport"
         target={window.webkit?.messageHandlers?.save ? undefined : "_blank"}
         rel="noreferrer"
-        href={
-          "https://www.beatport.com/search?q=" +
-          encodeURIComponent(t.artist + " " + t.title)
-        }
-      >
-        <ExternalLink size={14} />
-      </a>
+        href={"https://www.beatport.com/search?q=" + encodeURIComponent(t.artist + " " + t.title)}
+      ><ExternalLink size={14} /></a>
     </div>
   );
 }
@@ -754,7 +732,7 @@ function MatchList({ t, matches }) {
     const terms = searchTerms(matchSearch);
     const items = matches.filter(
       (m) =>
-        (!terms.length || matchesText(trackIndex.get(m.id).text, terms)) &&
+        (!terms.length || matchesText(trackIndex.get(m.id)?.text ?? "", terms)) &&
         (filter === "All" ||
           (filter === "Same Key" && t.key && t.key === m.key) ||
           (filter === "Energy Boost" && m.energy > t.energy) ||
@@ -770,7 +748,8 @@ function MatchList({ t, matches }) {
     return items;
   }, [matches, t, filter, sort, trackIndex, matchSearch]);
   return (
-    <>
+    <section className="matches-workspace" aria-label="Transition matches">
+      <div className="match-controls">
       <div className="pick-search match-search">
         <Search size={16} aria-hidden="true" />
         <input
@@ -795,13 +774,15 @@ function MatchList({ t, matches }) {
           />
         )}
       </div>
-      <MatchRulesSwitch />
-      <p className="pick-status" role="status">
-        Showing {Math.min(visibleMatches.length, matchLimit)} of{" "}
-        {visibleMatches.length} matches
-      </p>
-
-      <div className="match-filters">
+      <div className="match-settings">
+        <MatchRulesSwitch />
+        <SelectMenu aria-label="Sort matches" value={sort} onValueChange={setSort}>
+          <option value="rank">Best match</option>
+          <option value="bpm">BPM</option>
+          <option value="key">Key</option>
+        </SelectMenu>
+      </div>
+      <div className="match-filters" role="group" aria-label="Filter matches">
         {["All", "Same Key", "Energy Boost", "Half/Double BPM"].map((v) => (
           <button
             key={v}
@@ -814,16 +795,12 @@ function MatchList({ t, matches }) {
             {v}
           </button>
         ))}
-        <SelectMenu
-          aria-label="Sort matches"
-          value={sort}
-          onValueChange={setSort}
-        >
-          <option value="rank">Best match</option>
-          <option value="bpm">BPM</option>
-          <option value="key">Key</option>
-        </SelectMenu>
       </div>
+      </div>
+      <p className="pick-status" role="status">
+        Showing {Math.min(visibleMatches.length, matchLimit)} of {visibleMatches.length} matches
+      </p>
+      <div className="match-results">
       {visibleMatches.slice(0, matchLimit).map((m) => (
         <Candidate key={m.id} t={t} m={m} full />
       ))}
@@ -842,7 +819,8 @@ function MatchList({ t, matches }) {
           Show more matches
         </Button>
       )}
-    </>
+      </div>
+    </section>
   );
 }
 function Analysis({ t }) {
