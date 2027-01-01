@@ -64,17 +64,17 @@ try {
   const width = async () => Math.round((await panel.boundingBox()).width);
   const title = () => el(".hero-title strong").textContent();
   const handle = el(".resize-inspector");
-  await el(".swatches i").waitFor();
+  await el(".hero-identity .inspector-artwork").waitFor();
   assert.equal(await width(), 328);
-  assert.equal(await el(".open-art").evaluate((e) => e.offsetHeight), 120);
+  assert.equal(await el(".hero-identity .inspector-artwork").evaluate((e) => e.offsetHeight), 64);
   const fit = async () => {
     const dims = await panel.evaluate((p) => {
       const q = (s) => p.querySelector(s).getBoundingClientRect();
       return [
         p.querySelector(".details").scrollWidth -
           p.querySelector(".details").clientWidth,
-        q(".mix-list").bottom - q(".inspector-foot").top,
-        q(".candidate").height * 4 - q(".mix-list").height,
+        q(".match-results").bottom - q(".inspector-foot").top,
+        p.querySelectorAll(".match-results .candidate").length - 3,
       ];
     });
     assert.ok(
@@ -94,7 +94,8 @@ try {
   await button("Pin Inspector").click();
   assert.equal(await title(), "Tidal Drift");
   await button("Next track in view").click();
-  await el(".swatches i").waitFor();
+  await el(".hero-identity .inspector-artwork").waitFor();
+  await el(".overview-tools summary").click();
   await button("+ Drop cue at playhead").waitFor();
   assert.equal(await panel.getByText("UK Garage", { exact: true }).count(), 1);
   await page.setViewportSize({ width: 1280, height: 800 });

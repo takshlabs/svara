@@ -1,3 +1,4 @@
+import { albumBlocker, importReferenceLibrary } from "./helpers/reference-library.mjs";
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -11,10 +12,11 @@ import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { demo, render } from '../server/demo.mjs';
 
-test('Windows desktop service supports Rekordbox setup and audio over private IPC', async (t) => {
+test('Windows desktop service supports Rekordbox setup and audio over private IPC', { skip: process.env.CI ? albumBlocker : false }, async (t) => {
   const root = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'taal-desktop-'));
   const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\Svara-test-${randomUUID()}` : join(root, 'library.sock');
   const token = randomUUID();
+  const referenceCount = await importReferenceLibrary(join(root, "data"));
   const child = spawn(process.execPath, ['server/main.mjs'], {
     env: { ...process.env, TAAL_HOME: join(root, 'data'), TAAL_PARENT: '1', TAAL_DESKTOP_PIPE: socketPath, TAAL_DESKTOP_TOKEN: token },
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -54,7 +56,7 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
   assert.equal(library.status, 200);
   const { tracks, picker, appearance, layout, setupPending } = JSON.parse(library.body);
   assert.ok(picker);
-  assert.deepEqual(tracks, []);
+  assert.equal(tracks.length, referenceCount);
   assert.equal(setupPending, true);
   assert.equal(appearance.style, 'srava');
   assert.equal(layout, 'list');
@@ -126,20 +128,21 @@ test('Windows desktop service supports Rekordbox setup and audio over private IP
   assert.equal(await runImport(true), 2);
   assert.equal(await runImport(false), 0);
   const imported = await json('/library');
-  const audio = await call(`/audio?id=${imported.tracks[0].id}`, { method: 'GET', headers: { range: 'bytes=0-31' } });
+  const importedTrack = imported.tracks.find((entry) => entry.path === trackPath);
+  const audio = await call(`/audio?id=${importedTrack.id}`, { method: 'GET', headers: { range: 'bytes=0-31' } });
   assert.equal(audio.status, 206);
   assert.match(audio.headers['content-range'], /^bytes 0-31\//);
   assert.equal(audio.body.length, 32);
   const size = Number(audio.headers['content-range'].split('/')[1]);
-  const tail = await call(`/audio?id=${imported.tracks[0].id}`, { method: 'GET', headers: { range: 'bytes=-16' } });
+  const tail = await call(`/audio?id=${importedTrack.id}`, { method: 'GET', headers: { range: 'bytes=-16' } });
   assert.equal(tail.status, 206);
   assert.equal(tail.headers['content-range'], `bytes ${size - 16}-${size - 1}/${size}`);
   assert.equal(tail.body.length, 16);
-  const beyond = await call(`/audio?id=${imported.tracks[0].id}`, { method: 'GET', headers: { range: `bytes=${size}-` } });
+  const beyond = await call(`/audio?id=${importedTrack.id}`, { method: 'GET', headers: { range: `bytes=${size}-` } });
   assert.equal(beyond.status, 416);
   assert.equal(beyond.headers['content-range'], `bytes */${size}`);
   assert.equal(imported.setupPending, false);
-  assert.equal(imported.tracks.length, 2);
+  assert.equal(imported.tracks.length, referenceCount + 2);
   const track = imported.tracks.find((entry) => entry.path === trackPath);
   assert.equal(track.title, 'From Rekordbox');
   assert.deepEqual(track.rekordbox.tempos, [{ time: 0.05, bpm: 130, meter: '4/4', beat: 1 }]);

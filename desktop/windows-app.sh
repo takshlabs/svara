@@ -26,6 +26,7 @@ mkdir -p "$cache" "$res/src" "$res/node_modules/@xmldom" "$res/node_modules/@nap
 
 # The same payload as the macOS app bundle.
 cp -R dist server "$res/"
+node desktop/public-config.mjs "$res"
 cp src/*.mjs "$res/src/"
 cp -R node_modules/@xmldom/xmldom "$res/node_modules/@xmldom/"
 cp -R node_modules/fft.js "$res/node_modules/"

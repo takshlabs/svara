@@ -1,6 +1,5 @@
 import { Account } from "./account.mjs";
 import { Sync } from "./sync.mjs";
-import { access, changeAllowed } from "./policy.mjs";
 import http from "node:http";
 import { createReadStream } from "node:fs";
 import { join, extname, basename, dirname, isAbsolute } from "node:path";
@@ -8,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Library, writeUpload } from "./library.mjs";
-import { existsSync, rmSync, appendFileSync, mkdtempSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, appendFileSync, mkdtempSync } from "node:fs";
 import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
 import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
@@ -103,6 +102,9 @@ const previousLibrary = join(dataDir, "Taalsamhit");
 const dataRoot = process.env.TAAL_HOME || (existsSync(join(previousLibrary, "library.sqlite"))
   ? previousLibrary
   : join(dataDir, "Svara"));
+const publicConfigFile = new URL("./release-config.json", import.meta.url);
+const publicConfig = existsSync(publicConfigFile)
+  ? JSON.parse(readFileSync(publicConfigFile, "utf8")) : {};
 // A local preview must never connect the pilot library to a test account.
 const root = process.env.TAAL_PARENT && process.env.SVARA_CLOUD_URL?.startsWith("http://127.0.0.1:")
   ? join(dataRoot, "Preview-0.8.0") : dataRoot;
@@ -110,14 +112,24 @@ const library = new Library(root),
   uploads = new Map(),
   sources = new Map(),
   sourceTokens = new Map();
+let accountExport;
 let backup, preparingBackup = false, restoring = false, reviewing = 0, learning = false;
-const account = new Account({ dir: root, cloud: process.env.SVARA_CLOUD_URL,
-  site: process.env.SVARA_SITE_URL, passKey: process.env.SVARA_PASS_KEY,
+const account = new Account({ dir: root, cloud: publicConfig.cloud ?? process.env.SVARA_CLOUD_URL,
+  site: publicConfig.site ?? process.env.SVARA_SITE_URL,
+  passKey: publicConfig.passKey ?? process.env.SVARA_PASS_KEY,
+  googleClientId: publicConfig.googleClientId ?? process.env.SVARA_GOOGLE_CLIENT_ID,
+  terms: publicConfig.terms ?? process.env.SVARA_TERMS_URL,
+  privacy: publicConfig.privacy ?? process.env.SVARA_PRIVACY_URL,
+  releaseSessions: true,
   libraryFile: join(root, "library.sqlite"),
+  ...(macPickerToken && process.env.SVARA_NATIVE_GOOGLE === "1" && !process.env.TAAL_LAUNCH_LOG && {
+    nativeGoogleLaunch: url => process.stdout.write("oauth-start " + url + "\n"),
+    nativeGoogleCancel: () => process.stdout.write("oauth-cancel\n"),
+  }),
   // UI tests record browser launches (Google sign-in) instead of opening a browser.
   launch: process.env.TAAL_LAUNCH_LOG ? (u) => appendFileSync(process.env.TAAL_LAUNCH_LOG, u + "\n") : undefined });
 const sync = account.enabled ? new Sync({ library, account }) : null;
-account.startTimers((ok) => { if (!ok) stopPilotWork(); });
+account.startTimers(() => {});
 startSync();
 // Pulling lists during initial setup would prevent the user from restoring a backup.
 function startSync() {
@@ -125,7 +137,9 @@ function startSync() {
 }
 function accountInfo() {
   if (!account.enabled) return { enabled: false };
-  return { enabled: true, signedIn: !!account.token, email: account.user?.email,
+  return { enabled: true, signedIn: account.signedIn, email: account.user?.email,
+    profile: account.user, autoOpen: library.setting("startupAutoOpen") === true,
+    tracksReady: library.db.prepare("SELECT count(*) AS n FROM tracks WHERE path IS NOT NULL AND json_extract(data,'$.hidden') IS NOT 1").get().n,
     entitlement: account.status(), offline: account.offline, site: account.site, sync: sync.status(),
     persistent: account.persistent, vault: Boolean(account.vault?.available) };
 }
@@ -330,12 +344,20 @@ const server = http.createServer(async (req, res) => {
     const { pathname: p, searchParams: q } = new URL(req.url, origin);
     // Only the trial packager injects this middleware.
     if (typeof trialGate !== "undefined" && await trialGate(req, res, p, root, body, stopPilotWork)) return;
-    const deny = () => {
-      res.writeHead(402, { "Content-Type": "application/json" });
-      res.end(req.method === "POST" ? JSON.stringify({ error: account.blockedMessage(), code: "plan" }) : "");
-    };
-    const blocked = () => !account.entitled() && access(req.method, p) === "blocked";
-    if (blocked()) return deny();
+    if (p === "/account-export" && req.method === "GET") {
+      if (!accountExport || accountExport.id !== q.get("id") ||
+          accountExport.user !== account.user?.id || !account.signedIn) {
+        res.writeHead(404);
+        return res.end();
+      }
+      const { data } = accountExport;
+      accountExport = undefined;
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Content-Disposition": 'attachment; filename="Srava-account.json"',
+      });
+      return res.end(data);
+    }
     if (p === "/library-backup" && (req.method === "GET" || req.method === "HEAD")) {
       if (!backup || q.get("id") !== backup.id) {
         res.writeHead(404);
@@ -383,7 +405,6 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(404);
         return res.end();
       }
-      if (!account.entitled()) return deny();
       nativeLoad?.abort();
       nativeWave = undefined;
       const controller = new AbortController();
@@ -502,9 +523,8 @@ const server = http.createServer(async (req, res) => {
       return send({ token });
     }
     const b = await body(req);
-    if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/refresh-collection", "/audio-profiles"].includes(p))
+    if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/track-bitrates", "/relocate", "/refresh-collection", "/audio-profiles"].includes(p))
       throw Error("Wait for the library restore to finish.");
-    if (blocked() || (p === "/change" && !account.entitled() && !changeAllowed(b.action))) return deny();
     if (p.startsWith("/account/") && !account.enabled) {
       res.statusCode = 404;
       return send({ error: "Accounts are not enabled in this build." });
@@ -513,6 +533,65 @@ const server = http.createServer(async (req, res) => {
     switch (p) {
       case "/account": return send(accountInfo());
       case "/account/config": return send(await account.config());
+      case "/account/startup":
+        if (!account.signedIn) throw Error("Sign in to change this setting.");
+        library.setting("startupAutoOpen", b.autoOpen === true);
+        return send(accountInfo());
+      case "/account/persistence":
+        if (!account.signedIn) throw Error("Sign in to change this setting.");
+        account.setPersistent(b.persistent === true);
+        return send(accountInfo());
+      case "/account/google/fallback":
+        if (!macPickerToken || req.headers["x-taal-picker-token"] !== macPickerToken) throw Error("Open Google from the Srāva window.");
+        await account.reopenGoogle();
+        return send(accountInfo());
+      case "/account/google/reopen": await account.reopenGoogle(); return send(accountInfo());
+      case "/account/google/link": await account.google(undefined, true); return send(await account.profile());
+      case "/account/profile": return send(await account.profile());
+      case "/account/profile/save": return send(await account.profile({ displayName: b.displayName, avatar: b.avatar }));
+      case "/account/devices": return send(await account.cloudData("GET", "/api/devices"));
+      case "/account/devices/revoke": {
+        await account.post("devices/revoke", { id: b.id });
+        return send(await account.cloudData("GET", "/api/devices"));
+      }
+      case "/account/challenge": return send(await account.post("account/challenge", { purpose: b.purpose }));
+      case "/account/password/change":
+        return send(await account.post("me/change-password", { currentPassword: b.currentPassword, password: b.password }));
+      case "/account/password/set":
+        return send(await account.post("me/set-password", { code: b.code, password: b.password }));
+      case "/account/delete":
+        await account.post("account/delete", { email: b.email, code: b.code });
+        accountExport = undefined;
+        sync.stop();
+        account.signOutLocal();
+        startSync();
+        return send(accountInfo());
+      case "/account/export": {
+        const user = account.user?.id;
+        const data = await account.post("account/export");
+        if (!user || user !== account.user?.id) throw Error("The account changed. Try again.");
+        const id = randomUUID();
+        accountExport = { id, user, data: JSON.stringify(data, null, 2) };
+        setTimeout(() => { if (accountExport?.id === id) accountExport = undefined; }, 60_000).unref();
+        return send({ url: "/account-export?id=" + id });
+      }
+      case "/account/billing": return send(await account.cloudData("GET", "/api/billing"));
+      case "/account/billing/sync": {
+        const billing = await account.post("billing/sync");
+        await account.refresh();
+        return send(billing);
+      }
+      case "/account/billing/checkout":
+        await account.openBilling("create-subscription", { planId: b.planId });
+        return send({ ok: true });
+      case "/account/billing/retry":
+        await account.openBilling("retry");
+        return send({ ok: true });
+      case "/account/billing/receipt":
+        await account.openBilling("open-receipt", { id: b.id });
+        return send({ ok: true });
+      case "/account/billing/action":
+        return send(await account.billingAction(b.action, b.planId));
       case "/account/start": await account.start(b.email); return send(accountInfo());
       case "/account/signup/start": await account.signUpStart(b.email); return send(accountInfo());
       case "/account/reset/start": await account.resetStart(b.email); return send(accountInfo());
@@ -533,12 +612,14 @@ const server = http.createServer(async (req, res) => {
       }
       case "/account/sync":
         if (library.setting("setupPending")) throw Error("Finish library setup before you sync.");
+        if (!account.status().features?.includes("cloudSync")) throw Error("Cloud sync requires Pro.");
         await sync.run();
         return send(accountInfo());
       case "/account/open": await account.open(b.page); return send(accountInfo());
       case "/account/refresh": await account.refresh(); return send(accountInfo());
       case "/account/redeem": await account.redeem(b.code); return send(accountInfo());
       case "/account/signout":
+        accountExport = undefined;
         sync.stop();
         await account.signOut();
         startSync();
@@ -547,6 +628,8 @@ const server = http.createServer(async (req, res) => {
         return send(library.saveMix(b));
       case "/transition":
         return await transition(library, b, res);
+      case "/track-bitrates":
+        return send(await library.backfillBitrates());
       case "/library": {
         const rekordboxXml = await library.rekordboxStatus();
         return send({
@@ -569,6 +652,16 @@ const server = http.createServer(async (req, res) => {
             linked: !!linked && trackPathKey(linked) === trackPathKey(path),
           })),
         );
+      }
+      case "/relocate":
+        return send(await library.relocate(b));
+      case "/source-sync":
+        return send(library.setSourceSync(b));
+      case "/source-review":
+        return send(await library.reviewSource(b.id));
+      case "/source-scan": {
+        const job = await library.scanSources();
+        return send({ job, sourceSync: library.sourceSync(), rekordbox: await library.rekordboxStatus() });
       }
       case "/rekordbox-status":
         return send(await library.rekordboxStatus());
@@ -633,8 +726,7 @@ const server = http.createServer(async (req, res) => {
         return send(await job);
       }
       case "/native-wave": {
-        if (!account.entitled()) return deny();
-        const wave = nativeWave;
+          const wave = nativeWave;
         if (!nativeStaging || restoring || !wave || b.token !== wave.token) return send(null);
         const data = await wave.measurement;
         return send(wave === nativeWave ? data : null);

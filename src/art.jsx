@@ -19,14 +19,15 @@ const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 1));
 const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
 // Ready-made sources (stored art, demo covers, cached drawings) show at once. A new drawing is made when the browser is
 // idle, so moving through tracks never waits for it; the palette colours stand in meanwhile.
-function ready(t, key) {
-  if (t.art) return "/art?id=" + t.id;
+function ready(t, key, failed) {
+  if (t.art && !failed) return "/art?id=" + t.id;
   const demoIndex = t.demo ? /^demo-(\d+)$/.exec(t.id)?.[1] : undefined;
   return demoCovers[demoIndex] ?? cache.get(key);
 }
 export function Art({ t, onLoad }) {
   const key = t.seed >>> 0;
-  const now = ready(t, key);
+  const [failed, setFailed] = useState(null);
+  const now = ready(t, key, failed === t.id);
   const [drawn, setDrawn] = useState(null);
   useEffect(() => {
     if (now) return;
@@ -38,6 +39,7 @@ export function Art({ t, onLoad }) {
   return (
     <img
       onLoad={onLoad}
+      onError={() => { if (t.art) setFailed(t.id); }}
       className="art"
       draggable="false"
       alt=""

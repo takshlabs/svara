@@ -997,6 +997,10 @@ dialog:has(.mix-tape) {
   width: min(735px, 95vw);
   max-height: 94vh;
 }
+:root[data-style] dialog.wide:has(.mix-tape)::backdrop {
+  background: transparent;
+  backdrop-filter: blur(3px);
+}
 .rendering {
   position: absolute;
   top: 40%;

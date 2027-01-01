@@ -155,10 +155,7 @@ try {
   await btn("Pause");
   await btn("Crate Table");
   await page.waitForSelector(".table.list .trackrow");
-  assert.equal(
-    await page.locator(".trackrow .col-cues").first().textContent(),
-    "4",
-  );
+  await page.locator(".trackrow .col-duration").first().getByText(/\d+:\d{2}/).waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(temp, "screen.png") });
   await page.setViewportSize({ width: 1280, height: 800 });

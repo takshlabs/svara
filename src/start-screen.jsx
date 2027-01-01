@@ -3,10 +3,13 @@
 import { useState, useEffect, useRef } from "react";
 import { Eye, EyeOff, LoaderCircle, WifiOff } from "lucide-react";
 import { api, Button } from "./common";
+import wordmark from "./brand/wordmark.svg";
+import { Avatar } from "./account";
+import { planBadge } from "./account.mjs";
 import "./start-screen.css";
 
 const COPY = {
-  signin: { title: "Sign in to Srāva", lead: "Pick up your library where you left it." },
+  signin: { title: "Welcome to Srāva", lead: "Flow. Rhythm. Listening." },
   signup: { title: "Create your account", lead: "Start your 14-day trial. No card needed." },
   reset: { title: "Reset your password", lead: "We'll email you a six-digit code." },
   code: { title: "Sign in with a code", lead: "We'll email you a six-digit code." },
@@ -52,7 +55,7 @@ function Password({ value, onChange, autoComplete, label = "Password", autoFocus
   );
 }
 
-export function StartScreen({ account, onDone }) {
+export function StartScreen({ account, onDone, onOpen }) {
   const [mode, setMode] = useState("signin");
   const [sent, setSent] = useState(false);
   const [email, setEmail] = useState(account.email || "");
@@ -123,7 +126,9 @@ export function StartScreen({ account, onDone }) {
     if (ok === undefined) return;
     setSent(true);
     setWait(60);
-    setNotice("We sent a code to " + email.trim() + ". It works for 10 minutes.");
+    setNotice(mode === "reset"
+      ? "If you have an account, check your email for a code."
+      : "Check your email for a code. It expires in 10 minutes.");
   }
   function submit(e) {
     e.preventDefault();
@@ -159,15 +164,7 @@ export function StartScreen({ account, onDone }) {
             : "Sign in";
 
   return (
-    <main className="start-screen">
-      <section className="start-art" aria-hidden="true">
-        <i className="start-symbol" />
-        <div className="start-tagline">
-          <i className="brand-mark" />
-          <p>Prepare sets that flow.</p>
-        </div>
-      </section>
-      <section className="start-panel">
+    <StartFrame>
         <div className="start-card">
           {!config.online && (
             <p className="start-offline" role="status">
@@ -182,9 +179,11 @@ export function StartScreen({ account, onDone }) {
             <div className="start-waiting" role="status">
               <LoaderCircle className="spin" size={20} aria-hidden="true" />
               <p>Finish signing in with Google in your browser.</p>
-              <Button className="ghost" onClick={() => api("account/google/cancel").catch(() => {})}>
-                Cancel
-              </Button>
+              <div className="start-links">
+                <Button className="ghost" onClick={() => api("account/google/reopen").catch(error => setError(error.message))}>Reopen browser</Button>
+                <Button className="ghost" onClick={() => api("account/google/cancel").catch(error => setError(error.message))}>Cancel</Button>
+              </div>
+              {error && <p className="start-error" role="alert">{error}</p>}
             </div>
           ) : (
             <>
@@ -251,13 +250,13 @@ export function StartScreen({ account, onDone }) {
                       disabled={!config.vault}
                       onChange={(e) => setKeep(e.target.checked)}
                     />
-                    <span>Stay signed in</span>
+                    <span>Stay signed in on this computer</span>
                   </label>
                 ) : null}
                 {(!keep || !config.vault) && (mode !== "reset" || sent) && (
                   <p className="start-hint">
                     {config.vault
-                      ? "You'll need the internet to open Srāva next time."
+                      ? "You can sign in again when you have internet access."
                       : "This computer can't store your sign-in safely, so you'll sign in each time."}
                   </p>
                 )}
@@ -304,8 +303,74 @@ export function StartScreen({ account, onDone }) {
             </>
           )}
         </div>
-        <p className="start-foot">Your music stays on this computer. Srāva syncs metadata only.</p>
+        <button type="button" className="start-local" onClick={onOpen}>Open local library</button>
+    </StartFrame>
+  );
+}
+
+function StartFrame({ children }) {
+  const [error, setError] = useState("");
+  const open = page => api("account/open", { page }).catch(error => setError(error.message));
+  return (
+    <main className="start-screen">
+      <section className="start-art" aria-hidden="true">
+        <div className="start-contours" />
+        <img className="start-wordmark" src={wordmark} alt="" />
+      </section>
+      <section className="start-panel">
+        {children}
+        <footer className="start-foot">
+          <button type="button" onClick={() => open("terms")}>Terms</button>
+          <button type="button" onClick={() => open("privacy")}>Privacy</button>
+          <span>v{__SRAVA_VERSION__}</span>
+        </footer>
+        {error && <p className="start-error" role="alert">{error}</p>}
       </section>
     </main>
+  );
+}
+
+export function WelcomeBack({ account, onOpen, onChange }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(account.autoOpen);
+  const firstName = account.profile?.displayName?.trim().split(/\s+/)[0];
+  const update = async (path, data) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try { onChange(await api(path, data)); }
+    catch (error) {
+      setAutoOpen(account.autoOpen);
+      setError(error.message);
+    }
+    finally { setBusy(false); }
+  };
+  return (
+    <StartFrame>
+      <div className="start-card start-return">
+        <div className="start-user">
+          <Avatar account={account} />
+          <span className="account-badge">{planBadge(account.entitlement)}</span>
+          {account.offline && <span className="start-status"><i />Offline</span>}
+        </div>
+        <h1>{firstName ? "Welcome back, " + firstName : "Welcome back"}</h1>
+        <p className="start-status">{account.tracksReady.toLocaleString()} tracks ready · SQLite OK</p>
+        <Button className="primary start-submit" autoFocus onClick={onOpen}>Open Library</Button>
+        <label className="start-keep">
+          <input type="checkbox" checked={autoOpen} disabled={busy || !account.persistent}
+            onChange={event => {
+              const next = event.target.checked;
+              setAutoOpen(next);
+              void update("account/startup", { autoOpen: next });
+            }} />
+          Auto-open library next time
+        </label>
+        <div className="start-links">
+          <button type="button" disabled={busy} onClick={() => update("account/signout")}>Switch account</button>
+        </div>
+        {error && <p role="alert" className="start-error">{error}</p>}
+      </div>
+    </StartFrame>
   );
 }

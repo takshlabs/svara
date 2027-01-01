@@ -343,8 +343,12 @@ export class Sync {
   }
   async cycle(generation) {
     const { l, a } = this,
-      { token, user } = a;
-    if (!token || !user) return (this.state = "off");
+      { user } = a;
+    if ((!a.signedIn && !a.token) || !user) return (this.state = "off");
+    if (a.releaseSessions && !a.status().features?.includes("cloudSync")) {
+      this.message = "Cloud sync requires Pro.";
+      return (this.state = "paused");
+    }
     const owner = l.setting("syncAccount");
     if (owner && owner.id !== user.id) {
       this.message =
@@ -356,7 +360,6 @@ export class Sync {
     const check = () => {
       if (
         this.generation !== generation ||
-        token !== a.token ||
         user.id !== a.user?.id
       )
         throw Error("Sync stopped.");

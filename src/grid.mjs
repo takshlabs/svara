@@ -93,6 +93,8 @@ export function transitionPlan(
   b,
   {
     bars = 8,
+    fadeSeconds,
+    tailSeconds,
     sync = true,
     startA,
     startB,
@@ -112,7 +114,7 @@ export function transitionPlan(
   const hintA =
     startA ?? nearestNamedCue(a, ["mix out", "outro"]) ?? a.duration;
   const aBar = bar(gridAt(a, hintA) || { bpm: a.bpm });
-  const limit = Math.max(0, a.duration - bars * aBar);
+  const limit = Math.max(0, a.duration - (fadeSeconds ?? bars * aBar));
   const autoA = Math.max(0, Math.min(hintA, limit));
   const snap = (track, time) => {
     const point = positionOnGrid(track, time, true);
@@ -127,7 +129,7 @@ export function transitionPlan(
   const ga = gridAt(a, out);
   const beat = 60 / (ga?.bpm || a.bpm || 120);
   const barA = beat * (parseInt(ga?.meter) || 4);
-  const desired = Math.min(80, bars * barA);
+  const desired = Math.min(80, fadeSeconds ?? bars * barA);
   const intro =
     nearestNamedCue(b, ["intro", "mix in"]) ?? gridAt(b, 0)?.time ?? 0;
   const hintB = startB ?? drop?.time ?? intro;
@@ -169,6 +171,8 @@ export function transitionPlan(
     return {
       ...transitionPlan(a, b, {
         bars,
+        fadeSeconds,
+        tailSeconds,
         sync: false,
         startA,
         startB,
@@ -187,7 +191,7 @@ export function transitionPlan(
   const duration = Math.max(0, Math.min(overlap, available));
   const lead = Math.min(out, 2 * barA, 8);
   let dropAt = drop ? (drop.time - incoming) / speed : null;
-  const after = tail * barA;
+  const after = tailSeconds ?? tail * barA;
   const continuousEnd = Math.min(
     available,
     Math.max(duration, dropAt ?? 0) + after,

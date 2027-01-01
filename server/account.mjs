@@ -52,6 +52,8 @@ export class Account {
     dir,
     cloud,
     site = cloud,
+    terms,
+    privacy,
     passKey,
     now = Date.now,
     fetch = globalThis.fetch,
@@ -64,10 +66,15 @@ export class Account {
     libraryFile,
     googleClientId = process.env.SVARA_GOOGLE_CLIENT_ID,
     googleTimeoutMs = 300000,
+    releaseSessions = false,
+    nativeGoogleLaunch,
+    nativeGoogleCancel,
   }) {
     Object.assign(this, {
       cloud,
       site,
+      terms,
+      privacy,
       passKey,
       now,
       fetch,
@@ -79,6 +86,9 @@ export class Account {
       libraryFile,
       googleClientId,
       googleTimeoutMs,
+      releaseSessions,
+      nativeGoogleLaunch,
+      nativeGoogleCancel,
       enabled: Boolean(cloud && passKey),
       offline: false,
       usage: 0,
@@ -111,9 +121,21 @@ export class Account {
     this.seal = vault.get("seal") || undefined;
     this.unsealed = false;
     const fileToken = (typeof d?.token === "string" && d.token) || undefined;
-    if (d?.v === 2) {
+    if (this.releaseSessions && d?.v === 3) {
+      this.refreshToken = this.persistent ? vault.get("refresh") || undefined : undefined;
+      this.token = this.persistent && !this.refreshToken ? vault.get("token") || undefined : undefined;
+      this.pass = this.persistent ? vault.get("pass") || undefined : undefined;
+      if (this.pass?.startsWith("{")) {
+        try { this.pass = JSON.parse(this.pass); } catch { this.pass = undefined; }
+      }
+      this.unsealed = !this.seal || d.mac !== macOf(this.seal, d);
+    } else if (d?.v === 2) {
       this.token = (this.persistent && vault.get("token")) || undefined;
       this.unsealed = !this.seal || d.mac !== macOf(this.seal, d);
+      if (this.releaseSessions) {
+        this.storePass(this.pass);
+        this.save();
+      }
     } else if (d && (d.v !== undefined || this.seal)) {
       // A version 1 file next to an existing seal is a downgrade, not a migration.
       this.storeToken(fileToken || vault.get("token") || undefined);
@@ -123,6 +145,7 @@ export class Account {
       // First start, or a 0.8.0/0.8.1 file: move the token into the vault and seal the file.
       this.storeToken(fileToken);
       this.newSeal();
+      if (this.releaseSessions) this.storePass(this.pass);
       this.save();
     }
   }
@@ -146,9 +169,26 @@ export class Account {
     }
     this.vault.delete("token");
   }
+  get signedIn() {
+    return Boolean(this.token || this.refreshToken);
+  }
+  storePass(pass) {
+    this.pass = pass;
+    if (this.releaseSessions && pass && this.persistent) {
+      try {
+        this.vault.set("pass", typeof pass === "string" ? pass : JSON.stringify(pass));
+      } catch {
+        this.setPersistent(false);
+      }
+    } else if (this.releaseSessions) {
+      this.vault.delete("pass");
+    }
+  }
   save() {
     const { device, user, pass, lastClock, usage, persistent } = this;
-    const data = { v: 2, device, user, pass, lastClock, usage, persistent };
+    const data = this.releaseSessions
+      ? { v: 3, device, user, lastClock, usage, persistent }
+      : { v: 2, device, user, pass, lastClock, usage, persistent };
     if (this.seal && !this.unsealed) data.mac = macOf(this.seal, data);
     const tmp = this.file + "." + randomUUID();
     const fd = openSync(tmp, "wx", 0o600);
@@ -184,7 +224,7 @@ export class Account {
   status() {
     const denied = { state: "signedOut", entitled: false };
     this.tick();
-    if (!this.token || !this.pass) return denied;
+    if (!this.signedIn || !this.pass) return denied;
     const p = verifyPass(this.passKey, this.pass);
     if (
       !p ||
@@ -212,7 +252,7 @@ export class Account {
         return { ...denied, state: "clock" };
       }
     }
-    const { state, until, offlineUntil, renews, trialEnd, email } = p;
+    const { state, until, offlineUntil, renews, trialEnd, email, plan, status } = p;
     const expired = Math.max(now, p.issued + this.usage) >= offlineUntil;
     return {
       state: expired && p.entitled ? "offline" : state,
@@ -220,6 +260,9 @@ export class Account {
       until,
       offlineUntil,
       renews,
+      plan,
+      subscription: status,
+      features: !expired && p.entitled ? (p.entitlements ?? ["cloudSync"]) : [],
       trialEnd,
       email,
     };
@@ -238,7 +281,10 @@ export class Account {
     }
   }
   async request(method, path, body) {
-    const token = this.token;
+    if (this.releaseSessions && this.signedIn) await this.ensureAccess();
+    return this.send(method, path, body);
+  }
+  async send(method, path, body, token = this.token, acceptUnauthorized = false) {
     let response, json;
     try {
       response = await this.fetch(this.cloud + path, {
@@ -256,9 +302,55 @@ export class Account {
     } catch {
       if (response?.status !== 401) throw Error(unreachable);
     }
-    if (token !== this.token) throw Error("The account changed. Try again.");
-    if (response.status === 401 && token) this.signOutLocal();
+    if (!acceptUnauthorized && token !== this.token) throw Error("The account changed. Try again.");
+    if (response.status === 401 && token && !acceptUnauthorized) this.signOutLocal();
     return { status: response.status, json };
+  }
+  ensureAccess() {
+    if (this.token && this.expiresAt > this.now() + 30_000) return;
+    this.accessRefresh ??= this.rotateAccess().finally(() => { this.accessRefresh = null; });
+    return this.accessRefresh;
+  }
+  async rotateAccess() {
+    const { refreshToken, token } = this;
+    const rotating = Boolean(refreshToken);
+    const result = await this.send("POST", rotating ? "/api/auth/refresh" : "/api/auth/upgrade",
+      rotating ? { refreshToken } : {}, rotating ? null : token, true);
+    if (refreshToken !== this.refreshToken || token !== this.token)
+      throw Error("The account changed. Try again.");
+    if (result.status === 401) this.signOutLocal();
+    if (result.status !== 200 || !result.json?.refreshToken)
+      throw Object.assign(Error(result.json?.error ?? unreachable), { status: result.status });
+    this.acceptTokens(result.json);
+  }
+  acceptTokens({ token, refreshToken, expiresAt }) {
+    this.token = token;
+    this.refreshToken = refreshToken;
+    this.expiresAt = expiresAt;
+    if (!this.releaseSessions || !refreshToken) {
+      this.storeToken(token);
+      return;
+    }
+    if (this.persistent) {
+      try { this.vault.set("refresh", refreshToken); }
+      catch { this.setPersistent(false); }
+    }
+    this.vault.delete("token");
+  }
+  setPersistent(enabled) {
+    this.persistent = enabled === true && this.vault.available;
+    if (this.persistent) {
+      try {
+        if (this.refreshToken) this.vault.set("refresh", this.refreshToken);
+        if (this.pass) this.vault.set("pass", typeof this.pass === "string" ? this.pass : JSON.stringify(this.pass));
+      } catch { this.persistent = false; }
+    }
+    if (!this.persistent) {
+      this.vault.delete("refresh");
+      this.vault.delete("pass");
+      this.vault.delete("token");
+    }
+    this.save();
   }
   async post(path, body = {}) {
     const { status, json } = await this.request("POST", "/api/" + path, body);
@@ -272,15 +364,17 @@ export class Account {
   // Every sign-in route answers {token, user}; the session is stored, then a pass is fetched.
   async session(path, body, persistent = true) {
     persistent = persistent !== false;
-    const { token, user } = await this.post(path, {
+    const reply = await this.post(path, {
       ...body,
       device: this.device,
       name: this.hostname,
       platform: this.platform,
       persistent: persistent && this.vault.available,
+      ...(this.releaseSessions && { sessionVersion: 2 }),
     });
+    const { token, user } = reply;
     if (!token || !user?.id) throw Error("Could not sign in. Try again.");
-    this.storeSession(token, user, persistent);
+    this.storeSession(reply, user, persistent);
     return this.refresh();
   }
   verify(email, code, persistent) {
@@ -301,24 +395,27 @@ export class Account {
   resetFinish(email, code, password, persistent) {
     return this.session("auth/verify", { email, code, password }, persistent);
   }
-  async google(persistent) {
+  async google(persistent, link = false) {
     this.cancelGoogle();
     const flow = (this.googleFlow = startLoopback({
       clientId: this.googleClientId,
       launch: this.launch,
       timeoutMs: this.googleTimeoutMs,
+      nativeLaunch: this.nativeGoogleLaunch,
+      cancelNative: this.nativeGoogleCancel,
+      prepare: async (flow) => (await this.post("auth/oauth/google/start", { ...flow, link })).nonce,
     }));
     try {
-      await flow.ready;
       const { code } = await flow.result;
-      return await this.session(
-        "auth/google",
-        { code, verifier: flow.verifier, redirectUri: flow.redirectUri },
-        persistent,
-      );
+      const body = { code, state: flow.state, verifier: flow.verifier, redirectUri: flow.redirectUri, link };
+      const path = "auth/oauth/google/exchange";
+      return link ? await this.post(path, body) : await this.session(path, body, persistent);
     } finally {
       if (this.googleFlow === flow) this.googleFlow = null;
     }
+  }
+  reopenGoogle() {
+    return this.googleFlow?.reopen();
   }
   cancelGoogle() {
     this.googleFlow?.cancel();
@@ -347,26 +444,34 @@ export class Account {
   // A session the user chose not to keep ends when Srāva quits.
   async shutdown() {
     this.cancelGoogle();
-    if (!this.enabled || this.persistent || !this.token) return;
+    if (!this.enabled || this.persistent || !this.signedIn) return;
     const signout = this.post("auth/signout").catch(() => {});
     await Promise.race([signout, new Promise((r) => setTimeout(r, 2000).unref())]);
     this.signOutLocal();
   }
   // persistent=false (or no usable vault) keeps the token in memory only.
-  storeSession(token, user, persistent = true) {
+  storeSession(reply, user, persistent = true) {
     this.persistent = this.vault.available && persistent;
     this.user = user;
-    this.pass = undefined;
+    this.storePass(undefined);
     this.usage = 0;
-    this.storeToken(token);
+    this.acceptTokens(typeof reply === "string" ? { token: reply } : reply);
     this.save();
   }
-  async refresh() {
-    if (!this.token) return this.status();
-    const token = this.token;
+  refresh() {
+    if (this.passRefresh && this.passRefresh.user === this.user) return this.passRefresh.result;
+    const job = { user: this.user, result: this.refreshPass().finally(() => {
+      if (this.passRefresh === job) this.passRefresh = null;
+    }) };
+    this.passRefresh = job;
+    return job.result;
+  }
+  async refreshPass() {
+    if (!this.signedIn) return this.status();
+    const user = this.user;
     try {
-      const { pass } = await this.post("pass");
-      if (this.token !== token) return this.status();
+      const { pass } = await this.post("pass", this.releaseSessions ? { format: "jws" } : {});
+      if (this.user !== user) return this.status();
       const payload = verifyPass(this.passKey, pass);
       if (
         !payload ||
@@ -375,7 +480,7 @@ export class Account {
       )
         throw Error("Invalid pass");
       const now = this.now();
-      this.pass = pass;
+      this.storePass(pass);
       this.lastClock = Math.max(now, payload.issued);
       this.usage = 0;
       this.offline = false;
@@ -387,7 +492,7 @@ export class Account {
         } catch {}
       this.save();
     } catch (e) {
-      if (this.token === token) {
+      if (this.user === user) {
         if (e.status && e.status < 500) throw e;
         this.offline = true;
       }
@@ -396,32 +501,74 @@ export class Account {
     return this.status();
   }
   signOutLocal() {
-    this.user = this.pass = undefined;
+    this.user = undefined;
+    this.storePass(undefined);
     this.storeToken(undefined);
+    this.refreshToken = this.expiresAt = undefined;
+    this.vault.delete("refresh");
     this.usage = 0;
     this.offline = false;
     this.save();
     this.check?.();
   }
   async signOut() {
-    const token = this.token;
+    const user = this.user;
     try {
-      if (token) await this.post("auth/signout");
+      if (this.signedIn) await this.post("auth/signout");
     } catch {}
-    if (token === this.token) this.signOutLocal();
+    if (user === this.user) this.signOutLocal();
   }
   async redeem(code) {
     await this.post("redeem", { code });
     return this.refresh();
+  }
+  async cloudData(method, path, body) {
+    const { status, json } = await this.request(method, path, body);
+    if (status !== 200) throw Object.assign(Error(json?.error || "Sign in again."), { status });
+    return json;
+  }
+  async profile(changes) {
+    const user = this.user;
+    const reply = changes
+      ? await this.cloudData("PATCH", "/api/me", changes)
+      : await this.cloudData("GET", "/api/me/profile");
+    if (this.user === user && reply.profile?.id === user?.id) {
+      this.user = { ...user, ...reply.profile };
+      this.save();
+    }
+    return reply;
+  }
+  async openBilling(command, info) {
+    const { url } = await this.post("billing/" + command, info);
+    try {
+      const target = new URL(url);
+      const ownCheckout = command === "create-subscription" && target.origin === this.cloud &&
+        /^\/billing\/checkout\/[\w-]{43}$/.test(target.pathname) && !target.search && !target.hash;
+      const razorpay = ["rzp.io", "rzp.link", "razorpay.com"].includes(target.hostname) || target.hostname.endsWith(".razorpay.com");
+      if (target.protocol !== "https:" || target.port || target.username || target.password || (!razorpay && !ownCheckout))
+        throw Error("Unrecognized payment provider");
+    } catch {
+      throw Error("Srāva could not open this payment link.");
+    }
+    await this.launch(url);
+  }
+  async billingAction(action, planId) {
+    if (!["pause", "resume", "cancel", "change-plan"].includes(action))
+      throw Error("Select a subscription action.");
+    const data = await this.post("billing/subscription/" + action, { planId });
+    await this.refresh();
+    return data;
   }
   open(page) {
     const pages = {
       account: "/account",
       pricing: "/pricing",
       devices: "/account#devices",
+      terms: this.terms ?? this.site + "/terms",
+      privacy: this.privacy ?? this.site + "/privacy",
     };
     if (!Object.hasOwn(pages, page)) throw Error("Unknown page");
-    return this.launch(this.site + pages[page]);
+    return this.launch(new URL(pages[page], this.site).href);
   }
   startTimers(onChange) {
     this.stopTimers();
@@ -435,7 +582,10 @@ export class Account {
       }
     };
     const refresh = () => this.refresh().catch(() => this.check?.());
-    this.checkTimer = setInterval(this.check, this.checkMs).unref();
+    this.checkTimer = setInterval(() => {
+      this.check?.();
+      if (this.offline && this.signedIn) void refresh();
+    }, this.checkMs).unref();
     this.refreshTimer = setInterval(refresh, 6 * 3600e3).unref();
     void refresh();
   }

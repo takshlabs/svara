@@ -444,6 +444,10 @@ test("password: mail wording follows the purpose", async () => {
     "other",
   ].entries()) {
     const email = `p${i}@example.com`;
+    if (purpose === "reset") {
+      await cloud.signIn(email);
+      cloud.advance(60_000);
+    }
     assert.equal((await start(cloud, email, purpose)).status, 200);
     const mail = cloud.mailbox.at(-1);
     assert.match(mail.text, /^\d{6}\n\n/);
@@ -463,9 +467,10 @@ test("password: deleting the account deletes the password", async () => {
   const { token } = (
     await withCode(cloud, EMAIL, PASSWORD, { device: randomUUID() })
   ).json;
+  await cloud.call("POST", "/api/account/challenge", { token, body: { purpose: "delete" } });
   const res = await cloud.call("POST", "/api/account/delete", {
     token,
-    body: { email: EMAIL },
+    body: { email: EMAIL, code: cloud.lastCode(EMAIL) },
   });
   assert.equal(res.status, 200);
   assert.equal(

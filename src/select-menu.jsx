@@ -14,6 +14,7 @@ export function SelectMenu({
   value,
   defaultValue,
   onValueChange,
+  notifyOnReselect = false,
   name,
   disabled = false,
   className = "",
@@ -48,7 +49,7 @@ export function SelectMenu({
     const next = options[index].value;
     if (value === undefined) setLocalValue(next);
     close();
-    if (next !== current.value) onValueChange?.(next);
+    if (notifyOnReselect || next !== current.value) onValueChange?.(next);
   }
 
   useLayoutEffect(() => {

@@ -6,6 +6,8 @@ const IGNORE = "If you did not ask for it, you can ignore this email.";
 
 // The code is always the first line of the text.
 const WORDING = {
+  delete: { subject: "Srāva account deletion code", body: "Enter this code to delete your Srāva account. The code expires in 10 minutes." },
+  "set-password": { subject: "Srāva password setup code", body: "Enter this code to add a password to your account. The code expires in 10 minutes." },
   signin: {
     subject: "Svara sign-in code",
     body: `Enter this code in Svara to sign in. It expires in 10 minutes.\n\n${IGNORE}`,

@@ -24,6 +24,23 @@ internal sealed class TrialWindow : Form
     private bool showingLicense = DesktopService.Pilot;
     private bool light;
     private bool pickerOpen;
+    private bool billingReturnPending;
+    private bool loaded;
+
+    internal void BillingReturn()
+    {
+        billingReturnPending = true;
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        DeliverBillingReturn();
+    }
+
+    private void DeliverBillingReturn()
+    {
+        if (!billingReturnPending || !loaded || closing.IsCancellationRequested) return;
+        billingReturnPending = false;
+        _ = view.CoreWebView2.ExecuteScriptAsync("window.sravaBillingReturn = true; window.dispatchEvent(new Event('srava:billing-return'))");
+    }
 
     internal TrialWindow()
     {
@@ -168,6 +185,8 @@ internal sealed class TrialWindow : Form
                 startup.Text = "Srāva could not load. Close the window and try again.";
             return;
         }
+        loaded = true;
+        DeliverBillingReturn();
         view.Visible = true;
         view.BringToFront();
         bool locked;

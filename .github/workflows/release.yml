@@ -29,12 +29,13 @@ jobs:
           fi
           jq -e --arg version "$version" '.version == $version and .packages[""].version == $version' package-lock.json >/dev/null
           test -f desktop/build.sh
+          test -f desktop/package-mac.sh
           test -f desktop/windows-app.sh
 
   macos:
     needs: source
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,46 +46,29 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build the Apple Silicon app
+        env:
+          SVARA_CLOUD_URL: ${{ vars.SVARA_CLOUD_URL }}
+          SVARA_SITE_URL: ${{ vars.SVARA_SITE_URL }}
+          SVARA_PASS_KEY: ${{ vars.SVARA_PASS_KEY }}
+          SVARA_GOOGLE_CLIENT_ID: ${{ vars.SVARA_GOOGLE_CLIENT_ID }}
+          SVARA_TERMS_URL: ${{ vars.SVARA_TERMS_URL }}
+          SVARA_PRIVACY_URL: ${{ vars.SVARA_PRIVACY_URL }}
         run: |
           test "$(uname -m)" = arm64
           npm run mac
-      - name: Sign the Mac app when a certificate is set
+      - name: Package and verify the Apple Silicon disk image
         env:
           MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
-        run: |
-          if [[ -z "$MACOS_CERTIFICATE_BASE64$MACOS_CERTIFICATE_PASSWORD$MACOS_SIGNING_IDENTITY" ]]; then
-            echo 'The Mac app has an ad hoc signature.'
-            exit 0
-          fi
-          : "${MACOS_CERTIFICATE_BASE64:?Set the Mac certificate secret}"
-          : "${MACOS_CERTIFICATE_PASSWORD:?Set the Mac certificate password}"
-          : "${MACOS_SIGNING_IDENTITY:?Set the Mac signing identity}"
-          umask 077
-          cert="$RUNNER_TEMP/srava-signing.p12"
-          keychain="$RUNNER_TEMP/srava-signing.keychain-db"
-          trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -f "$cert"' EXIT
-          password=$(openssl rand -hex 32)
-          printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 --decode > "$cert"
-          security create-keychain -p "$password" "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security import "$cert" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
-          find 'Srāva.app/Contents' -type f \( -name '*.node' -o -name '*.dylib' \) \
-            -exec codesign --force --timestamp --keychain "$keychain" --sign "$MACOS_SIGNING_IDENTITY" {} +
-          codesign --force --timestamp --options runtime --keychain "$keychain" \
-            --sign "$MACOS_SIGNING_IDENTITY" 'Srāva.app'
-      - name: Verify and zip the Mac app
-        run: |
-          mkdir -p release
-          codesign --verify --deep --strict 'Srāva.app'
-          ditto -c -k --sequesterRsrc --keepParent 'Srāva.app' \
-            "release/Srava-${GITHUB_REF_NAME#v}-macOS-Apple-Silicon.zip"
+          MACOS_NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_KEY_BASE64 }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: bash desktop/package-mac.sh
       - uses: actions/upload-artifact@v7
         with:
           name: macos
-          path: release/*.zip
+          path: release/*-macOS-Apple-Silicon.dmg
           if-no-files-found: error
           compression-level: 0
 
@@ -115,6 +99,13 @@ jobs:
           if (!(Test-Path $nsis)) { throw 'makensis.exe is missing' }
           Split-Path -Parent $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build the Windows x64 installer
+        env:
+          SVARA_CLOUD_URL: ${{ vars.SVARA_CLOUD_URL }}
+          SVARA_SITE_URL: ${{ vars.SVARA_SITE_URL }}
+          SVARA_PASS_KEY: ${{ vars.SVARA_PASS_KEY }}
+          SVARA_GOOGLE_CLIENT_ID: ${{ vars.SVARA_GOOGLE_CLIENT_ID }}
+          SVARA_TERMS_URL: ${{ vars.SVARA_TERMS_URL }}
+          SVARA_PRIVACY_URL: ${{ vars.SVARA_PRIVACY_URL }}
         shell: bash
         run: |
           # Keep POSIX paths inside the packager and pass native paths to NSIS.
@@ -185,11 +176,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tag="$GITHUB_REF_NAME"
-          mac="Srava-${tag#v}-macOS-Apple-Silicon.zip"
+          mac="Srava-${tag#v}-macOS-Apple-Silicon.dmg"
           win="Srava-${tag#v}-Windows-x64-Setup.exe"
           sha256sum "$mac" "$win" > SHA256SUMS
           assets=("$mac" "$win" SHA256SUMS)
-          notes='Test unsigned or ad hoc builds before public distribution. Verify the checksums and platform signatures.'
+          notes='Verify the checksums, platform signatures, and macOS notarization before publishing.'
           if ! release=$(gh release view "$tag" --json isDraft,assets); then
             release_flags=()
             if [[ "$tag" == *-* ]]; then

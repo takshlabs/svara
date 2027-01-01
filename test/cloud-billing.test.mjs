@@ -17,7 +17,7 @@ test("billing: payments stay closed without complete settings", async () => {
   const res = await c.call("POST", "/api/billing/checkout", auth);
   assert.equal(res.status, 503);
   assert.equal(res.json.code, "billing");
-  assert.equal((await c.call("POST", "/api/billing/cancel", auth)).status, 409);
+  assert.equal((await c.call("POST", "/api/billing/cancel", auth)).status, 503);
   assert.equal((await c.call("POST", "/api/redeem", auth)).status, 404);
 });
 test("billing: checkout waits for the trial to end", async () => {
@@ -25,14 +25,14 @@ test("billing: checkout waits for the trial to end", async () => {
   const { json } = await cloud.call("GET", "/api/plans");
   assert.equal(json.billing, true);
   assert.equal(json.plans[0].price, 499);
-  assert.deepEqual((await checkout()).json, { url: "https://pay.test/start" });
-  assert.equal(calls[0].url, "https://api.razorpay.com/v1/subscriptions");
-  assert.equal(calls[0].headers.Authorization, "Basic " + btoa("key:secret"));
-  assert.deepEqual(calls[0].body, {
-    plan_id: "plan",
+  assert.deepEqual((await checkout()).json, { url: "https://rzp.io/i/test" });
+  assert.equal(calls.find(call => call.url.endsWith("/subscriptions")).url, "https://api.razorpay.com/v1/subscriptions");
+  assert.equal(calls.find(call => call.url.endsWith("/subscriptions")).headers.Authorization, "Basic " + btoa("rzp_test_key:secret"));
+  assert.deepEqual(calls.find(call => call.url.endsWith("/subscriptions")).body, {
+    plan_id: "plan_monthly",
     total_count: 120,
     customer_notify: 1,
-    notes: { user: auth.user.id, email: auth.user.email },
+    notes: { user: auth.user.id, planId: "monthly" },
     start_at: Math.floor((await me()).trialEnd / 1000),
   });
   assert.equal(sub().status, "created");
@@ -52,7 +52,8 @@ test("billing: reject unsigned, oversized or unidentified webhooks", async () =>
   assert.equal(sub(), undefined);
 });
 test("billing: one event grants paid time once and late events preserve paid time", async () => {
-  const { cloud, webhook, me, sub } = await setupBilling();
+  const { cloud, checkout, webhook, me, sub } = await setupBilling();
+  await checkout();
   const end = cloud.now() + 30 * DAY;
   const first = await webhook("active", end, { id: "event" });
   assert.equal(first.status, 200);
@@ -65,22 +66,25 @@ test("billing: one event grants paid time once and late events preserve paid tim
   assert.equal((await me()).state, "active");
   await webhook("halted", end - DAY);
   assert.equal(sub().paid_until, end);
-  assert.equal((await me()).state, "cancelled");
-  cloud.setNow(end);
+  assert.equal((await me()).state, "grace");
+  cloud.setNow(end + 7 * DAY);
   assert.equal((await me()).state, "lapsed");
 });
 test("billing: allow grace, then prefer the provider state to the event", async () => {
-  const { cloud, webhook, fake, me } = await setupBilling();
+  const { cloud, auth, checkout, webhook, fake, me } = await setupBilling();
+  await checkout();
   const end = cloud.now() + DAY;
+  await webhook("active", end);
   await webhook("pending", end);
   assert.equal((await me()).state, "grace");
   assert.equal((await me()).until, end + 7 * DAY);
-  fake.current = { status: "active", current_end: end / 1000 };
-  await webhook("pending", end);
+  fake.current = { id: "sub_1", status: "active", current_end: end / 1000 };
+  await cloud.call("POST", "/api/billing/sync", auth);
   assert.equal((await me()).state, "active");
 });
 test("billing: cancellation and a new checkout keep the paid days", async () => {
   const { cloud, auth, webhook, checkout, calls, me } = await setupBilling();
+  await checkout();
   const end = cloud.now() + 30 * DAY;
   await webhook("active", end);
   const result = await cloud.call("POST", "/api/billing/cancel", auth);
@@ -122,13 +126,14 @@ test("billing: concurrent deliveries of the same event update the plan only once
   assert.equal(deliveries.filter((r) => r.json.duplicate).length, 1);
   assert.ok(deliveries.every((r) => r.status === 200 && r.json.ok));
   assert.equal(
-    cloud.db.prepare("SELECT count(*) AS n FROM billing_events").get().n,
+    cloud.db.prepare("SELECT count(*) AS n FROM razorpay_inbox").get().n,
     1,
   );
 });
 
 test("billing: match the subscription before the notes and ignore stale references", async () => {
-  const { cloud, webhook, auth, sub } = await setupBilling();
+  const { cloud, webhook, auth, checkout, sub } = await setupBilling();
+  await checkout();
   const other = await cloud.signIn("other@example.com");
   const end = cloud.now() + 30 * DAY;
   await webhook("active", end);
@@ -148,20 +153,55 @@ test("billing: a short remaining trial does not delay checkout", async () => {
   const { cloud, checkout, calls } = await setupBilling();
   cloud.advance(14 * DAY - 3600000);
   assert.equal((await checkout()).status, 200);
-  assert.equal(calls[0].body.start_at, undefined);
+  assert.equal(calls.find(call => call.url.endsWith("/subscriptions")).body.start_at, undefined);
 });
 
 test("billing: parallel checkouts create only one subscription", async () => {
   const { checkout, calls } = await setupBilling();
   const responses = await Promise.all([checkout(), checkout()]);
-  assert.deepEqual(responses.map((res) => res.status).sort(), [200, 409]);
-  assert.equal(calls.length, 1);
+  assert.equal(responses[0].status, 200);
+  assert.ok([200, 409].includes(responses[1].status));
+  if (responses[1].status === 200) assert.deepEqual(responses[1].json, responses[0].json);
+  assert.equal(calls.filter(call => call.url.endsWith("/subscriptions")).length, 1);
 });
 
+test("billing: annual checkout uses the catalog and ignores a client amount", async () => {
+  const { cloud, auth, calls, sub } = await setupBilling();
+  const reply = await cloud.call("POST", "/api/billing/create-subscription", {
+    ...auth, body: { planId: "annual", amount: 1, status: "active" },
+  });
+  assert.equal(reply.status, 200);
+  assert.equal(calls.find(call => call.url.endsWith("/subscriptions")).body.plan_id, "plan_annual");
+  assert.equal(calls.find(call => call.url.endsWith("/subscriptions")).body.amount, undefined);
+  assert.equal(sub().plan, "annual");
+  assert.equal(sub().status, "created");
+});
 test("billing: failed checkout allows another attempt", async () => {
   const { checkout, fake } = await setupBilling();
   fake.fail = true;
   assert.equal((await checkout()).status, 502);
   fake.fail = false;
   assert.equal((await checkout()).status, 200);
+});
+
+test("billing: mandate, renewal, retry, pause and completion preserve paid time", async () => {
+  const { cloud, checkout, webhook, me, sub } = await setupBilling();
+  await checkout();
+  const period = cloud.now() + 30 * DAY;
+  await webhook("authenticated", period);
+  assert.equal(sub().status, "authenticated");
+  assert.equal(sub().paid_until, 0);
+  await webhook("active", period);
+  await webhook("charged", period + 30 * DAY);
+  assert.equal(sub().paid_until, period + 30 * DAY);
+  await webhook("pending", period + 30 * DAY);
+  assert.equal((await me()).state, "grace");
+  await webhook("halted", period + 30 * DAY);
+  assert.equal(sub().status, "halted");
+  await webhook("paused", period + 30 * DAY);
+  assert.equal(sub().status, "paused");
+  await webhook("cancelled", period + 29 * DAY);
+  await webhook("completed", period + 29 * DAY);
+  assert.equal(sub().status, "completed");
+  assert.equal((await me()).until, period + 30 * DAY);
 });

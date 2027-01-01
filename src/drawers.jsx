@@ -5,6 +5,8 @@ import {
   Track,
   droppedTracks,
   hasTracks,
+  noteDrop,
+  useTouchReorder,
   time,
   total,
   useApp,
@@ -52,6 +54,7 @@ export function Queue() {
   const dragFrom = useRef(null);
   const [target, setTarget] = useState(null);
   const ids = () => queueTracks.map((t) => t.id);
+  const touchReorder = useTouchReorder(move);
   function move(from, to) {
     if (from === to || to < 0 || to >= queueTracks.length) return;
     const order = ids();
@@ -74,6 +77,7 @@ export function Queue() {
       onDrop={(event) => {
         if (hasTracks(event)) {
           event.preventDefault();
+          noteDrop("queue");
           queueNext(droppedTracks(event));
         }
         reset();
@@ -96,10 +100,11 @@ export function Queue() {
       </div>
       <div className="queue-scroll">
         {queueTracks.length ? (
-          <ol className="queue-list">
+          <ol className="queue-list" data-reorder-list>
             {queueTracks.slice(0, limit).map((track, index) => (
               <li
                 key={index}
+                data-reorder-index={index}
                 data-target={target === index || undefined}
                 onDragOver={(event) => {
                   if (dragFrom.current !== null) {
@@ -116,6 +121,7 @@ export function Queue() {
               >
                 <button
                   className="queue-grip"
+                  {...touchReorder}
                   aria-label={"Reorder " + track.title}
                   title="Drag or use the up and down arrow keys"
                   draggable

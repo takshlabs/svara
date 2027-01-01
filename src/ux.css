@@ -1,47 +1,30 @@
 /* Interaction states that cross components. */
 
-/* Drag focus (dragTracks in src/common.jsx): while tracks move, the places that take them stay clear and the
-   rest steps back. Drop targets carry data-drop-zone. Only the filter changes, so motion's inline opacity on the
-   inspector stays its own. */
-.shell main :is(.workspace > *, .inspector),
-.shell #library-nav {
-  transition: filter 160ms ease-out;
+/* Keep the workspace readable while a track moves between targets. */
+:root[data-drag="tracks"] .shell [data-drop-zone] {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: -1px;
 }
-:root[data-drag="tracks"] .shell {
-  & main .workspace > :not([data-drop-zone], :has([data-drop-zone])),
-  & main .inspector:not(:has([data-drop-zone])) {
-    filter: blur(2px) saturate(0.6) opacity(0.45);
-  }
-  & #library-nav :is(button, a, h4):not([data-drop-zone], :has([data-drop-zone])) {
-    filter: opacity(0.4);
-  }
-  & [data-drop-zone]:not(.basket-toggle) {
-    outline: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
-    outline-offset: -1px;
-  }
-  & #library-nav [data-drop-zone]:hover {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-  }
-  & .basket-toggle {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
-  }
-  & > .transport-dock:not([data-drop]) {
-    outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
-    outline-offset: 2px;
-  }
+:root[data-style] .shell [data-track-drop-active] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .shell main :is(.workspace > *, .inspector),
-  .shell #library-nav {
-    transition: none;
-  }
+.shell :is(.reorder-grip, .queue-grip) {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  touch-action: none;
+  cursor: grab;
 }
-@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
-  :root[data-drag="tracks"] .shell {
-    & main .workspace > :not([data-drop-zone], :has([data-drop-zone])),
-    & main .inspector:not(:has([data-drop-zone])) {
-      filter: saturate(0.6) opacity(0.45);
-    }
+.shell :is(.reorder-grip, .queue-grip):active {
+  cursor: grabbing;
+}
+@media (pointer: coarse) {
+  .shell :is(.reorder-grip, .queue-grip) {
+    min-width: 40px;
+    min-height: 40px;
   }
 }
 
@@ -49,3 +32,26 @@
 .shell:has(main .workspace > .basket) .batch-bar {
   bottom: calc(var(--dock-clearance, 120px) + 128px + 8px);
 }
+
+.batch-drag-image {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  background: var(--side);
+  color: var(--white);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-style] .shell [data-drop-edge="before"] {
+  outline: none;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+:root[data-style] .shell [data-drop-edge="after"] {
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.batch-inspector { display: flex; flex-wrap: wrap; gap: 8px; }

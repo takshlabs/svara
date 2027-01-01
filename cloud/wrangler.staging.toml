@@ -1,0 +1,31 @@
+name = "svara-cloud-staging"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "svara-cloud-staging"
+database_id = "8d885b2a-6f76-4553-b54b-9e19b57e47b2"
+migrations_dir = "migrations"
+
+[[durable_objects.bindings]]
+name = "VAULT"
+class_name = "SyncVault"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncVault"]
+
+[triggers]
+crons = ["17 3 * * *", "*/5 * * * *"]
+
+[vars]
+BILLING_PROVIDER = "razorpay"
+RAZORPAY_MODE = "test"
+BILLING_CHECKOUT_ORIGIN = "https://svara-cloud-staging.lowkal-audio-737a.workers.dev"
+RAZORPAY_PLAN_MONTHLY = "plan_UId6Zi7xA9Dnfh"
+RAZORPAY_PLAN_ANNUAL = "plan_UId8dWTzHdlRPO"
+PLAN_MONTHLY_PRICE_PAISE = "9900"
+PLAN_ANNUAL_PRICE_PAISE = "99900"

@@ -83,7 +83,6 @@ export async function createCloud(overrides = {}, dir) {
     VAULT: vaultNamespace(dir),
     ...overrides,
   };
-  const ctx = { waitUntil: (promise) => promise.catch(() => {}) };
 
   async function call(
     method,
@@ -99,6 +98,7 @@ export async function createCloud(overrides = {}, dir) {
       if (value === null) sent.delete(name);
       else sent.set(name, value);
 
+    const deferred = [];
     const response = await worker.fetch(
       new Request(ORIGIN + path, {
         method,
@@ -106,8 +106,9 @@ export async function createCloud(overrides = {}, dir) {
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
       env,
-      ctx,
+      { waitUntil: task => deferred.push(task) },
     );
+    await Promise.allSettled(deferred);
     return {
       status: response.status,
       json: parseJson(await response.text()),
@@ -123,20 +124,20 @@ export async function createCloud(overrides = {}, dir) {
   }
 
   // Asking for a code twice for one email needs advance(60_000) in between: the resend limit applies here too.
-  async function signIn(email, { device } = {}) {
+  async function signIn(email, options = {}) {
     const started = await call("POST", "/api/auth/start", { body: { email } });
     if (started.status !== 200)
       throw new Error(
         `Sign-in start failed: ${started.status} ${JSON.stringify(started.json)}`,
       );
     const verified = await call("POST", "/api/auth/verify", {
-      body: { email, code: lastCode(email), ...(device ? { device } : {}) },
+      body: { email, code: lastCode(email), ...options },
     });
     if (verified.status !== 200)
       throw new Error(
         `Sign-in verify failed: ${verified.status} ${JSON.stringify(verified.json)}`,
       );
-    if (device) return { token: verified.json.token, user: verified.json.user };
+    if (options.device) return { token: verified.json.token, user: verified.json.user, ...(verified.json.refreshToken ? {refreshToken: verified.json.refreshToken} : {}) };
     const cookie = /svara_session=([^;]+)/.exec(
       verified.headers.get("set-cookie") ?? "",
     )?.[1];
@@ -160,6 +161,7 @@ export async function createCloud(overrides = {}, dir) {
         const chunks = [];
         for await (const chunk of incoming) chunks.push(chunk);
         const body = Buffer.concat(chunks);
+        const deferred = [];
         const response = await worker.fetch(
           new Request(`http://${incoming.headers.host}${incoming.url}`, {
             method: incoming.method,
@@ -167,8 +169,9 @@ export async function createCloud(overrides = {}, dir) {
             body: body.length ? body : undefined,
           }),
           env,
-          ctx,
+          { waitUntil: task => deferred.push(task) },
         );
+        await Promise.allSettled(deferred);
         outgoing.statusCode = response.status;
         for (const [name, value] of response.headers)
           if (name !== "set-cookie") outgoing.setHeader(name, value);

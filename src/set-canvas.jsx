@@ -19,7 +19,7 @@ import {
   Plus,
   Disc3,
 } from "./brand/icons";
-import { Button, useApp, KeyTag, droppedTracks } from "./common";
+import { Button, useApp, KeyTag, droppedTracks, hasTracks, noteDrop } from "./common";
 import { Art } from "./art";
 import { describe, match } from "./music.mjs";
 import { tempoNote } from "./discovery.mjs";
@@ -102,6 +102,23 @@ export function SetCanvas({ list, open, setOpen }) {
   const writing = useRef(false);
   const stage = useRef(null);
   const gesture = useRef(null);
+  useLayoutEffect(() => {
+    function cancel(event) {
+      const active = gesture.current;
+      if (!active || (event.type === "keydown" && event.key !== "Escape")) return;
+      if (event.type === "keydown") event.preventDefault();
+      gesture.current = null;
+      if (stage.current?.hasPointerCapture(active.id)) stage.current.releasePointerCapture(active.id);
+      setDrag(null);
+      setCamera(active.view);
+    }
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", cancel, true);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", cancel, true);
+    };
+  }, []);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
       setSize({ w: entry.contentRect.width, h: entry.contentRect.height }),
@@ -250,7 +267,7 @@ export function SetCanvas({ list, open, setOpen }) {
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
     gesture.current = null;
-    if (!drag || e.type === "pointercancel") {
+    if (!drag || e.type !== "pointerup") {
       setDrag(null);
       return;
     }
@@ -309,11 +326,15 @@ export function SetCanvas({ list, open, setOpen }) {
         onPointerMove={motion}
         onPointerUp={end}
         onPointerCancel={end}
+        onLostPointerCapture={end}
         data-drop-zone="set"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          drop(droppedTracks(e));
+        onDragOver={(event) => { if (hasTracks(event)) event.preventDefault(); }}
+        onDrop={(event) => {
+          const ids = droppedTracks(event);
+          if (!ids.length) return;
+          event.preventDefault();
+          noteDrop("set");
+          if (!drop(ids)) notify("Already in this set.");
         }}
         style={{
           backgroundSize:

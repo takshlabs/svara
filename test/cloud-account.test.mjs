@@ -9,8 +9,17 @@ import { setupBilling } from "./helpers/cloud-billing.mjs";
 
 const email = "dj@example.com";
 const device = crypto.randomUUID();
-const remove = (c, auth, address = email) =>
-  c.call("POST", "/api/account/delete", { ...auth, body: { email: address } });
+async function remove(c, auth, address = email, verified = true) {
+  if (verified) {
+    c.advance(60_000);
+    assert.equal((await c.call("POST", "/api/account/challenge", {
+      ...auth, body: { purpose: "delete" },
+    })).status, 200);
+  }
+  return c.call("POST", "/api/account/delete", {
+    ...auth, body: { email: address, code: verified ? c.lastCode(auth.user.email) : undefined },
+  });
+}
 test("account: delete the vault and sessions and keep the trial history", async () => {
   const c = await createCloud();
   const app = await c.signIn(email, { device });
@@ -30,7 +39,7 @@ test("account: delete the vault and sessions and keep the trial history", async 
   );
   c.advance(60000);
   await c.call("POST", "/api/auth/start", { body: { email } });
-  const wrong = await remove(c, web, "someone@example.com");
+  const wrong = await remove(c, web, "someone@example.com", false);
   assert.equal(wrong.status, 400);
   assert.equal(wrong.json.code, "confirm");
   assert.equal((await c.call("GET", "/api/sync", app)).json.records.length, 1);
@@ -50,7 +59,8 @@ test("account: delete the vault and sessions and keep the trial history", async 
   assert.deepEqual((await c.call("GET", "/api/sync", next)).json.records, []);
 });
 test("account: cancel immediately and preserve the account if cancellation fails", async () => {
-  const { cloud, auth, webhook, calls, fake } = await setupBilling();
+  const { cloud, auth, checkout, webhook, calls, fake } = await setupBilling();
+  await checkout();
   await webhook("active", cloud.now() + DAY);
   fake.fail = true;
   const failed = await remove(cloud, auth, auth.user.email);
@@ -137,7 +147,7 @@ test("cleanup: remove only old codes, counters and sessions", async () => {
     }
   }
   assert.deepEqual(await cleanup(env, now()), {
-    codes: 1,
+    codes: 1, googleFlows: 0, challenges: 0, refreshTokens: 0, checkoutLinks: 0,
     limits: 1,
     sessions: 2,
   });

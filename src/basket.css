@@ -150,12 +150,12 @@
 }
 /* Reserve the hit area so the basket never covers a draggable title. */
 @media (hover: hover) {
-  .trackcell .basket-add {
+  :is(.trackcell, .col-title) .basket-add {
     opacity: 0;
     transition: opacity 140ms ease;
   }
-  .trackrow:hover .trackcell .basket-add,
-  .trackcell .basket-add:focus-visible {
+  .trackrow:hover :is(.trackcell, .col-title) .basket-add,
+  :is(.trackcell, .col-title) .basket-add:focus-visible {
     opacity: 1;
   }
   .basket li:not(:hover) .basket-cover .icon:not(:focus-visible) {

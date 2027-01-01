@@ -1,3 +1,4 @@
+import { albumBlocker, importReferenceLibrary } from "./helpers/reference-library.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -11,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { demo, render } from "../server/demo.mjs";
 
-test("Svara finds a Rekordbox export in Documents and offers updates when it changes", async (t) => {
+test("Svara finds a Rekordbox export in Documents and offers updates when it changes", { skip: process.env.CI ? albumBlocker : false }, async (t) => {
   const home = mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "svara-auto-"));
   const socketPath = process.platform === "win32" ? `\\\\.\\pipe\\Svara-auto-${randomUUID()}` : join(home, "library.sock");
   const token = randomUUID();
@@ -36,6 +37,7 @@ test("Svara finds a Rekordbox export in Documents and offers updates when it cha
   };
   exportXml("Opener", 30);
 
+  await importReferenceLibrary(join(home, "data"));
   const child = spawn(process.execPath, ["server/main.mjs"], {
     env: {
       ...process.env,

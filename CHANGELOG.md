@@ -4,6 +4,19 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
+- Add welcome screens for sign-in and saved sessions. Open the library from the welcome screen or turn on auto-open.
+- Manage your profile, devices, subscription, receipts, and privacy settings from the User Button.
+- Open Google sign-in and Razorpay checkout outside the app display.
+- Keep local playback, edits, and export available after a trial or subscription ends.
+- Organize match controls, set membership, and view status in responsive panels.
+- Link imported folders in Sources and turn on automatic imports or updates from a linked Rekordbox XML export.
+- Keep the workspace readable during a drag. Highlight drop targets and support touch reordering in playlists and the queue.
+- Use a slight blur behind Transition preview.
+- Keep offline tracks and their edits. Review import differences and locate a replacement file.
+- Undo set order changes, list deletion, and clearing filters.
+
 ## [0.9.0] - 2026-12-31
 
 ### Changed
@@ -50,7 +63,8 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 - Added the resizable track inspector, live cue controls, and compact window layout.
 
-[Unreleased]: https://github.com/takshlabs/svara/compare/v0.9.0...main
+[Unreleased]: https://github.com/takshlabs/svara/compare/v1.0.0...main
+[1.0.0]: https://github.com/takshlabs/svara/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/takshlabs/svara/tree/v0.9.0
 [0.8.5]: https://github.com/takshlabs/svara/tree/v0.8.5
 [0.8.1]: https://github.com/takshlabs/svara/tree/0.8.1

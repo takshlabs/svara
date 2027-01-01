@@ -119,15 +119,19 @@ export function Preview({ a, b, audition }) {
   };
   const [options, setOptions] = useState(saved || defaults);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const same = !!saved && JSON.stringify(saved) === JSON.stringify(options);
   async function save() {
     setSaving(true);
+    setSaveError("");
     try {
       await saveMix({ from: a.id, to: b.id, options: same ? null : options });
       if (same) {
         stop();
         setOptions(defaults);
       }
+    } catch (error) {
+      setSaveError(error.message);
     } finally {
       setSaving(false);
     }
@@ -412,16 +416,24 @@ export function Preview({ a, b, audition }) {
         </label>
         <div className="fields">
           {[
-            ["bars", "Fade", [4, 8, 16]],
-            ["tail", "Play on", [4, 8, 16, 32]],
-          ].map(([key, label, choices]) => (
+            ["bars", "fadeSeconds", "Fade", [4, 8, 16]],
+            ["tail", "tailSeconds", "Play on", [4, 8, 16, 32]],
+          ].map(([key, secondsKey, label, choices]) => (
             <label key={key}>
               {label}
               <SelectMenu
                 aria-label={key === "bars" ? "Transition duration" : "Play on"}
-                value={options[key]}
-                onValueChange={(value) => change({ [key]: +value })}
+                value={options[secondsKey] === undefined ? options[key] : "saved-seconds"}
+                onValueChange={(value) => {
+                  if (value !== "saved-seconds") change({ [key]: +value, [secondsKey]: undefined });
+                }}
               >
+                {options[secondsKey] !== undefined && (
+                  <option value="saved-seconds">{options[secondsKey]} seconds</option>
+                )}
+                {!choices.includes(options[key]) && (
+                  <option value={options[key]}>{options[key]} bars</option>
+                )}
                 {choices.map((n) => (
                   <option key={n} value={n}>
                     {n} bars
@@ -510,7 +522,7 @@ export function Preview({ a, b, audition }) {
           </form>
         </div>
       </details>
-      {error && <small role="alert">{error}</small>}
+      {(saveError || error) && <small role="alert">{saveError || error}</small>}
       <div className="actions">
         <Button
           icon={BookmarkCheck}

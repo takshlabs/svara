@@ -44,12 +44,15 @@ export function validateTransition(a, b, options) {
   const valid = (t, value) =>
     value === undefined ||
     (Number.isFinite(value) && value >= 0 && value < t.duration);
+  const validSeconds = (value, max) => value === undefined || Number.isFinite(value) && value >= 0.25 && value <= max;
   if (
     !options ||
     Object.keys(options).some(
       (k) =>
         ![
           "bars",
+          "fadeSeconds",
+          "tailSeconds",
           "sync",
           "tail",
           "target",
@@ -63,13 +66,15 @@ export function validateTransition(a, b, options) {
     typeof options.bass !== "boolean" ||
     !Number.isFinite(options.nudge ?? 0) ||
     Math.abs(options.nudge ?? 0) > 250 ||
-    ![4, 8, 16].includes(options.bars) ||
-    ![4, 8, 16, 32].includes(options.tail) ||
+    !Number.isInteger(options.bars) || options.bars < 1 || options.bars > 32 ||
+    !Number.isInteger(options.tail) || options.tail < 1 || options.tail > 32 ||
+    !validSeconds(options.fadeSeconds, 80) ||
+    !validSeconds(options.tailSeconds, 120) ||
     !valid(a, options.startA) ||
     !valid(b, options.startB) ||
     (options.target !== null && !valid(b, options.target))
   )
-    throw Error("Check the bar count and cue times.");
+    throw Error("Check the duration and cue times.");
   const plan = transitionPlan(a, b, options);
   if (!(
     plan.duration >= 0.25 &&

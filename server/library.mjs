@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { join, basename, extname, win32 } from "node:path";
 import {
   mkdirSync,
@@ -27,6 +27,7 @@ import {
   nativePath,
 } from "./formats.mjs";
 import { readLibrary } from "./parse-library.mjs";
+import { formats, run as runProcess } from "./processes.mjs";
 import { appearance } from "../src/appearance.mjs";
 import { keys, clamp, camelot } from "../src/music.mjs";
 import { applyXml, decode, saveSourceLists, sync } from "./source.mjs";
@@ -35,7 +36,7 @@ import {
   available as soundAvailable,
   soundVector,
 } from "../ml/clap.mjs";
-import { TRACK_FIELDS } from "../src/portable.mjs";
+import { fileSize, TRACK_FIELDS } from "../src/portable.mjs";
 import { normalizeCues } from "../src/cue-standards.mjs";
 import { normalizeGrid } from "../src/beatgrid.mjs";
 import { computeSid } from "./sid.mjs";
@@ -45,6 +46,8 @@ import { cleanFlow, remove as removePlaces, withFlow } from "../src/flow.mjs";
 import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
 const uid = () => randomUUID();
+const sourceId = (path) => createHash("sha256").update(trackPathKey(path)).digest("hex");
+const audioStamp = (info) => info?.isFile() && info.size > 0 ? JSON.stringify([info.size, info.mtimeMs, info.ctimeMs]) : null;
 const needsProfile = (t) =>
   t.path && !t.demo && t.audioProfile?.version !== audioProfileVersion;
 const hasSound = (t) => t.sound?.model === soundModel;
@@ -95,6 +98,13 @@ function catalogReference({ link, bpm, key, genre, length }) {
   }
   return record;
 }
+function estimatedBitrate(bytes, duration) {
+  if (Number.isFinite(bytes) && bytes > 0 && Number.isFinite(duration) && duration > 0) {
+    const bitrate = Math.round(bytes * 8 / (duration * 1000));
+    if (bitrate > 0) return { bitrate, bitrateEstimated: true };
+  }
+  return {};
+}
 // Compact overview for the browser. Keep the original waveform on disk.
 function summary(t) {
   if (t.away) {
@@ -103,6 +113,11 @@ function summary(t) {
     t.artist ??= "";
     t.genre ??= "";
     t.duration ??= 0;
+  }
+  if (!(t.bitrate > 0)) {
+    const imported = Number(t.rekordbox?.attributes?.BitRate);
+    if (Number.isFinite(imported) && imported > 0) t.bitrate = Math.round(imported);
+    else Object.assign(t, estimatedBitrate(fileSize(t), t.duration));
   }
   if (needsProfile(t)) t.audioProfilePending = true;
   // Sound vectors load separately (soundVectors()), only when Learned needs them.
@@ -468,6 +483,8 @@ export class Library {
   }
   // A matching file takes the place of the synced row. Keep local measurements.
   importedTrack(track, size, claim) {
+    if (!(track.bitrate > 0))
+      track = { ...track, ...estimatedBitrate(size, track.duration) };
     const id = claim || this.claimPlaceholder({ ...track, size });
     if (!id) return track;
     const placeholder = this.get(id);
@@ -620,14 +637,17 @@ export class Library {
       this.cache = { revision, tracks, pendingProfiles, soundCount, soundPending };
     }
     const { tracks, pendingProfiles, soundCount, soundPending } = this.cache;
+    const sourceSync = this.sourceSync();
+    const offline = new Set(sourceSync.offline);
     return {
-      tracks,
+      tracks: offline.size ? tracks.map((track) => offline.has(track.id) ? { ...track, offline: true } : track) : tracks,
       pendingProfiles,
       lists,
       recent: this.setting("recent") || [],
       basket: this.setting("basket") || [],
       dir: this.dir,
       collection: this.setting("collection"),
+      sourceSync,
       appearance: appearance(this.setting("appearance")),
       layout: this.setting("layout") || "list",
       localOnly: this.setting("localOnly") === true,
@@ -643,6 +663,32 @@ export class Library {
         skip: this.setting("learnSkip") || [],
       },
     };
+  }
+  async backfillBitrates() {
+    // Older imports do not always have a file size. Read file stats outside the library load.
+    const pending = this.library().tracks.filter((track) =>
+      track.path && nativePath(track.path) && !track.demo && !track.offline &&
+      !(track.bitrate > 0) && track.duration > 0);
+    const updated = [];
+    const exists = this.db.prepare("SELECT 1 FROM tracks WHERE id=?");
+    for (let i = 0; i < pending.length; i += 32) {
+      const files = await Promise.all(pending.slice(i, i + 32).map(async ({ id, path }) => ({
+        id, path, info: await stat(path).catch(() => null),
+      })));
+      if (!files.some(({ info }) => info?.isFile())) continue;
+      this.atomic(() => {
+        for (const { id, path, info } of files) {
+          if (!info?.isFile() || !exists.get(id)) continue;
+          const track = this.get(id);
+          if (track.path !== path || track.bitrate > 0) continue;
+          const metadata = estimatedBitrate(info.size, track.duration);
+          if (!metadata.bitrate) continue;
+          this.save({ ...track, ...metadata });
+          updated.push({ id, path, ...metadata });
+        }
+      });
+    }
+    return updated;
   }
   edit({ ids, patch }) {
     return this.atomic(() =>
@@ -780,9 +826,26 @@ export class Library {
         const record = cleanList(list, stored, valid);
         if (record.origin === "rekordbox") record.localEdits = true;
         this.saveList(record);
-      } else if (action === "delete")
-        this.db.prepare("DELETE FROM lists WHERE id=?").run(id);
-      else if (action === "remove") {
+      } else if (action === "delete") {
+        const record = this.db.prepare("SELECT rowid,data FROM lists WHERE id=?").get(id);
+        if (record) {
+          const deleted = this.setting("deletedLists") || [];
+          this.setting("deletedLists", [...deleted.slice(-19), { id, ...record }]);
+          this.db.prepare("DELETE FROM lists WHERE id=?").run(id);
+        }
+      } else if (action === "restore-deleted-list") {
+        const deleted = this.setting("deletedLists") || [];
+        const index = deleted.findLastIndex((record) => record.id === id);
+        if (index < 0 || this.db.prepare("SELECT 1 FROM lists WHERE id=?").get(id))
+          throw Error("This list can no longer be restored.");
+        const { data, rowid } = deleted[index];
+        const before = JSON.parse(data);
+        const valid = new Set(this.db.prepare("SELECT id FROM tracks").all().map((track) => track.id));
+        const restored = cleanList(before, before, valid);
+        const slot = this.db.prepare("SELECT 1 FROM lists WHERE rowid=?").get(rowid) ? null : rowid;
+        this.db.prepare("INSERT INTO lists(rowid,id,data) VALUES(?,?,?)").run(slot, id, JSON.stringify(restored));
+        this.setting("deletedLists", deleted.filter((_, position) => position !== index));
+      } else if (action === "remove") {
         const removed = new Set(ids);
         const hidden = new Set(this.setting("syncHidden") || []);
         if (!remote) for (const row of this.db.prepare("SELECT id,data FROM tracks WHERE path IS NULL").all()) {
@@ -1017,19 +1080,21 @@ export class Library {
       rmSync(join(this.dir, "backups", name), { force: true });
     return dest;
   }
-  async prepare(files) {
+  async prepare(files, { automatic = false } = {}) {
     const tracks = new Map(),
       manifests = [],
       lists = [],
       errors = [],
       xml = [];
     let relinked = 0;
-    const visit = async ({ path, filename, role }) => {
+    const folders = [];
+    const visit = async ({ path, filename, role }, top = false) => {
       try {
         if (role === "xml" && extname(path).toLowerCase() !== ".xml")
           throw Error("Select a Rekordbox collection XML file.");
         const info = await stat(path);
         if (info.isDirectory()) {
+          if (top && !filename) folders.push(path);
           for (const entry of await readdir(path, { withFileTypes: true }))
             if (
               !entry.name.startsWith(".") &&
@@ -1041,7 +1106,7 @@ export class Library {
               await visit({ path: join(path, entry.name), role });
         } else if (audioFile.test(path)) {
           tracks.set(trackPathKey(path), {
-            path, size: info.size, meta: { filename }, present: true,
+            path, size: info.size, stamp: audioStamp(info), meta: { filename }, present: info.isFile(),
           });
         } else if (role !== "music" && manifest.test(path)) {
           if (info.size > 128 * 1024 * 1024)
@@ -1052,7 +1117,7 @@ export class Library {
         errors.push(basename(path) + ": " + e.message);
       }
     };
-    for (const file of files) await visit(file);
+    for (const file of files) await visit(file, true);
     const byIdentity = new Map();
     const identity = (name, size) =>
       JSON.stringify([name.normalize("NFC").toLowerCase(), size]);
@@ -1065,6 +1130,8 @@ export class Library {
       try {
         const info = await stat(path);
         const lib = await readLibrary(path);
+        if (automatic && audioStamp(info) !== audioStamp(await stat(path)))
+          throw Error("Export is still changing. Srāva will check again.");
         const rekordbox = lib.format === "rekordbox";
         if (role === "xml" && !rekordbox)
           throw Error("Select a Rekordbox collection XML file.");
@@ -1088,6 +1155,7 @@ export class Library {
           tracks.set(key, {
             path: entry?.path || p,
             present,
+            stamp: entry?.stamp,
             meta: { ...entry?.meta, ...meta },
           });
         }
@@ -1133,28 +1201,48 @@ export class Library {
       this.db.prepare("SELECT path,id FROM tracks WHERE path IS NOT NULL").all()
         .map(({ path, id }) => [trackPathKey(path), id]),
     );
-    for (const [key, { path, meta, present, from }] of tracks) {
+    for (const [key, { path, meta, present, from, stamp }] of tracks) {
       const old = known.get(key) ?? (from ? known.get(from) : undefined);
-      entries.push({ path, meta, old, missing: !present, ...(from && { from }) });
+      entries.push({ path, meta, old, stamp, missing: !present, ...(from && { from }) });
+    }
+    const rootKeys = files.filter(({ role }) => role === "music").map(({ path }) => rootKeyPrefix(path));
+    const movedKeys = new Set(entries.map(({ from }) => from).filter(Boolean));
+    for (const [key, old] of known) {
+      if (!tracks.has(key) && !movedKeys.has(key) && rootKeys.some((root) => key.startsWith(root))) {
+        const track = this.get(old);
+        entries.push({ path: track.path, meta: { title: track.title }, old, missing: true });
+      }
+    }
+    if (automatic) {
+      const incoming = entries.filter((track) => !track.old && !track.missing);
+      await Promise.all(incoming.map(async (track) => {
+        track.stamp ??= audioStamp(await stat(track.path).catch(() => null));
+      }));
+      if (incoming.length) await delay(750);
+      await Promise.all(incoming.map(async (track) => {
+        track.unstable = !track.stamp || track.stamp !== audioStamp(await stat(track.path).catch(() => null));
+      }));
     }
     const token = uid();
-    this.pending.set(token, { entries, lists, xml, incomplete: errors.length > 0, created: Date.now() });
+    this.pending.set(token, { entries, lists, xml, folders, incomplete: errors.length > 0, created: Date.now() });
     if (this.pending.size > 5)
       this.pending.delete(this.pending.keys().next().value);
     return {
       token,
-      entries: entries.map(({ path, meta, old, missing }) => ({
+      entries: entries.map(({ path, meta, old, missing, from, unstable }) => ({
         path,
         name: meta.title || meta.filename || basename(path),
         old,
         missing,
+        moved: !!from && !!old,
+        unstable,
       })),
       lists: lists.map((l) => l.name),
       relinked,
       errors,
     };
   }
-  start({ token, selection, playlists = [], setup }) {
+  start({ token, selection, playlists = [], setup }, { automatic = false } = {}) {
     // A retry of the last accepted review must not start another job.
     if (token && token === this.lastImportToken) return;
     const batch = this.pending.get(token);
@@ -1162,7 +1250,7 @@ export class Library {
     if (this.job.paused) throw Error("Resume or clear the interrupted import first.");
     if (this.job.busy) throw Error("Wait for the current library job to finish, then try again.");
     const paths = this.committedPaths();
-    const entries = selectedItems(batch.entries, selection).filter((track) => !track.missing)
+    const entries = selectedItems(batch.entries, selection).filter((track) => !track.missing && !track.unstable)
       .map((track) => ({
         ...track,
         old: paths.get(trackPathKey(track.path)) ?? (track.from ? paths.get(track.from) : undefined),
@@ -1177,9 +1265,21 @@ export class Library {
       updated: 0,
       errors: [],
       setup: setup === true && this.setting("setupPending") === true,
+      ...(automatic && { automatic }),
     };
+    // Keep the files skipped in a manual review out of later automatic imports.
+    const reviewed = new Set(entries.map(({ path }) => trackPathKey(path)));
+    const folders = (batch.folders || []).map((path) => {
+      if (automatic) return { path };
+      const prefix = rootKeyPrefix(path);
+      const excluded = batch.entries
+        .filter((entry) => !entry.old && !entry.missing &&
+          trackPathKey(entry.path).startsWith(prefix) && !reviewed.has(trackPathKey(entry.path)))
+        .map((entry) => trackPathKey(entry.path));
+      return { path, excluded };
+    });
     const queue = {
-      entries, lists, xml: batch.xml,
+      entries, lists, xml: batch.xml, folders,
       incomplete: batch.incomplete || batch.entries.some((track) => track.missing),
     };
     this.atomic(() => {
@@ -1226,7 +1326,7 @@ export class Library {
       })
       .finally(() => (job.busy = false));
   }
-  async run(job, { entries, lists, xml, incomplete }, signal) {
+  async run(job, { entries, lists, xml, folders = [], incomplete }, signal) {
     const prior = this.committedPaths();
     const completed = entries.slice(0, job.done);
     const recent = this.importedIds(completed, prior);
@@ -1235,7 +1335,7 @@ export class Library {
       const key = trackPathKey(path);
       if (prior.has(key)) known.set(key, prior.get(key));
     }
-    for (const { path, meta, from } of entries.slice(job.done)) {
+    for (const { path, meta, from, stamp } of entries.slice(job.done)) {
       // Give status and close requests time to run when the tracks already exist.
       if (job.done && job.done % 64 === 0) await setImmediate();
       signal.throwIfAborted();
@@ -1248,6 +1348,7 @@ export class Library {
       const next = {
         total: job.total, done: job.done + 1, setup: job.setup,
         added: job.added, updated: job.updated, errors: job.errors,
+        ...(job.automatic && { automatic: true }),
       };
       let track;
       let valid = false;
@@ -1266,7 +1367,10 @@ export class Library {
             next.updated++;
           }
         } else {
-          const { size } = await stat(path);
+          const before = await stat(path);
+          const { size } = before;
+          if (job.automatic && (!stamp || stamp !== audioStamp(before)))
+            throw Error("File changed. Srāva will check again.");
           const claim = this.claimPlaceholder({ ...meta, path, size });
           id = claim || uid();
           const result = await decode({
@@ -1279,6 +1383,8 @@ export class Library {
               report(error);
             }
           }
+          if (job.automatic && stamp !== audioStamp(await stat(path)))
+            throw Error("File changed. Srāva will check again.");
           track = this.importedTrack({
             ...result, id, path, added: Date.now(), seed: parseInt(id.slice(0, 6), 16),
           }, size, claim);
@@ -1329,11 +1435,111 @@ export class Library {
       }
       for (const [snapshot, group] of importedSnapshots)
         saveSourceLists(this, group, known, snapshot, partial);
+      const completedFolders = folders.filter(({ path }) => {
+        const prefix = rootKeyPrefix(path);
+        return [...known.keys()].some((key) => key.startsWith(prefix));
+      });
+      if (completedFolders.length) {
+        const { folders: current } = this.sourceSync();
+        const saved = new Map(current.map((folder) => [folder.id, folder]));
+        for (const { path, excluded } of completedFolders) {
+          const id = sourceId(path);
+          saved.set(id, {
+            id, path, auto: false, ...saved.get(id), checked: Date.now(),
+            ...(excluded && { excluded }),
+          });
+        }
+        this.setting("sourceFolders", [...saved.values()]);
+      }
       if (job.setup && known.size && !job.errors.length)
         this.setting("setupPending", false);
       // Remember the imported export so Svara can offer an update when Rekordbox writes it again.
       if (xml.length) this.setting("rekordboxXml", { ...xml.at(-1), needsReview: partial });
     });
+  }
+  sourceSync() {
+    const saved = this.setting("sourceFolders") || [];
+    const root = this.setting("collection")?.root;
+    const legacy = root && !saved.some((folder) => folder.id === sourceId(root))
+      ? [{ id: sourceId(root), path: root, auto: false }] : [];
+    return {
+      folders: [...saved, ...legacy],
+      autoXml: this.setting("autoRekordbox") === true,
+      offline: this.setting("sourceOffline") || [],
+      ...this.setting("sourceScanStatus"),
+    };
+  }
+  setSourceSync({ id, enabled }) {
+    if (typeof enabled !== "boolean") throw Error("Select a valid sync setting.");
+    if (id === "rekordbox") {
+      if (enabled && !this.setting("rekordboxXml")) throw Error("Link a Rekordbox export first.");
+      this.setting("autoRekordbox", enabled);
+      this.lastAutomaticXml = null;
+    } else {
+      const { folders } = this.sourceSync();
+      if (!folders.some((folder) => folder.id === id)) throw Error("Import this folder first.");
+      this.setting("sourceFolders", folders.map((folder) => folder.id === id ? { ...folder, auto: enabled } : folder));
+    }
+    this.nextSourceScan = 0;
+    return this.sourceSync();
+  }
+  reviewSource(id) {
+    const folder = this.sourceSync().folders.find((entry) => entry.id === id);
+    if (!folder) throw Error("Import this folder first.");
+    return this.prepare([{ path: folder.path, role: "music" }]);
+  }
+  async scanSources() {
+    if (this.scanningSources || this.job.busy || this.job.paused || Date.now() < (this.nextSourceScan || 0))
+      return null;
+    const settings = this.sourceSync();
+    const folders = settings.folders.filter((folder) => folder.auto);
+    if (!folders.length && !settings.autoXml) return null;
+
+    this.scanningSources = true;
+    this.nextSourceScan = Date.now() + 55_000;
+    let review;
+    try {
+      const linked = settings.autoXml ? await this.rekordboxStatus() : null;
+      const version = linked && JSON.stringify([linked.path, linked.modified, linked.size]);
+      const updateXml = linked?.changed && version !== this.lastAutomaticXml;
+      const files = folders.map(({ path }) => ({ path, role: "music" }));
+      if (updateXml) files.push({ path: linked.path, role: "xml" });
+      if (!files.length) return null;
+      review = await this.prepare(files, { automatic: true });
+      const current = this.sourceSync();
+      if (this.job.busy || this.job.paused ||
+        folders.some(({ id }) => !current.folders.some((folder) => folder.id === id && folder.auto)) ||
+        (updateXml && (!current.autoXml || linked.path !== this.setting("rekordboxXml")?.path)))
+        return null;
+
+      const selection = [];
+      const batch = this.pending.get(review.token);
+      const excluded = new Set(current.folders.flatMap((folder) => folder.excluded || []));
+      const offline = new Set(current.offline);
+      for (const { old, missing } of batch.entries) {
+        if (!old) continue;
+        if (missing) offline.add(old);
+        else offline.delete(old);
+      }
+      if (JSON.stringify([...offline]) !== JSON.stringify(current.offline)) this.setting("sourceOffline", [...offline]);
+      batch.entries.forEach((track, index) => {
+        if (!track.missing && !track.unstable && (track.meta.rekordbox || !track.old && !excluded.has(trackPathKey(track.path))))
+          selection.push(index);
+      });
+      const lastError = review.errors[0];
+      this.setting("sourceScanStatus", { checked: Date.now(), error: lastError, waiting: batch.entries.filter((track) => track.unstable).length });
+      if (updateXml && !review.errors.length && !batch.entries.some((track) => track.unstable)) this.lastAutomaticXml = version;
+      if (!selection.length) return null;
+      this.start({
+        token: review.token,
+        selection,
+        playlists: batch.lists.map((_, index) => index),
+      }, { automatic: true });
+      return this.job;
+    } finally {
+      if (review) this.pending.delete(review.token);
+      this.scanningSources = false;
+    }
   }
   async rekordboxStatus() {
     const linked = this.setting("rekordboxXml");
@@ -1344,7 +1550,8 @@ export class Library {
       return {
         ...status,
         modified: mtimeMs,
-        changed: !!linked.needsReview || mtimeMs > linked.modified + 1 || size !== linked.size,
+        size,
+        changed: !!linked.needsReview || Math.abs(mtimeMs - linked.modified) > 1 || size !== linked.size,
       };
     } catch {
       return { ...status, missing: true, changed: false };
@@ -1354,6 +1561,41 @@ export class Library {
     const linked = this.setting("rekordboxXml");
     if (!linked) throw Error("Import a Rekordbox XML file first.");
     return this.prepare([{ path: linked.path, role: "xml" }]);
+  }
+  async relocate({ id, token }) {
+    const track = this.get(id);
+    if (!track.path || track.demo || existsSync(track.path)) throw Error("Select a track with an offline file.");
+    const batch = this.pending.get(token);
+    const [candidate] = batch?.entries || [];
+    if (!candidate || batch.entries.length !== 1 || batch.folders?.length || batch.xml?.length ||
+        candidate.missing || candidate.old || !audioFile.test(candidate.path))
+      throw Error("Select one audio file that is not already in the library.");
+    const { path } = candidate;
+    const before = await stat(path);
+    const { stdout } = await runProcess("ffprobe", [
+      "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats,
+      "-select_streams", "a:0", "-show_entries", "stream=codec_name,sample_rate,bit_rate:format=duration,bit_rate",
+      "-of", "json", path,
+    ], { timeout: 12_000 });
+    const { format, streams } = JSON.parse(stdout);
+    if (!streams?.[0]?.codec_name || !Number.isFinite(Number(format?.duration)) ||
+        Math.abs(Number(format.duration) - track.duration) > 2)
+      throw Error("The selected file has a different duration or no audio. Select the same recording.");
+    if (audioStamp(before) !== audioStamp(await stat(path))) throw Error("The file changed. Select it again.");
+    return this.atomic(() => {
+      if (this.get(id).path !== track.path || existsSync(track.path) || this.committedPaths().has(trackPathKey(path)))
+        throw Error("The file locations changed. Refresh the library and try again.");
+      const moved = this.get(id);
+      const bitsPerSecond = [Number(streams[0].bit_rate), Number(format.bit_rate)]
+        .find((rate) => Number.isFinite(rate) && rate > 0);
+      const metadata = bitsPerSecond ? { bitrate: Math.max(1, Math.round(bitsPerSecond / 1000)) }
+        : estimatedBitrate(before.size, Number(format.duration));
+      this.save({ ...moved, path, codec: streams[0].codec_name, sampleRate: streams[0].sample_rate,
+        bitrate: undefined, bitrateEstimated: undefined, ...metadata });
+      this.setting("sourceOffline", this.sourceSync().offline.filter((old) => old !== id));
+      this.pending.delete(token);
+      return { relocated: true };
+    });
   }
   cover(id) {
     return join(this.dir, "covers", id + ".jpg");

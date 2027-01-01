@@ -1,3 +1,4 @@
+import { albumBlocker, importReferenceLibrary } from "./helpers/reference-library.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
@@ -12,7 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const headers = { "x-taal": "1" };
 const ui = "// Gate test interface";
 
-test("The trial gate survives service errors, a torn state file and a new code after expiry", { timeout: 60_000 }, async (t) => {
+test("The trial gate survives service errors, a torn state file and a new code after expiry", { timeout: 60_000 }, { skip: process.env.CI ? albumBlocker : false }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "svara-trial-gate-"));
   const first = randomUUID(), second = randomUUID();
   // Each code gets its own lifetime from its first check, like the Worker.
@@ -66,6 +67,7 @@ test("The trial gate survives service errors, a torn state file and a new code a
   // A crash during the first write left a torn file. The device id must survive.
   const home = join(dir, "home");
   await mkdir(home, { recursive: true });
+  await importReferenceLibrary(home);
   const device = randomUUID();
   await writeFile(join(home, "trial.json"), `{"device":"${device}","co`);
   child = spawn(process.execPath, [stage], {

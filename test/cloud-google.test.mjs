@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createCloud } from "./helpers/cloud.mjs";
+import { googleKeys, googleToken } from "./helpers/google-token.mjs";
 import { DAY } from "../cloud/entitlement.mjs";
 
 const CLIENT_ID = "client-123.apps.googleusercontent.com";
@@ -9,11 +10,9 @@ const SECRETS = { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: "shh" };
 const REDIRECT = "http://127.0.0.1:53682/callback";
 const VERIFIER = "v".repeat(43);
 
-const b64url = (value) =>
-  Buffer.from(JSON.stringify(value)).toString("base64url");
 
 // A fake Google token endpoint: `claims` gives the id_token payload for each call.
-function fakeGoogle(claims) {
+function fakeGoogle(claims, getNonce) {
   const calls = [];
   const fetch = async (url, init) => {
     calls.push({
@@ -23,7 +22,7 @@ function fakeGoogle(claims) {
     });
     const result = typeof claims === "function" ? claims(calls.at(-1)) : claims;
     if (result instanceof Response) return result;
-    const idToken = `${b64url({ alg: "RS256" })}.${b64url(result)}.c2lnbmF0dXJl`;
+    const idToken = googleToken({ nonce: getNonce(), ...result });
     return Response.json({
       access_token: "at",
       id_token: idToken,
@@ -34,9 +33,11 @@ function fakeGoogle(claims) {
 }
 
 async function setup(claims, overrides = {}) {
-  const google = fakeGoogle(claims);
-  const cloud = await createCloud({
+  let cloud;
+  const google = fakeGoogle(claims, () => cloud.nonce);
+  cloud = await createCloud({
     ...SECRETS,
+    GOOGLE_KEYS: googleKeys,
     GOOGLE_FETCH: google.fetch,
     ...overrides,
   });
@@ -50,21 +51,27 @@ function claimsFor(cloud, extra = {}) {
     sub: "1000001",
     email: "Ada@Example.com",
     email_verified: true,
+    hd: "example.com",
     exp: Math.floor(cloud.now() / 1000) + 3600,
     ...extra,
   };
 }
 
-const signIn = (cloud, body = {}) =>
-  cloud.call("POST", "/api/auth/google", {
-    body: {
-      code: "4/abc",
-      verifier: VERIFIER,
-      redirectUri: REDIRECT,
-      device: randomUUID(),
-      ...body,
-    },
+async function signIn(cloud, overrides = {}, auth) {
+  const { redirectUri, verifier, ...body } = {
+    code: "4/abc", verifier: VERIFIER, redirectUri: REDIRECT, device: randomUUID(), ...overrides,
+  };
+  const state = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(VERIFIER).digest("base64url");
+  const start = await cloud.call("POST", "/api/auth/oauth/google/start", {
+    ...auth, body: { state, challenge, redirectUri, link: Boolean(auth) },
   });
+  if (start.status !== 200) return start;
+  cloud.nonce = start.json.nonce;
+  return cloud.call("POST", "/api/auth/oauth/google/exchange", {
+    ...auth, body: { ...body, state, verifier, redirectUri, link: Boolean(auth) },
+  });
+}
 
 test("google: a new user gets a trial and a session", async () => {
   let cloud;
@@ -133,24 +140,17 @@ test("google: a new user gets a trial and a session", async () => {
   assert.match(web.headers.get("set-cookie"), /^svara_session=/);
 });
 
-test("google: an existing email account is linked", async () => {
+test("google: link an existing email account only after sign-in", async () => {
   let cloud;
-  const { cloud: c } = await setup(() =>
-    claimsFor(cloud, { email: "ada@example.com" }),
-  );
+  const { cloud: c } = await setup(() => claimsFor(cloud));
   cloud = c;
-  const before = await cloud.signIn("ada@example.com", {
-    device: randomUUID(),
-  });
-  cloud.advance(DAY);
-  const res = await signIn(cloud);
-  assert.equal(res.status, 200);
-  assert.deepEqual(res.json.user, before.user);
-  // The trial still ends 14 days after the account was made.
-  assert.equal(res.json.entitlement.until, cloud.now() - DAY + 14 * DAY);
-  assert.equal(cloud.db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1);
-  const identity = cloud.db.prepare("SELECT user FROM identities").get();
-  assert.equal(identity.user, before.user.id);
+  const before = await cloud.signIn("ada@example.com", { device: randomUUID() });
+  assert.equal((await signIn(cloud)).status, 409);
+  assert.equal(cloud.db.prepare("SELECT COUNT(*) AS n FROM identities").get().n, 0);
+  assert.equal((await signIn(cloud, {}, before)).status, 200);
+  const result = await signIn(cloud);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.json.user, before.user);
 });
 
 test("google: a returning sub keeps its account when the Google email changes", async () => {
@@ -290,9 +290,11 @@ test("google: the device cap applies and deleting the account removes the identi
   assert.equal(second.status, 409);
   assert.equal(second.json.code, "devices");
 
+  const email = "ada@example.com";
+  await cloud.call("POST", "/api/account/challenge", { token: first.json.token, body: { purpose: "delete" } });
   const res = await cloud.call("POST", "/api/account/delete", {
     token: first.json.token,
-    body: { email: "ada@example.com" },
+    body: { email, code: cloud.lastCode(email) },
   });
   assert.equal(res.status, 200);
   assert.equal(

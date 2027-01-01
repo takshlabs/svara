@@ -32,17 +32,22 @@ bucket_name = "REPLACE_WITH_BUCKET"
 # name = "EMAIL"
 
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 3 * * *", "*/5 * * * *"]
 
 [vars]
 MAIL_PROVIDER = "cloudflare"
 MAIL_FROM = "Svara <signin@REPLACE_WITH_DOMAIN>"
 BILLING_PROVIDER = ""
 RELEASE = ""
-PLAN_MONTHLY_PRICE = ""
+RAZORPAY_MODE = "test"
+RAZORPAY_PLAN_MONTHLY = ""
+RAZORPAY_PLAN_ANNUAL = ""
+PLAN_MONTHLY_PRICE_PAISE = ""
+PLAN_ANNUAL_PRICE_PAISE = ""
+BILLING_CHECKOUT_ORIGIN = ""
 
 # Set these secrets with wrangler secret put
 # AUTH_SECRET, PASS_PRIVATE_KEY
 # RESEND_API_KEY (for Resend)
 # GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (Google sign-in; without both the app hides the Google button)
-# RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, RAZORPAY_PLAN_MONTHLY
+# RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
