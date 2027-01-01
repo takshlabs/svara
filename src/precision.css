@@ -391,109 +391,7 @@
   }
 }
 
-/* Keep the header and virtual rows aligned when the tracks scroll horizontally. */
-.table.all-tracks {
-  --track-table-min: 804px;
-  overflow-x: auto;
-}
-.table.all-tracks .row {
-  grid-template-columns: 25px 36px minmax(110px, 2fr) minmax(67px, 1fr)
-    38px 34px 56px minmax(62px, 1fr) 47px 69px 62px 120px;
-  gap: 5px;
-  padding-inline: 8px;
-}
-.table.all-tracks :is(.thead, .track-table-body) { min-width: var(--track-table-min); }
-.table.all-tracks .thead button { gap: 3px; }
-.table.all-tracks .thead button svg { flex: none; width: 10px; }
-.table.all-tracks .row :is(.col-signal, .col-energy, .col-duration, .col-genre) {
-  display: block;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.table.all-tracks .trackrow .col-signal { display: flex; }
-.all-tracks .col-title { display: flex; gap: 4px; align-items: center; min-width: 0; }
-.all-tracks .col-title .names { flex: 1; }
-.all-tracks .col-track.trackcell { padding: 0; }
-.all-tracks .row :is(.col-bpm, .col-duration, .col-bitrate, .energy-code) {
-  font: 500 11px var(--data-font);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.all-tracks .row :is(.col-bitrate, .energy-code) { color: var(--muted); }
-.all-tracks .energy-code { margin: 0; }
-.track-rating {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  color: var(--muted);
-}
-.track-rating[aria-readonly="true"] { cursor: default; }
-.track-rating:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-.track-rating > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 13px;
-  min-height: 26px;
-}
-.track-rating svg { pointer-events: none; }
-.track-rating [data-filled] { color: var(--accent); }
-.track-rating [data-filled] svg { fill: currentColor; }
-@media (hover: hover) {
-  .track-rating:not([aria-readonly="true"]) > span:hover { color: var(--accent); }
-}
-.all-tracks .row-actions {
-  display: flex;
-  justify-content: end;
-}
-.shell .table.all-tracks .row-tools {
-  display: flex;
-  position: static;
-  transform: none;
-  border: 0;
-  background: none;
-  opacity: 1;
-  pointer-events: auto;
-}
-.table.all-tracks .row-actions .icon {
-  width: 24px;
-  height: 28px;
-  color: var(--muted);
-  opacity: 0;
-  transition: opacity 140ms ease;
-}
-.table.all-tracks .row-actions .icon.fav {
-  opacity: 1;
-  color: var(--accent);
-}
-.table.all-tracks .row-actions .icon:hover {
-  color: var(--accent);
-}
-.all-tracks .row-actions .icon svg {
-  width: 14px;
-  height: 14px;
-}
-.table.all-tracks .row:is(:hover, :has(:focus-visible)) .row-actions .icon {
-  opacity: 1;
-}
-@media (hover: none) {
-  .table.all-tracks .row-actions .icon {
-    opacity: 1;
-  }
-}
-:root[data-style]:not([data-style="srava-light"], [data-style="paper"], [data-style="olive"]) .shell .all-tracks .row.trackrow.selected {
-  --white: #fff;
-  --active-ink: #fff;
-  --muted: #cbd5e1;
-  color: var(--white);
-  background: rgba(37, 99, 235, 0.16);
-  border-left: 3px solid #3b82f6;
-  padding-left: 5px;
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.35);
-}
+/* Track table rules live in src/track-table.css. */
 .row-equalizer {
   display: flex;
   align-items: end;
@@ -505,7 +403,7 @@
 .row-equalizer i {
   width: 2px;
   height: 100%;
-  background: #3b82f6;
+  background: var(--accent);
   transform: scaleY(0.45);
   transform-origin: bottom;
 }
@@ -560,7 +458,7 @@
 .track-tooltip[data-above="true"] {
   translate: 0 -100%;
 }
-.shell :is(.all-tracks, .inspector .metrics) .key {
+.shell .inspector .metrics .key {
   min-width: 28px;
   padding-inline: 3px;
   border: 1px solid #1e40ff;

@@ -4,6 +4,18 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 ## [Unreleased]
 
+### Changed
+
+- All Tracks, Favorites, Recently Added and linked lists use one track table. Labels align with their values in every style. Narrow windows remove optional columns instead of scrolling sideways. See [the track table specification](docs/TRACK-TABLE.md).
+- Click the artwork to play a track. Favorite, Add to set and More keep their own column.
+- The Columns menu is at the end of the header. Right-click the header to open it. Hidden columns stay with the library.
+- Unrated tracks show an empty Rating cell. Bitrate shows the value; the tooltip gives the unit.
+- All track tables show the same status strip.
+
+### Fixed
+
+- Mix next rows in the inspector stay inside the panel.
+
 ## [1.0.0] - 2027-01-01
 
 - Add welcome screens for sign-in and saved sessions. Open the library from the welcome screen or turn on auto-open.

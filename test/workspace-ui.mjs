@@ -46,10 +46,18 @@ try {
   const row = page.locator(".table.list .trackrow"),
     key = (k) => page.keyboard.press(k);
   await row.first().waitFor();
-  const style = await row
-    .first()
-    .evaluate((el) => getComputedStyle(el).backgroundColor);
-  assert.equal(style, "rgba(37, 99, 235, 0.16)");
+  await page.mouse.move(1, 1);
+  // The loaded track uses the table's active tint, taken from the style (docs/TRACK-TABLE.md).
+  const [style, token] = await row.first().evaluate((el) => {
+    const probe = document.createElement("i");
+    probe.style.background = "var(--tt-active)";
+    el.parentElement.append(probe);
+    const value = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [getComputedStyle(el).backgroundColor, value];
+  });
+  assert.equal(style, token);
+  assert.notEqual(style, "rgba(0, 0, 0, 0)");
   await row.first().locator(".names").click();
   await row
     .nth(3)
@@ -62,7 +70,7 @@ try {
   await btn("Apply");
   await bar.getByText("Tag / BPM").waitFor();
   await key("q");
-  await key("Meta+Shift+q");
+  await key("ControlOrMeta+Shift+q");
   await page.locator(".queue-list li").nth(3).waitFor();
   assert.equal(await page.locator(".queue-list li").count(), 4);
   await key("j");
@@ -77,11 +85,11 @@ try {
   await row.nth(1).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Inspect Cues" }).click();
   await page.locator(".cue").first().waitFor();
-  await key("Meta+i");
+  await key("ControlOrMeta+i");
   await page.locator(".inspector").waitFor({ state: "detached" });
-  await key("Meta+Backslash");
+  await key("ControlOrMeta+Backslash");
   await page.locator(".shell.collapsed").waitFor();
-  await key("Meta+k");
+  await key("ControlOrMeta+k");
   await page.getByRole("listbox", { name: "Commands" }).waitFor();
   const search = page.getByRole("textbox", { name: "Search", exact: true });
   await search.fill("key:8A bpm:123-124");
@@ -95,11 +103,11 @@ try {
   await nodes.nth(1).click({ modifiers: ["Meta"] });
   await bar.getByText("2 selected").waitFor();
   await key("Escape");
-  await key("Meta+k");
+  await key("ControlOrMeta+k");
   await search.fill("> Go to Scatter Map");
   await key("Enter");
   await page.locator(".scatter-canvas canvas").waitFor();
-  await key("Meta+k");
+  await key("ControlOrMeta+k");
   await search.fill("> Toggle 1-Bit Art");
   await key("Enter");
   await page
@@ -122,7 +130,7 @@ try {
     await page.locator(".sequence .mini .names strong").allTextContents(),
     titles,
   );
-  await key("Meta+k");
+  await key("ControlOrMeta+k");
   await page
     .getByRole("searchbox", { name: "Find a track to add" })
     .fill("> Export Set to Rekordbox");

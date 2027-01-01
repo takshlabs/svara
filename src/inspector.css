@@ -823,7 +823,8 @@
   & .match-filter-row, & .match-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0; }
   & .match-filters button { min-height: 25px; padding-inline: 5px; }
   & .match-count { margin-left: auto; color: var(--muted); font: 10px var(--mono); }
-  & .match-results { display: grid; }
+  & .match-results { display: grid; grid-template-columns: minmax(0, 1fr); }
+  & .match-results > .candidate { min-width: 0; }
   & .candidate { min-height: 49px; height: auto; padding: 5px 0; border-bottom: 1px solid var(--edge); }
   & .candidate > .art { width: 33px; height: 33px; flex: none; border-radius: 3px; }
   & .candidate .match-actions {

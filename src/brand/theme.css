@@ -133,6 +133,7 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
   --control-border: #424858;
   --success: #79e6bf;
   --cue-ink: #ff6b47;
+  --warning: #f5c04a;
   --cta-ink: #0b0c10;
   --logo: url("./symbol.svg");
   --well: #08090c;
@@ -145,6 +146,7 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
   --control-border: #a5afcb;
   --success: #00634d;
   --cue-ink: #bf3a1b;
+  --warning: #9a5b00;
   --cta-ink: #fff;
   --logo: url("./symbol-light.svg");
   --well: #fff;
@@ -232,7 +234,7 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
     & main #track-details.inspector, & #library-nav {
       background-image: radial-gradient(ellipse at 22% 0%, #7186cc09,transparent 55%), url("./grain.svg");
     }
-    & :is(.table .row, .transport-dock, .cover-meta, .explorer, .set-board) .key {
+    & :is(.transport-dock, .cover-meta, .explorer, .set-board) .key {
       border: 0;
       background: none;
       color: var(--accent);
@@ -249,41 +251,10 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
       background: var(--ground);
       backdrop-filter: none;
     }
-    & .table.all-tracks {
-      --cues-width: 42px;
-      --signal-width: clamp(14%, 35% - 170px, 23%);
-    }
-    & .table .row {
-      padding-inline: 12px;
-      border: 0;
-      border-bottom: 1px solid color-mix(in srgb,var(--line) 70%,transparent);
-      border-radius: 0;
-      background: transparent;
-    }
-    & .table .thead {
-      background: var(--ground);
-      color: var(--muted);
-      font: 500 10px var(--data-font);
-      text-transform: uppercase;
-      letter-spacing: .05em;
-    }
-    & .table .thead :is(.col-cues,.col-duration) { font-size: 10px; }
-    & .table .thead button { font: inherit; text-transform: inherit; letter-spacing: inherit; }
-    & .table .row.trackrow:hover { background: var(--chrome); }
-    & .table .row.trackrow:is(.selected,.checked) {
-      border-left: 0;
-      background: var(--active);
-      box-shadow: inset 2px 0 var(--cue-ink);
-      color: var(--white);
-      --muted: var(--ink-muted);
-    }
-    & .table .row.selected strong { color: var(--accent); }
+    /* The track table takes its look from src/track-table.css; only tokens are set here. */
     & .row-equalizer i { background: var(--accent); }
-    & .row .trackcell .art { border-radius: 3px; width: 30px; height: 30px; }
-    & .row .names strong { font-weight: 520; }
-    & .row .names small { font-size: 11px; }
-    & .table .trackrow .col-bpm, & .deck-bpm b { color: var(--success); }
-    & .table .energy small, & .icon.fav, & .tools .add-cue { color: var(--cue-ink); }
+    & .deck-bpm b { color: var(--success); }
+    & .icon.fav, & .tools .add-cue { color: var(--cue-ink); }
     & .icon.fav path { fill: currentColor; }
     & .transport-dock {
       --deck-bg: var(--well);

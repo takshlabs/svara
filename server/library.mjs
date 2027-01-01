@@ -650,6 +650,7 @@ export class Library {
       sourceSync,
       appearance: appearance(this.setting("appearance")),
       layout: this.setting("layout") || "list",
+      hiddenTrackColumns: this.setting("hiddenTrackColumns") || [],
       localOnly: this.setting("localOnly") === true,
       setupPending: this.setting("setupPending") === true,
       recovery: this.setting("recovery"),
@@ -803,6 +804,12 @@ export class Library {
         this.setting("appearance", appearance(value));
       else if (action === "layout" && ["list", "dense", "grid"].includes(value))
         this.setting("layout", value);
+      else if (action === "track-columns") {
+        const optional = ["genre", "energy", "rating", "bitrate"];
+        if (!Array.isArray(value) || value.some((field) => !optional.includes(field)))
+          throw Error("Invalid track columns");
+        this.setting("hiddenTrackColumns", [...new Set(value)]);
+      }
       else if (action === "local-only" && typeof value === "boolean")
         this.setting("localOnly", value);
       else if (action === "match-fork" && ["classic", "learned"].includes(value))

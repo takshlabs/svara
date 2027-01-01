@@ -90,12 +90,18 @@ try {
   await button("All Tracks").click();
   const rows = page.locator(".table .trackrow");
   await rows.first().waitFor();
-  async function checkColumns(libraryTable = true) {
+  // Every track table shares one layout. Narrow tables drop optional columns instead of scrolling.
+  async function checkColumns({ all = true } = {}) {
     const header = page.locator(".table .thead");
-    const expected = ["#", "Track", "Title", "Waveform", "BPM", "Key", "Duration", "Genre", "Energy", "Rating", "Bitrate"];
-    assert.deepEqual((await header.locator(":scope > :not(details)").allTextContents()).map((text) => text.trim()), expected);
-    assert.equal(await header.locator("summary").count(), Number(libraryTable));
-    assert.equal(await rows.first().locator(".col-track > img").count(), 1);
+    const expected = ["#", "Title", "Waveform", "BPM", "Key", "Duration", "Genre", "Energy", "Rating", "Bitrate"];
+    const labels = (await header.locator(":scope > :not(.col-actions)").allTextContents()).map((text) => text.trim());
+    if (all) assert.deepEqual(labels, expected);
+    else {
+      for (const label of ["#", "Title", "BPM", "Key"]) assert.ok(labels.includes(label), label + " stays visible");
+      assert.deepEqual(labels, expected.filter((label) => labels.includes(label)), "Columns keep their order");
+    }
+    assert.equal(await header.locator(".col-actions summary").count(), 1);
+    assert.equal(await rows.first().locator(".col-title .track-art > img").count(), 1);
     assert.equal(await rows.first().locator(".col-title .names strong").count(), 1);
     const cells = await rows.first().locator(":scope > *").evaluateAll((items) =>
       items.map((item) => item.getBoundingClientRect().left));
@@ -132,7 +138,7 @@ try {
   await page.keyboard.press("Escape");
   assert.equal(await rows.locator("input:checked").count(), 0);
 
-  await firstRow.click({ position: { x: 68, y: 12 } });
+  await firstRow.locator(".names").click();
   await firstRow.focus();
   await page.keyboard.press("ArrowDown");
   await rows.nth(1).and(page.locator(":focus")).waitFor();
@@ -151,7 +157,8 @@ try {
   await page.getByRole("dialog").waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await oldTrack.locator(".col-bitrate[title='Estimated from file size and duration']").getByText(/kbps/).waitFor();
+  await oldTrack.locator(".col-bitrate[data-estimated]").getByText(/^≈[d,]+$/).waitFor();
+  assert.match(await oldTrack.locator(".col-bitrate").getAttribute("title"), /kbps. Estimated from file size and duration$/);
   assert.equal(await oldTrack.locator(".track-rating [data-star]").count(), 5);
   const rating = oldTrack.getByRole("slider", { name: /^Rating for / });
   await rating.locator("[data-star='4']").click();
@@ -171,11 +178,11 @@ try {
   await oldTrack.locator(".track-rating[aria-valuenow='5']").waitFor();
   await page.locator('nav button[data-list-id="linked-track-table"]').click();
   await rows.first().waitFor();
-  await checkColumns(false);
+  await checkColumns({ all: false });
   await button("All Tracks").click();
   await rows.nth(2).waitFor();
   await button("Split").click();
-  await checkColumns();
+  await checkColumns({ all: false });
   for (const width of [1280, 1440, 1720]) {
     await page.setViewportSize({ width, height: 900 });
     const alignment = await page.locator(".track-library-table").evaluate(table => {
@@ -185,12 +192,13 @@ try {
       const rowWidths = getComputedStyle(row).gridTemplateColumns.split(" ").map(parseFloat);
       const exactGrid = headerWidths.every((size, index) => Math.abs(size - rowWidths[index]) < .25)
         ? true : [headerWidths, rowWidths];
+      // The loaded track has one indicator: the tinted row, the accent title and the equalizer.
       const active = table.querySelector(".trackrow.selected");
       const marker = getComputedStyle(active, "::before");
-      const accent = [getComputedStyle(active).borderLeftWidth, marker.width, marker.left];
+      const accent = [getComputedStyle(active).borderLeftWidth, marker.content, !!active.querySelector(".row-equalizer")];
       const sizes = table.getBoundingClientRect();
       const pane = table.parentElement.getBoundingClientRect();
-      const numeric = [".col-bpm", ".col-duration", ".col-bitrate"].map(selector => {
+      const numeric = [".col-bpm", ".col-duration", ".col-bitrate"].filter(selector => header.querySelector(selector)).map(selector => {
         const label = header.querySelector(selector);
         const cell = row.querySelector(selector);
         const style = getComputedStyle(cell);
@@ -200,8 +208,8 @@ try {
       });
       return { overflow: table.scrollWidth - table.clientWidth, right: pane.right - sizes.right, exactGrid, numeric, accent };
     });
-    assert.deepEqual(alignment, { overflow: 0, right: 0, exactGrid: true, numeric: [true, true, true],
-      accent: ["0px", "2px", "3px"] },
+    assert.deepEqual(alignment, { overflow: 0, right: 0, exactGrid: true, numeric: alignment.numeric.map(() => true),
+      accent: ["0px", "none", true] },
       "Table alignment at " + width + " px: " + JSON.stringify(alignment));
     if (width === 1440) {
       await rows.nth(1).hover({ position: { x: 65, y: 8 } });
@@ -286,7 +294,7 @@ try {
   await rows.first().locator(".names").dragTo(button("Favorites"));
   assert.equal(await page.locator("html").getAttribute("data-drag"), null);
   await button("Favorites").click();
-  await page.getByRole("status", { name: "View status" }).getByText("Favorites", { exact: true }).waitFor();
+  await page.getByRole("status", { name: "View status" }).getByText("1 track", { exact: true }).waitFor();
 
   await button("Track Graph").click();
   const graph = page.locator(".graph-explorer");

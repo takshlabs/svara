@@ -196,7 +196,7 @@ function App() {
     [search, setSearch] = useState(""),
     [filters, setFilters] = useState({}),
     [sorting, setSorting] = useState({}),
-    [hiddenTrackColumns, setHiddenTrackColumns] = useState([]),
+    [hiddenTrackColumns, setTrackColumns] = useState([]),
     [order, setManual] = useState(null),
     [checks, setChecks] = useState([]),
     [active, setActive] = useState(null),
@@ -342,6 +342,7 @@ function App() {
       const lib = await reload();
       setLook(lib.appearance);
       setLayout(lib.layout);
+      setTrackColumns(lib.hiddenTrackColumns ?? []);
       setJob(lib.job);
       if (lib.recovery) {
         const message = lib.recovery.backup
@@ -687,6 +688,11 @@ function App() {
       notify(error.message);
     }
     return true;
+  }
+  // Column choices stay with the library, as the layout does.
+  function setHiddenTrackColumns(columns) {
+    setTrackColumns(columns);
+    api("change", { action: "track-columns", value: columns }).catch((error) => notify(error.message));
   }
   const change = async (payload) => {
     await pendingSaves.current;
@@ -1075,6 +1081,7 @@ function App() {
       const restored = await reload();
       setLook(restored.appearance);
       setLayout(restored.layout);
+      setTrackColumns(restored.hiddenTrackColumns ?? []);
       setJob(restored.job);
       if (missing) {
         setModal({
@@ -1295,7 +1302,8 @@ function App() {
   );
   const trackLabel = (count) => count.toLocaleString() + (count === 1 ? " track" : " tracks");
   const trackStatus = useMemo(() => {
-    if (page !== "all") return null;
+    // Every track table shows the same status strip.
+    if (!table) return null;
     const formats = new Map();
     let noGrid = 0;
     let low = Infinity;
@@ -1325,7 +1333,7 @@ function App() {
       noGrid, bins: bins.map((count) => count / peak),
       formats: summary.map(([name, count]) => name + " " + Math.round(100 * count / fileCount) + "%"),
     };
-  }, [page, rows]);
+  }, [table, rows]);
   const sourceStatus = library.sourceSync;
   let statusModules = [
     [title, trackLabel(trackCount)],
@@ -1956,6 +1964,7 @@ function App() {
                         {trackStatus.bins.map((level, index) => <i key={index} style={{ "--level": level }} />)}
                       </i></span>}
                       {!!trackStatus.formats.length && <span>{trackStatus.formats.join(" / ")}</span>}
+                      {list?.origin === "rekordbox" && <span>Linked to Rekordbox</span>}
                       {!!checks.length && <span>{trackLabel(checks.length)} selected</span>}
                     </div>
                     {!!trackStatus.noGrid && <button type="button" aria-pressed={!!filters.noGrid}

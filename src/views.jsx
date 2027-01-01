@@ -5,15 +5,13 @@ import { beatGrid } from "./beatgrid.mjs";
 import { assignSlots, cueCss, isHot, isLoop } from "./cue-standards.mjs";
 import {
   BookmarkCheck,
-  ListPlus,
-  Headphones,
   Trash2,
-  ChevronDown,
   Sparkles,
   Download,
   Pencil,
   ChevronRight,
   Star,
+  Columns3,
 } from "lucide-react";
 import {
   Plus,
@@ -244,20 +242,40 @@ function VinylMeta({ track }) {
   );
 }
 
+// One column model for every track table. `min` is the narrowest useful width in px; `grow` shares
+// the free space. When the table is too narrow, columns with a `drop` rank leave first (1 first),
+// so the table never scrolls sideways. Title, BPM and Key always stay.
 const trackColumns = [
-  { field: "track", label: "Track", min: 32 },
-  { field: "title", label: "Title", min: 96, grow: 2, sortable: true },
-  { field: "signal", label: "Waveform", min: 130, grow: 1.3 },
-  { field: "bpm", label: "BPM", min: 29, sortable: true },
-  { field: "key", label: "Key", min: 28, sortable: true },
-  { field: "duration", label: "Duration", min: 46, sortable: true },
-  { field: "genre", label: "Genre", min: 39, grow: .55, sortable: true, optional: true },
-  { field: "energy", label: "Energy", min: 36, sortable: true, optional: true },
-  { field: "rating", label: "Rating", min: 55, sortable: true, optional: true },
-  { field: "bitrate", label: "Bitrate", min: 60, sortable: true, optional: true },
+  { field: "title", label: "Title", min: 152, grow: 2, sortable: true },
+  { field: "signal", label: "Waveform", min: 96, grow: 1.6, drop: 5 },
+  { field: "bpm", label: "BPM", min: 40, sortable: true },
+  { field: "key", label: "Key", min: 40, sortable: true },
+  { field: "duration", label: "Duration", min: 56, sortable: true, drop: 6 },
+  { field: "genre", label: "Genre", min: 72, grow: 1, sortable: true, optional: true, drop: 2 },
+  { field: "energy", label: "Energy", min: 56, sortable: true, optional: true, drop: 4 },
+  { field: "rating", label: "Rating", min: 70, sortable: true, optional: true, drop: 3 },
+  { field: "bitrate", label: "Bitrate", min: 52, sortable: true, optional: true, drop: 1 },
 ];
+// Keep in step with --tt-index, --tt-actions, --tt-gap and --tt-edge in track-table.css.
+const trackTable = { index: 32, actions: 76, gap: 12, edge: 12, titleRoom: 48 };
 
 const optionalTrackColumns = trackColumns.filter(({ optional }) => optional);
+
+// The columns that fit in `width`, after the user's own choices.
+function fitTrackColumns(hidden, width) {
+  const shown = trackColumns.filter(({ field }) => !hidden.includes(field));
+  // Keep some room for titles before optional columns: a title is worth more than a bitrate.
+  const need = (columns) => trackTable.index + trackTable.actions + 2 * trackTable.edge + trackTable.titleRoom +
+    (columns.length + 1) * trackTable.gap + columns.reduce((sum, { min }) => sum + min, 0);
+  const squeezed = [];
+  while (width > 0 && need(shown) > width) {
+    const next = shown.filter(({ drop }) => drop).sort((a, b) => a.drop - b.drop)[0];
+    if (!next) break;
+    shown.splice(shown.indexOf(next), 1);
+    squeezed.push(next.field);
+  }
+  return { shown, squeezed };
+}
 
 function displayArtist(artist) {
   if (!artist || /\p{Ll}/u.test(artist)) return artist;
@@ -265,7 +283,7 @@ function displayArtist(artist) {
     (_, prefix, initial) => prefix + initial.toLocaleUpperCase());
 }
 
-function TrackColumns({ hidden, update }) {
+function TrackColumns({ hidden, squeezed, update }) {
   const menu = useRef(null);
   useEffect(() => {
     function dismiss(event) {
@@ -286,16 +304,19 @@ function TrackColumns({ hidden, update }) {
   }, []);
   return (
     <details ref={menu} className="track-columns">
-      <summary>Columns <ChevronDown size={12} /></summary>
+      <summary title="Columns" aria-label="Columns"><Columns3 size={14} aria-hidden="true" /></summary>
       <fieldset className="track-column-options" aria-label="Optional track columns">
+        <legend>Columns</legend>
         {optionalTrackColumns.map(({ field, label }) => (
           <label key={field}>
             <input type="checkbox" checked={!hidden.includes(field)}
-              onChange={() => update((columns) => columns.includes(field)
-                ? columns.filter((column) => column !== field)
-                : [...columns, field])} />
+              onChange={() => update(hidden.includes(field)
+                ? hidden.filter((column) => column !== field)
+                : [...hidden, field])} />
             <span className="track-checkbox" aria-hidden="true"><Check size={11} /></span>
-            {label}
+            <span>{label}</span>
+            {squeezed.includes(field) && !hidden.includes(field) &&
+              <small title="Make the window wider to show this column">No space</small>}
           </label>
         ))}
       </fieldset>
@@ -344,14 +365,12 @@ function TrackRating({ track }) {
 export function Rows({ rows }) {
   const {
     look,
-    page,
     select,
     selected,
     playing,
     setPanel,
     hiddenTrackColumns,
     setHiddenTrackColumns,
-    queueNext,
     openTrackMenu,
     setModal,
     toggle,
@@ -368,18 +387,16 @@ export function Rows({ rows }) {
   const grid = layout === "grid",
     dense = layout === "dense";
   const allTracks = !grid;
-  const libraryTable = allTracks && page === "all";
-  const visibleColumns = libraryTable
-    ? trackColumns.filter(({ field }) => !hiddenTrackColumns.includes(field))
-    : trackColumns;
+  // Every track table (All Tracks, Favorites, Recently Added and linked lists) shares one layout.
+  const libraryTable = allTracks;
+  const { shown: visibleColumns, squeezed } = useMemo(
+    () => fitTrackColumns(hiddenTrackColumns, libraryTable ? width : 0),
+    [hiddenTrackColumns, libraryTable, width]);
   const columnStyle = libraryTable ? {
-    "--track-columns": ["24px", ...visibleColumns.map(({ min, grow }) => grow
-      ? `minmax(${min}px, ${grow}fr)` : min + "px"), "80px"].join(" "),
-    // Index, actions, horizontal padding and one gap between each pair of columns.
-    "--track-table-min": 120 + (visibleColumns.length + 1) * 4 +
-      visibleColumns.reduce((size, { min }) => size + min, 0) + "px",
+    "--track-columns": [trackTable.index + "px", ...visibleColumns.map(({ min, grow }) => grow
+      ? `minmax(${min}px, ${grow}fr)` : min + "px"), trackTable.actions + "px"].join(" "),
   } : undefined;
-  const showColumn = (field) => !libraryTable || !hiddenTrackColumns.includes(field);
+  const showColumn = (field) => visibleColumns.some((column) => column.field === field);
   const [tooltip, setTooltip] = useState(null);
   const [touch, setTouch] = useState(
     () => matchMedia("(pointer: coarse)").matches,
@@ -520,32 +537,41 @@ export function Rows({ rows }) {
       } : undefined}
     >
       {!grid && (
-        <div className="row thead">
+        <div className="row thead" onContextMenu={(event) => {
+          const menu = event.currentTarget.querySelector(".track-columns");
+          if (!menu) return;
+          event.preventDefault();
+          menu.open = true;
+          menu.querySelector("input")?.focus();
+        }}>
           <button
-            aria-label="Select all tracks"
+            className="col-index"
+            aria-label={checks.length ? "Clear the selection" : "Select all tracks"}
+            title={checks.length ? "Clear the selection" : "Select all tracks"}
             onClick={() =>
               setChecks(
                 checks.length ? [] : [...new Set(rows.map((t) => t.id))],
               )
             }
           >
-            {checks.length ? <Check size={15} /> : "#"}
+            {checks.length ? <Check size={13} /> : "#"}
           </button>
           {visibleColumns.map(({ field, label, sortable }) => {
             if (!sortable) return <span key={field} className={"col-" + field}>{label}</span>;
-            const artistSort = libraryTable && field === "title" && sorting.k === "artist";
+            const artistSort = field === "title" && sorting.k === "artist";
             const sorted = artistSort || sorting.k === field;
             return (
               <button key={field} className={"col-" + field} onClick={() => sortBy(field)}
                 data-sorted={sorted || undefined}
                 title={sorted ? (artistSort ? "Artist" : label) + (sorting.desc ? ", descending" : ", ascending") : undefined}>
-                <span>{label}</span>
-                {sorted ? (sorting.desc ? <ArrowDown /> : <ArrowUp />)
-                  : field === "title" && !libraryTable ? <ArrowUpDown /> : null}
+                <span>{artistSort ? "Artist" : label}</span>
+                {sorted ? (sorting.desc ? <ArrowDown /> : <ArrowUp />) : <ArrowUpDown className="sort-hint" />}
               </button>
             );
           })}
-          {libraryTable && <TrackColumns hidden={hiddenTrackColumns} update={setHiddenTrackColumns} />}
+          <span className="col-actions">
+            <TrackColumns hidden={hiddenTrackColumns} squeezed={squeezed} update={setHiddenTrackColumns} />
+          </span>
         </div>
       )}
       <div
@@ -593,7 +619,13 @@ export function Rows({ rows }) {
               <input type="checkbox" aria-label={"Select " + t.title}
                 checked={checked.has(t.id)} onChange={pick} />
               <span className="track-checkbox" aria-hidden="true"><Check size={11} /></span>
-              <span className="track-index" aria-hidden="true">{i + 1}</span>
+              <span className="track-index" aria-hidden="true">
+                {active ? (
+                  <span className="row-equalizer" data-playing={playing} aria-hidden="true">
+                    <i /><i /><i />
+                  </span>
+                ) : i + 1}
+              </span>
             </label>
           ) : (
             <button
@@ -618,23 +650,13 @@ export function Rows({ rows }) {
               )}
             </button>
           );
-          const shortcuts = allTracks && (
-            <span className="row-tools" onClick={(event) => event.stopPropagation()}>
-              <Button icon={active && playing ? Pause : Headphones}
-                label={(active && playing ? "Pause preview " : "Preview ") + t.title}
-                onClick={play} />
-              <Button icon={ListPlus} label={"Queue next: " + t.title}
-                onClick={() => queueNext([t.id])} />
-              <Button icon={Plus} label={"Add to set: " + t.title}
-                onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: [t.id] })} />
-            </span>
-          );
           return (
             <div
               className={
                 (grid ? "cover-tile trackrow " : "row trackrow ") +
                 (active ? "selected " : "") +
-                (checked.has(t.id) ? "checked" : "")
+                (checked.has(t.id) ? "checked " : "") +
+                (!grid && (t.offline || t.away) ? "offline" : "")
               }
               key={t.id + ":" + i}
               data-track-id={t.id}
@@ -703,54 +725,48 @@ export function Rows({ rows }) {
               ) : (
                 <>
                   {number}
-                  <div className="trackcell col-track">
-                    <Art t={t} />
-                    {!libraryTable && <button className="overlay" aria-label={(active && playing ? "Pause " : "Play ") + t.title}
-                      onClick={play}>{active && playing ? <Pause /> : <Play />}</button>}
+                  <div className="trackcell col-title">
+                    <span className="track-art">
+                      <Art t={t} />
+                      <button className="track-play" type="button" tabIndex={-1}
+                        aria-label={(active && playing ? "Pause " : "Play ") + t.title}
+                        title={(active && playing ? "Pause " : "Play ") + t.title}
+                        onClick={play}>{active && playing ? <Pause /> : <Play />}</button>
+                    </span>
+                    <Track t={t} showArtwork={false} truncationTooltip artist={displayArtist(t.artist)} />
                   </div>
-                  <div className="col-title">
-                    <Track t={t} showArtwork={false} truncationTooltip
-                      artist={libraryTable ? displayArtist(t.artist) : t.artist} />
-                    {!libraryTable && <BasketButton t={t} size={15} />}
-                  </div>
-                  {libraryTable ? (
-                    <div className="track-wave-cell" data-no-grid={noGrid || undefined}>
+                  {showColumn("signal") && (
+                    <div className="track-wave-cell col-wave" data-no-grid={noGrid || undefined}>
                       <Signal t={t} libraryTable />
                       {noGrid && <span className="track-grid-warning" role="img"
                         aria-label="No beat grid" title="No beat grid" />}
                     </div>
-                  ) : <Signal t={t} />}
+                  )}
                   <span className="col-bpm">{t.bpm || "—"}</span>
                   <span className="col-key"><KeyTag t={t} /></span>
-                  <span className="col-duration">{t.duration > 0 ? time(t.duration) : "—"}</span>
+                  {showColumn("duration") && <span className="col-duration">{t.duration > 0 ? time(t.duration) : "—"}</span>}
                   {showColumn("genre") && <span className="col-genre" data-truncate>{t.genre || "—"}</span>}
                   {showColumn("energy") && (
-                    <span className="energy col-energy" title={t.energy > 0 ? "Energy " + t.energy + " / 10" : "Energy unavailable"}>
+                    <span className="energy col-energy" title={t.energy > 0 ? "Energy " + t.energy + " / 10" : "Energy unavailable"}
+                      style={t.energy > 0 ? { "--energy": t.energy / 10 } : undefined}>
                       <small className="energy-code">{t.energy > 0 ? "E" + t.energy : "—"}</small>
                     </span>
                   )}
                   {showColumn("rating") && <TrackRating track={t} />}
                   {showColumn("bitrate") && (
-                    <span className="col-bitrate" title={t.bitrateEstimated ? "Estimated from file size and duration" : undefined}>
-                      {t.bitrate > 0 ? (
-                        libraryTable ? <>{t.bitrate.toLocaleString()} <small>kbps</small></>
-                          : t.bitrate.toLocaleString() + " kbps"
-                      ) : "—"}
+                    <span className="col-bitrate" data-estimated={t.bitrateEstimated || undefined}
+                      title={t.bitrate > 0 ? t.bitrate.toLocaleString() + " kbps" +
+                        (t.bitrateEstimated ? ". Estimated from file size and duration" : "") : undefined}>
+                      {t.bitrate > 0 ? (t.bitrateEstimated ? "≈" : "") + t.bitrate.toLocaleString() : "—"}
                     </span>
                   )}
                   <span className="row-actions">
-                    {libraryTable ? (
-                      <>
-                        <Button icon={active && playing ? Pause : Play}
-                          label={(active && playing ? "Pause " : "Play ") + t.title} onClick={play} />
-                        <Fav t={t} />
-                        <Button icon={Plus} label={"Add to set: " + t.title}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setModal({ type: "add", anchor: event.currentTarget, ids: [t.id] });
-                          }} />
-                      </>
-                    ) : <>{shortcuts}<Fav t={t} /></>}
+                    <Fav t={t} />
+                    <Button icon={Plus} label={"Add to set: " + t.title}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setModal({ type: "add", anchor: event.currentTarget, ids: [t.id] });
+                      }} />
                     {actions}
                   </span>
                 </>
