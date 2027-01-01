@@ -276,9 +276,9 @@ try {
   await btn("Preview transition");
   await btn("Play crossfade");
   await page.waitForFunction(
-    () => document.querySelector("dialog .transition-seek").valueAsNumber > 0,
+    () => document.querySelector("dialog progress").value > 0,
   );
-  await btn("Pause preview");
+  await btn("Stop");
   await btn("Close");
   await btn("Use selected track as anchor");
   assert.notEqual(
@@ -303,30 +303,30 @@ try {
       document.querySelector(".sequence strong").textContent === "Tidal Drift",
   );
   await btn("Preview transition to Solar Flare");
-  await modal.locator('summary[aria-label="Track B target presets"]').click();
+  await modal.getByText("Adjust timing").click();
   await modal.locator("input[name=seconds]").fill("65.5");
-  await btn("Set time");
-  await btn("Increase b offset");
-  await modal.getByRole("group", { name: "Play on presets", exact: true }).getByRole("button", { name: "4 bars", exact: true }).click();
+  await btn("Set target");
+  await btn("+10 ms");
+  await choose("Play on", "4 bars");
   await btn("Save mix");
-  await modal.getByRole("button", { name: "Mix saved", exact: true }).waitFor();
+  await modal.getByText("Reset saved mix").waitFor();
   await btn("Close");
   await page.reload();
   await btn("Test set");
   await btn("Preview transition to Solar Flare");
-  await modal.getByRole("button", { name: "Mix saved", exact: true }).waitFor();
-  await modal.getByRole("group", { name: "Play on", exact: true }).getByText("4 bars", { exact: true }).waitFor();
-  await modal.getByText("+10 ms", { exact: true }).waitFor();
+  await modal.getByText("Reset saved mix").waitFor();
+  assert.equal(await modal.getByRole("combobox", { name: "Play on" }).textContent(), "4 bars");
+  await modal.getByText(/Adjust timing.*10 ms/).waitFor();
   await btn("Play crossfade");
   await page.waitForFunction(
-    () => document.querySelector("dialog .transition-seek").valueAsNumber > 0,
+    () => document.querySelector("progress").value > 0,
   );
   await btn("Pause preview");
-  assert.equal(await modal.locator('.transition-lanes-inner [data-waveform="rgb"]').count(), 2);
+  assert.equal(await modal.locator('.mix-wave [data-waveform="rgb"]').count(), 2);
   await btn("Jump to target");
-  await btn("Resume preview");
+  await btn("Resume");
   await page.waitForFunction(
-    () => document.querySelector("dialog .transition-seek").valueAsNumber > 20,
+    () => document.querySelector("progress").value > 20,
     undefined,
     { timeout: 8000 },
   );
@@ -334,10 +334,10 @@ try {
   const seek = modal.getByRole("slider", { name: "Seek transition" });
   const end = Number(await seek.getAttribute("max"));
   await seek.fill((end - 1.5).toFixed(2));
-  await btn("Resume preview");
+  await btn("Resume");
   await page.waitForFunction(() => {
-    const seek = document.querySelector("dialog .transition-seek");
-    return seek.valueAsNumber >= Number(seek.max) - 0.01;
+    const progress = document.querySelector("dialog progress");
+    return progress.value === progress.max;
   });
   await modal
     .getByRole("button", { name: "Play crossfade", exact: true })
@@ -400,7 +400,7 @@ try {
   assert.deepEqual(await titles.allTextContents(), [second, first, third]);
   await page.locator(".connector-match").first().click();
   await page.waitForFunction(() => document.querySelector("dialog progress")?.value > 0);
-  await btn("Pause preview");
+  await btn("Stop");
   await btn("Close");
   await btn("Insert before " + first);
   await addPick();

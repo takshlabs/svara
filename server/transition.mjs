@@ -40,7 +40,7 @@ async function decode(path, start, length, signal) {
   );
   return pcm(stdout);
 }
-export function validateTransition(a, b, options, { draft = false } = {}) {
+export function validateTransition(a, b, options) {
   const valid = (t, value) =>
     value === undefined ||
     (Number.isFinite(value) && value >= 0 && value < t.duration);
@@ -76,7 +76,7 @@ export function validateTransition(a, b, options, { draft = false } = {}) {
   )
     throw Error("Check the duration and cue times.");
   const plan = transitionPlan(a, b, options);
-  if (!draft && !(
+  if (!(
     plan.duration >= 0.25 &&
     plan.total > 0 &&
     plan.total <= 128 &&
@@ -122,7 +122,7 @@ export async function transition(library, { from, to, options }, res) {
         ),
     ]);
     controller.signal.throwIfAborted();
-    const { levels, output, colors, bassSwap } = await new Promise((resolve, reject) => {
+    const { levels, output, colors } = await new Promise((resolve, reject) => {
       worker = new Worker(new URL("./mix.mjs", import.meta.url), {
         workerData: { a: x, b: y, late, plan },
         transferList: [x.buffer, y.buffer, ...(late ? [late.buffer] : [])],
@@ -134,7 +134,6 @@ export async function transition(library, { from, to, options }, res) {
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("X-Sample-Rate", rate);
     res.setHeader("X-Levels", Buffer.from(levels).toString("base64"));
-    if (bassSwap !== null) res.setHeader("X-Bass-Swap", bassSwap);
     if (colors?.length === 2) res.setHeader("X-Wave-Colors", colors.join(","));
     res.end(Buffer.from(output.buffer));
   } catch (error) {

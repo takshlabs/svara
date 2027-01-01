@@ -429,7 +429,7 @@ export function Dialogs() {
   };
   switch (type) {
     case "preview":
-      return <Preview key={JSON.stringify([m.a.id, m.b.id])} a={m.a} b={m.b} audition={m.audition} />;
+      return <Preview a={m.a} b={m.b} audition={m.audition} />;
     case "report":
       return (
         <Modal title={m.title}>

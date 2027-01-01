@@ -120,12 +120,12 @@ export function transitionPlan(
     const point = positionOnGrid(track, time, true);
     return point === time ? positionOnGrid(track, time, true, "after") : point;
   };
-  const gridMode = !!gridAt(a, autoA) && !!gridAt(b, startB ?? drop?.time ?? 0);
-  const snapCues = sync && gridMode;
   const out =
     startA === undefined
-      ? gridMode ? positionOnGrid(a, autoA, true, "before") : autoA
-      : snapCues ? snap(a, startA) : startA;
+      ? positionOnGrid(a, autoA, true, "before")
+      : sync
+        ? snap(a, startA)
+        : startA;
   const ga = gridAt(a, out);
   const beat = 60 / (ga?.bpm || a.bpm || 120);
   const barA = beat * (parseInt(ga?.meter) || 4);
@@ -144,7 +144,7 @@ export function transitionPlan(
     ? Math.max(0, drop.time - overlap * rate)
     : Math.max(0, intro);
   const downbeat =
-    startB === undefined ? (gridMode ? snap(b, autoB) : autoB) : (snapCues ? snap(b, startB) : startB);
+    startB === undefined ? snap(b, autoB) : sync ? snap(b, startB) : startB;
   const incoming = Math.max(0, Math.min(b.duration, downbeat + nudge / 1000));
   const gb = gridAt(b, downbeat);
   const { factor, shift } = tempoChange(ga?.bpm, gb?.bpm);
@@ -214,10 +214,7 @@ export function transitionPlan(
   return {
     out,
     incoming,
-    downbeat,
     duration,
-    desired,
-    after,
     bass,
     speed,
     canSync,

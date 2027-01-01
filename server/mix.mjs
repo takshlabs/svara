@@ -183,8 +183,7 @@ export function mix(a, b, plan, late, includeColors = false) {
     const rms = Math.sqrt((power[i] * 160) / count);
     levels[i] = Math.min(255, Math.round(450 * rms));
   }
-  return { output, levels, bassSwap: lowsA && lowsB ? bassSwap : null,
-    colors: meters?.map(meter => meter.waveforms().overview) };
+  return { output, levels, colors: meters?.map(meter => meter.waveforms().overview) };
 }
 if (parentPort && workerData?.plan) {
   const { a, b, plan, late } = workerData;

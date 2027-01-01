@@ -975,7 +975,7 @@ export function SetView({ list }) {
                     ) : (
                       <Play size={12} />
                     )}
-                    <span className="sr-only">Preview transition</span>
+                    <em>{match(prev, t).score}</em>
                   </button>
                 )}
                 <KeyTag t={t} />

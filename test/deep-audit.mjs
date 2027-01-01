@@ -58,6 +58,9 @@ try {
         chapters: [chapter("Opening", tracks)], ...(id === "canvas" && { canvas: true }) };
       library.saveList(id === "flow" ? withFlow(set, chain(tracks.map(({ id }) => id))) : set);
     }
+    library.setting("mixes", { [JSON.stringify([first.id, second.id])]: {
+      bars: 7, tail: 9, fadeSeconds: 6.5, tailSeconds: 9.5, sync: true, bass: true, nudge: 10, target: 30,
+    } });
     library.setting("sourceFolders", [{ id: "unmounted", path: join(home, "Unmounted"), auto: false }]);
   });
   library.db.close();
@@ -251,35 +254,35 @@ try {
     await dialog.waitFor();
   };
   await preview();
-  assert.ok(await dialog.getByRole("switch", { name: "Beat sync" }).isDisabled());
-  await dialog.getByText("Seconds · Grid needed for beat sync", { exact: true }).waitFor();
-  await dialog.getByText("2A → 2B · Relative major").waitFor();
-  await dialog.getByText("Crossfade", { exact: false }).first().waitFor();
+  assert.ok(await dialog.getByLabel("Beat sync", { exact: true }).isDisabled());
+  await dialog.getByText(/No stable beat grid/).waitFor();
+  await dialog.getByText(/Relative keys.*\/100/).waitFor();
+  await dialog.locator(".mix-decks").waitFor();
+  assert.equal(await dialog.getByRole("slider").count(), 1);
+  assert.equal(await dialog.evaluate(el => getComputedStyle(el, "::backdrop").backdropFilter), "blur(3px)");
   await fits(dialog);
-  const fade = dialog.getByRole("slider", { name: "Fade length" });
-  const previous = Number(await fade.getAttribute("aria-valuenow"));
-  const hit = await fade.boundingBox();
-  await page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(hit.x + hit.width / 2 - 55, hit.y + hit.height / 2, { steps: 8 });
-  assert.notEqual(Number(await fade.getAttribute("aria-valuenow")), previous);
-  await page.mouse.up();
-  const picked = Number(await fade.getAttribute("aria-valuenow"));
-  await fade.press("ArrowRight");
-  assert.equal(Number(await fade.getAttribute("aria-valuenow")), picked + 0.5);
-  const offset = dialog.getByRole("group", { name: "B offset", exact: true });
-  await button("Increase b offset", offset).click();
-  await offset.getByText("+10 ms", { exact: true }).waitFor();
-  await dialog.getByRole("slider", { name: "Track B target" }).press("ArrowRight");
-  await dialog.locator("summary[aria-label='Track B target presets']").click();
+  const fade = dialog.getByRole("combobox", { name: "Transition duration", exact: true });
+  const tail = dialog.getByRole("combobox", { name: "Play on", exact: true });
+  assert.equal(await fade.textContent(), "6.5 seconds");
+  assert.equal(await tail.textContent(), "9.5 seconds");
+  await fade.click();
+  await page.getByRole("option", { name: "4 bars", exact: true }).click();
+  await dialog.getByText(/Adjust timing/).click();
   await checkInputs("Transition target");
-  await dialog.getByRole("spinbutton", { name: "Exact time in seconds" }).fill("35.125");
-  await dialog.getByRole("spinbutton", { name: "Exact time in seconds" }).press("Enter");
-  assert.equal(await dialog.getByRole("slider", { name: "Track B target" }).getAttribute("aria-valuenow"), "35.125");
-  await dialog.getByText(/Cue at|Target is outside/).waitFor();
-  await page.waitForFunction(() => Array.from(document.querySelectorAll(".transition-lanes-inner > svg path")).every(el => el.getAttribute("d").length > 40));
-  await request("library").then(({ mixDrafts }) => assert.equal(mixDrafts[JSON.stringify([first.id, second.id])].nudge, 10));
-  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "Srava-Transition-Preview.png") });
+  await dialog.getByRole("spinbutton", { name: "Target in seconds", exact: true }).fill("35.125");
+  await button("Set target", dialog).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".mix-wave > svg path")]
+    .every(el => el.getAttribute("d").length > 40));
+  await button("Save mix", dialog).click();
+  await button("Reset saved mix", dialog).waitFor();
+  const mixKey = JSON.stringify([first.id, second.id]);
+  const { mixes } = await request("library");
+  assert.equal(mixes[mixKey].bars, 4);
+  assert.equal(mixes[mixKey].fadeSeconds, undefined);
+  assert.equal(mixes[mixKey].tailSeconds, 9.5);
+  assert.equal(mixes[mixKey].target, 35.125);
+  if (process.env.SHOT_DIR)
+    await page.screenshot({ path: join(process.env.SHOT_DIR, "Srava-Transition-Preview-Restored.png") });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   const stoppedServer = once(app, "exit");
@@ -289,27 +292,27 @@ try {
   await page.goto(url);
   await open(names.none);
   await preview();
-  await dialog.getByText("+10 ms", { exact: true }).waitFor();
-  await button("Save mix", dialog).click();
-  await button("Mix saved", dialog).waitFor();
+  await button("Reset saved mix", dialog).waitFor();
+  assert.equal(await fade.textContent(), "4 bars");
+  assert.equal(await tail.textContent(), "9.5 seconds");
   await page.keyboard.press("Escape");
 
   await open(names.partial);
   await preview();
-  assert.ok(await dialog.getByRole("switch", { name: "Beat sync" }).isDisabled());
-  await button("Check deck B analysis", dialog).waitFor();
+  assert.ok(await dialog.getByLabel("Beat sync", { exact: true }).isDisabled());
+  await dialog.getByText(/No stable beat grid/).waitFor();
   await fits(dialog);
   await page.keyboard.press("Escape");
   await open(names.jump);
   await preview();
-  assert.ok(await dialog.getByRole("switch", { name: "Beat sync" }).isDisabled());
+  assert.ok(await dialog.getByLabel("Beat sync", { exact: true }).isDisabled());
   await dialog.getByText(/Tempo difference exceeds 12%/).waitFor();
   await page.keyboard.press("Escape");
 
   await open(names.paired);
   await preview();
-  assert.ok(await dialog.getByRole("switch", { name: "Beat sync" }).isEnabled());
-  await page.keyboard.press("Space");
+  assert.ok(await dialog.getByLabel("Beat sync", { exact: true }).isEnabled());
+  await button("Play crossfade", dialog).click();
   await button("Pause preview", dialog).waitFor();
   const seek = dialog.getByRole("slider", { name: "Seek transition" });
   for (const value of ["0.44", "2.34", "1.23", "3.9", "2.5"]) await seek.fill(value);
@@ -326,6 +329,7 @@ try {
     await preview();
     await page.setViewportSize({ width, height });
     await fits(dialog);
+    assert.equal(await dialog.evaluate(el => getComputedStyle(el, "::backdrop").backdropFilter), "blur(3px)");
     const contrast = await dialog.evaluate(el => {
       const canvas = document.createElement("canvas").getContext("2d");
       const linear = x => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
@@ -335,7 +339,7 @@ try {
         const rgb = canvas.getImageData(0, 0, 1, 1).data;
         return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
       };
-      return [el, el.querySelector(".transition-label"), el.querySelector(".transition-actions .primary")].map(node => {
+      return [el, el.querySelector(".mix-caption"), el.querySelector(".actions .primary")].map(node => {
         const css = getComputedStyle(node);
         const background = css.backgroundColor === "rgba(0, 0, 0, 0)" ? getComputedStyle(el).backgroundColor : css.backgroundColor;
         const a = luminance(css.color) + 0.05, b = luminance(background) + 0.05;
@@ -344,9 +348,9 @@ try {
     });
     assert.ok(contrast.every(ratio => ratio >= 4.5), theme + " contrast " + contrast);
     if (process.env.SHOT_DIR && width === 420) {
-      await page.waitForFunction(() => Array.from(document.querySelectorAll(".transition-lanes-inner > svg path"))
+      await page.waitForFunction(() => Array.from(document.querySelectorAll(".mix-wave > svg path"))
         .every(el => el.getAttribute("d").length > 40));
-      await page.screenshot({ path: join(process.env.SHOT_DIR, "Srava-Transition-Preview-Narrow.png") });
+      await page.screenshot({ path: join(process.env.SHOT_DIR, "Srava-Transition-Preview-Restored-Narrow.png") });
     }
   }
   await page.keyboard.press("Escape");

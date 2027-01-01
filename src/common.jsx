@@ -292,7 +292,7 @@ export function Track({ t, children, truncationTooltip = false }) {
     </>
   );
 }
-export function Modal({ title, children, wide = false, error, className = "", focusDialog = false, onKeyDown }) {
+export function Modal({ title, children, wide = false, error }) {
   const { setModal, modal, look } = useApp();
   const anchor = ["srava", "srava-light"].includes(look.style) && modal?.anchor;
   const ref = useRef();
@@ -301,7 +301,6 @@ export function Modal({ title, children, wide = false, error, className = "", fo
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
-    if (focusDialog) dialog.focus();
     // Preserve the native focus trap, Escape and backdrop dismissal.
     function place() {
       if (!anchor?.isConnected) return;
@@ -328,10 +327,8 @@ export function Modal({ title, children, wide = false, error, className = "", fo
   }, [anchor]);
   return (
     <dialog
-      className={[wide ? "wide" : "", className].filter(Boolean).join(" ")}
+      className={wide ? "wide" : ""}
       ref={ref}
-      tabIndex={focusDialog ? -1 : undefined}
-      onKeyDown={onKeyDown}
       aria-labelledby={heading}
       onCancel={() => setModal(null)}
       onPointerDown={(e) => {

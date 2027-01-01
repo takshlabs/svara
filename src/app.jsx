@@ -92,7 +92,6 @@ import "./basket.css";
 import "./precision.css";
 import "./workspace-polish.css";
 import "./drawers.css";
-import "./transition-preview.css";
 import { WorkspaceTools } from "./workspace.jsx";
 import { parseQuery, inRange } from "./workspace.mjs";
 import "./commands.css";
@@ -1039,7 +1038,6 @@ function App() {
       setBusy("");
     }
   }
-  const pendingMixDraft = useRef(Promise.resolve());
   const store = {
     bitmap, setBitmap, openTrackMenu, theme,
     account, setAccount, refreshAccount, reloadLibrary: reload, requestWaveform, macTransport,
@@ -1063,23 +1061,9 @@ function App() {
         });
       } else notify("Library restored.");
     },
-    saveMixDraft: (data) => {
-      const next = pendingMixDraft.current.then(async () => {
-        const key = JSON.stringify([data.from, data.to]);
-        await api("mix-draft", data);
-        setLibrary((lib) => ({ ...lib, mixDrafts: { ...lib.mixDrafts, [key]: data.options } }));
-      });
-      pendingMixDraft.current = next.catch(() => {});
-      return next;
-    },
     saveMix: async (data) => {
-      await pendingMixDraft.current;
       const mixes = await api("save-mix", data);
-      setLibrary((lib) => {
-        const mixDrafts = { ...lib.mixDrafts };
-        delete mixDrafts[JSON.stringify([data.from, data.to])];
-        return { ...lib, mixes, mixDrafts };
-      });
+      setLibrary((lib) => ({ ...lib, mixes }));
     },
     setMatchFork: (fork) => {
       setLibrary((lib) => ({

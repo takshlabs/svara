@@ -640,7 +640,6 @@ export class Library {
       setupPending: this.setting("setupPending") === true,
       recovery: this.setting("recovery"),
       mixes: this.setting("mixes") || {},
-      mixDrafts: this.setting("mixDrafts") || {},
       alike: this.alike.pairs,
       sound: { available: soundAvailable(), count: soundCount, pending: soundPending },
       matchRules: {
@@ -735,17 +734,6 @@ export class Library {
       }),
     );
   }
-  saveMixDraft({ from, to, options }) {
-    validateTransition(this.get(from), this.get(to), options, { draft: true });
-    const key = JSON.stringify([from, to]);
-    const drafts = this.setting("mixDrafts") || {};
-    delete drafts[key];
-    drafts[key] = options;
-    const keys = Object.keys(drafts);
-    for (const stale of keys.slice(0, Math.max(0, keys.length - 64))) delete drafts[stale];
-    this.setting("mixDrafts", drafts);
-    return { saved: true };
-  }
   saveMix({ from, to, options }) {
     const key = JSON.stringify([from, to]);
     if (options !== null)
@@ -753,14 +741,7 @@ export class Library {
     const mixes = this.setting("mixes") || {};
     if (options === null) delete mixes[key];
     else mixes[key] = options;
-    return this.atomic(() => {
-      const drafts = this.setting("mixDrafts") || {};
-      if (Object.hasOwn(drafts, key)) {
-        delete drafts[key];
-        this.setting("mixDrafts", drafts);
-      }
-      return this.setting("mixes", mixes);
-    });
+    return this.setting("mixes", mixes);
   }
   mutate({ action, list, id, ids, value }, remote = false) {
     if (action === "remove" && (this.job.busy || this.job.paused))
