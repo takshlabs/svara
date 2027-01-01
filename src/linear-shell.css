@@ -802,23 +802,21 @@
 }
 
 :root[data-ui-shell="linear"] body #root > .shell .collection-status .workspace-meters {
-  gap: 4px 6px;
+  gap: 3px 12px;
 }
 .workspace-meter {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
   min-width: 0;
-  padding: 2px 7px;
-  border-left: 2px solid var(--border-subtle, currentColor);
-  background: color-mix(in srgb, var(--white) 4%, transparent);
 }
-.workspace-meter:first-child {
-  border-color: var(--accent);
+.workspace-meter + .workspace-meter {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 12px;
 }
 .workspace-meter span {
   color: var(--muted);
-  font: 11px var(--face);
+  font: inherit;
 }
 .workspace-meter strong {
   color: var(--white);

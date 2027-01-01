@@ -644,6 +644,10 @@ function Footer({ t }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const addButton = useRef(null);
+  const editor = useRef(null);
+  useEffect(() => {
+    if (open) editor.current?.focus();
+  }, [open]);
   const lists = library.lists;
   const hasTrack = (list) => list.flow
     ? list.flow.nodes.some((node) => node.id === t.id)
@@ -694,7 +698,7 @@ function Footer({ t }) {
         close();
       }
     }}>
-      {open && <section className="membership-editor" aria-label="Track sets and playlists">
+      {open && <section className="membership-editor" ref={editor} tabIndex={-1} aria-label="Track sets and playlists">
         <header>
           <strong title={t.title}>Sets for “{t.title}”</strong>
           <Button icon={X} label="Close sets" onClick={close} />
