@@ -50,7 +50,7 @@ jobs:
   windows:
     name: ci-windows
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,3 +67,19 @@ jobs:
       - run: dotnet build desktop/windows/Svara.Windows.csproj -c Release -p:DefineConstants=SRAVA_APP
       - name: Test Windows path handling
         run: node --test test/logic.test.mjs test/rekordbox-discovery.test.mjs
+      - name: Set up NSIS
+        shell: pwsh
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (!(Test-Path $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          }
+          if (!(Test-Path $nsis)) { throw 'makensis.exe is missing' }
+          Split-Path -Parent $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build the Windows installer
+        shell: bash
+        run: |
+          # The packager checks the Svara.exe version and builds an unsigned installer.
+          export TAAL_SCRATCH="$(cygpath -u "$RUNNER_TEMP")"
+          npm run windows

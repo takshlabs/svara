@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 
 namespace Svara;
 
@@ -47,6 +48,10 @@ internal sealed class DesktopService : IDisposable
     private Process? process;
     private readonly ProcessJob job = new();
     private readonly Queue<string> errors = new();
+    private volatile bool stopping;
+
+    // Occurs on a thread pool thread when the service stops while the window is open.
+    internal event Action<string>? Stopped;
 
     internal DesktopService()
     {
@@ -94,6 +99,10 @@ internal sealed class DesktopService : IDisposable
         info.Environment["TAAL_DESKTOP_TOKEN"] = token;
         if (Pilot) info.Environment["TAAL_HOME"] = Home;
         info.Environment["TAAL_PARENT"] = "1";
+        // Google sign-in returns to the app through srava://auth/return only when this copy of
+        // the app owns the link. The Dev build and a build that is not installed keep the browser page.
+        info.Environment.Remove("SVARA_WINDOWS_RETURN");
+        if (OwnsReturnLink) info.Environment["SVARA_WINDOWS_RETURN"] = "1";
         info.Environment["PATH"] = string.Join(Path.PathSeparator, SearchPath(tools));
         // NODE_OPTIONS, NODE_PATH, NODE_TLS_REJECT_UNAUTHORIZED and similar settings on the
         // user's machine change how the bundled Node loads code. The service never needs them.
@@ -121,6 +130,39 @@ internal sealed class DesktopService : IDisposable
             throw new InvalidOperationException(StartupError());
         }
         _ = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        // The macOS app closes with an error when the service stops. Keep the reason on disk.
+        process.Exited += (_, _) =>
+        {
+            if (stopping) return;
+            try { process.WaitForExit(); }
+            catch (InvalidOperationException) { }
+            if (stopping) return;
+            var log = WriteErrorLog();
+            Stopped?.Invoke(log is null ? "" : "\n\nDetails: " + log);
+        };
+        process.EnableRaisingEvents = true;
+    }
+
+    // The app build registers srava: for its install folder (app.nsi). Use the link only if it opens this copy.
+    private static bool OwnsReturnLink
+    {
+        get
+        {
+#if SRAVA_APP && !SRAVA_DEV
+            try
+            {
+                using var command = Registry.CurrentUser.OpenSubKey(@"Software\Classes\srava\shell\open\command");
+                return command?.GetValue("") is string value &&
+                    string.Equals(value, $"\"{Environment.ProcessPath}\" \"%1\"", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception error) when (error is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            {
+                return false;
+            }
+#else
+            return false;
+#endif
+        }
     }
 
     // The pilot bundles its tools. The app also uses Node.js and FFmpeg from the places the
@@ -153,16 +195,28 @@ internal sealed class DesktopService : IDisposable
         string[] lines;
         lock (errors) lines = [.. errors];
         if (lines.Length == 0) return "The local library could not start.";
-        try
-        {
-            Directory.CreateDirectory(Home);
-            File.WriteAllLines(Path.Combine(Home, "startup-error.log"), lines);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        WriteErrorLog();
         var reason = lines.LastOrDefault(line => line.Contains("Error", StringComparison.Ordinal)) ?? lines[^1];
         return "The local library could not start.\n\n" + reason.Trim() +
             "\n\nDetails: " + Path.Combine(Home, "startup-error.log");
+    }
+
+    // Writes the last service errors to startup-error.log. Returns the path, or null if there is nothing to write.
+    private string? WriteErrorLog()
+    {
+        string[] lines;
+        lock (errors) lines = [.. errors];
+        if (lines.Length == 0) return null;
+        var path = Path.Combine(Home, "startup-error.log");
+        try
+        {
+            Directory.CreateDirectory(Home);
+            File.WriteAllLines(path, lines);
+            return path;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return null;
     }
 
     private HttpRequestMessage Request(string method, Uri uri)
@@ -204,6 +258,7 @@ internal sealed class DesktopService : IDisposable
 
     public void Dispose()
     {
+        stopping = true;
         client.Dispose();
         if (process is not null)
         {

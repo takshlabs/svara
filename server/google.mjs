@@ -15,7 +15,8 @@ function same(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export function startLoopback({ clientId, launch, timeoutMs = 300000, host = "127.0.0.1", prepare, nativeLaunch, cancelNative }) {
+// returnUrl: a link that brings the app to the front after the browser sign-in (srava://auth/return on Windows).
+export function startLoopback({ clientId, launch, timeoutMs = 300000, host = "127.0.0.1", prepare, nativeLaunch, cancelNative, returnUrl }) {
   if (!clientId) throw Error("Google sign-in is not available yet.");
   const verifier = base64url(randomBytes(48));
   const challenge = base64url(createHash("sha256").update(verifier).digest());
@@ -32,8 +33,9 @@ export function startLoopback({ clientId, launch, timeoutMs = 300000, host = "12
       res.writeHead(400, { "Content-Type": "text/plain" }).end("This sign-in link is not valid.");
       return;
     }
-    if (native) {
-      res.writeHead(303, { Location: "srava-google-auth://finished", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }).end();
+    if (native || returnUrl) {
+      const location = native ? "srava-google-auth://finished" : returnUrl;
+      res.writeHead(303, { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }).end();
     } else {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(PAGE);
     }

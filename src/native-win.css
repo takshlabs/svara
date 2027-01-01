@@ -1,0 +1,11 @@
+/* The Windows app puts its window buttons at the right end of the header, 3 x 46 px
+   (desktop/windows/WindowChrome.cs). Keep the header clear of them, as native-mac does on the left. */
+:root.native-win .shell > .top,
+:root.native-win[data-ui-shell="linear"] body #root > .shell .top {
+  padding-right: 146px;
+}
+:root.native-win .setup-account {
+  right: 156px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}

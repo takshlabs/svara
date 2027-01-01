@@ -13,7 +13,7 @@ const CLIENT_ID = "client-123.apps.googleusercontent.com";
 const email = "signin@example.org";
 const password = "correct horse battery";
 
-async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs } = {}) {
+async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs, googleReturnUrl } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "svara-signin-"));
   let cloud;
   const tokenCalls = [];
@@ -39,6 +39,7 @@ async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs
   );
   const server = await cloud.serve();
   const opened = [];
+  const callbacks = [];
   // The fake browser: Google sends the user back to the loopback address with a code.
   const launch = async (u) => {
     opened.push(u);
@@ -50,7 +51,7 @@ async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs
     const reply = answer ? answer(params) : { code: "google-code", state: params.get("state") };
     if (reply === null) return;
     for (const [k, v] of Object.entries(reply)) back.searchParams.set(k, v);
-    setTimeout(() => fetch(back).catch(() => {}), 10);
+    setTimeout(() => fetch(back, { redirect: "manual" }).then((response) => callbacks.push(response), () => {}), 10);
   };
   t.after(async () => {
     await server.close();
@@ -65,8 +66,9 @@ async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs
     launch,
     googleClientId: clientId,
     ...(timeoutMs ? { googleTimeoutMs: timeoutMs } : {}),
+    ...(googleReturnUrl ? { googleReturnUrl } : {}),
   });
-  return { dir, cloud, account, opened, tokenCalls };
+  return { dir, cloud, account, opened, tokenCalls, callbacks };
 }
 
 test("sign up with a password, then sign in with it", async (t) => {
@@ -123,6 +125,30 @@ test("Google: a callback with the wrong state is ignored", async (t) => {
   const good = await fetch(flow.redirectUri + "?code=real&state=" + flow.state);
   assert.equal(good.status, 200);
   assert.deepEqual(await flow.result, { code: "real" });
+});
+
+test("Google: the Windows app link brings the window back after the browser sign-in", async (t) => {
+  const { account, callbacks } = await setup(t, { googleReturnUrl: "srava://auth/return" });
+  await account.google(true);
+  assert.equal(account.user.email, "google@example.org");
+  while (!callbacks.length) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(callbacks[0].status, 303);
+  assert.equal(callbacks[0].headers.get("location"), "srava://auth/return");
+  assert.equal(callbacks[0].headers.get("cache-control"), "no-store");
+
+  // A cancelled sign-in also returns to the window, and the native macOS session keeps its own link.
+  const cancelled = startLoopback({ clientId: CLIENT_ID, launch: () => {}, timeoutMs: 5000, returnUrl: "srava://auth/return" });
+  await cancelled.ready;
+  const denied = await fetch(cancelled.redirectUri + "?error=access_denied&state=" + cancelled.state, { redirect: "manual" });
+  assert.equal(denied.status, 303);
+  assert.equal(denied.headers.get("location"), "srava://auth/return");
+  await assert.rejects(cancelled.result, /cancelled/);
+  const native = startLoopback({ clientId: CLIENT_ID, launch: () => {}, nativeLaunch: () => {}, timeoutMs: 5000, returnUrl: "srava://auth/return" });
+  await native.ready;
+  t.after(() => native.cancel());
+  const finished = await fetch(native.redirectUri + "?code=real&state=" + native.state, { redirect: "manual" });
+  assert.equal(finished.headers.get("location"), "srava-google-auth://finished");
+  assert.deepEqual(await native.result, { code: "real" });
 });
 
 test("Google: cancelled, timed out and unavailable", async (t) => {

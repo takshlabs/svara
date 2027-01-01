@@ -126,6 +126,8 @@ const account = new Account({ dir: root, cloud: publicConfig.cloud ?? process.en
     nativeGoogleLaunch: url => process.stdout.write("oauth-start " + url + "\n"),
     nativeGoogleCancel: () => process.stdout.write("oauth-cancel\n"),
   }),
+  // The installed Windows app owns srava: links. After Google sign-in, the browser opens one to show the app again.
+  ...(win && desktopPipe && process.env.SVARA_WINDOWS_RETURN === "1" && { googleReturnUrl: "srava://auth/return" }),
   // UI tests record browser launches (Google sign-in) instead of opening a browser.
   launch: process.env.TAAL_LAUNCH_LOG ? (u) => appendFileSync(process.env.TAAL_LAUNCH_LOG, u + "\n") : undefined });
 const sync = account.enabled ? new Sync({ library, account }) : null;

@@ -69,6 +69,7 @@ export class Account {
     releaseSessions = false,
     nativeGoogleLaunch,
     nativeGoogleCancel,
+    googleReturnUrl,
   }) {
     Object.assign(this, {
       cloud,
@@ -89,6 +90,7 @@ export class Account {
       releaseSessions,
       nativeGoogleLaunch,
       nativeGoogleCancel,
+      googleReturnUrl,
       enabled: Boolean(cloud && passKey),
       offline: false,
       usage: 0,
@@ -403,6 +405,7 @@ export class Account {
       timeoutMs: this.googleTimeoutMs,
       nativeLaunch: this.nativeGoogleLaunch,
       cancelNative: this.nativeGoogleCancel,
+      returnUrl: this.googleReturnUrl,
       prepare: async (flow) => (await this.post("auth/oauth/google/start", { ...flow, link })).nonce,
     }));
     try {
