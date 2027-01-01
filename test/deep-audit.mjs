@@ -100,6 +100,14 @@ try {
   async function fits(region) {
     assert.ok(await region.evaluate((el) => el.scrollWidth <= el.clientWidth + 2), "Surface overflows horizontally");
   }
+  async function checkEnergy() {
+    const codes = page.locator(".table .trackrow .energy-code");
+    await codes.first().waitFor();
+    const labels = await codes.allTextContents();
+    assert.ok(labels.every((label) => /^(E(?:[1-9]|10)|—)$/.test(label)));
+    assert.equal(await page.locator(".table .trackrow .energy-bars").count(), 0);
+    assert.equal(await codes.first().evaluate(el => getComputedStyle(el, "::before").content), "none");
+  }
   async function sound() {
     return page.evaluate(() => ({
       paused: document.querySelector("audio")?.paused,
@@ -136,6 +144,11 @@ try {
   await page.goto(url);
   const grid = page.locator(".table .trackrow");
   await grid.first().waitFor();
+  await checkEnergy();
+  for (const mode of ["Compact list", "Table", "Split"]) {
+    await button(mode).click();
+    await checkEnergy();
+  }
   const started = performance.now();
   const measured = await request("library");
   assert.equal(measured.tracks.length, count);
@@ -319,12 +332,15 @@ try {
   await button("Pause preview", dialog).click();
   const stopped = Number(await seek.inputValue());
   assert.ok(stopped >= 2.5 && stopped < 6, `Unexpected preview clock ${stopped}`);
-  for (const [width, height, theme] of [[1440, 900, "ink"], [1280, 720, "paper"], [420, 670, "paper"]]) {
+  for (const [width, height, theme] of [[1440, 900, "srava-light"], [1440, 900, "ink"], [1280, 720, "paper"], [420, 670, "paper"]]) {
     await page.keyboard.press("Escape");
     const appearance = (await request("library")).appearance;
     await request("change", { action: "appearance", value: { ...appearance, style: theme } });
     await page.reload();
     await page.locator("html[data-style='" + theme + "']").waitFor();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open("All Tracks");
+    await checkEnergy();
     await open(names.paired);
     await preview();
     await page.setViewportSize({ width, height });

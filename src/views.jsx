@@ -583,14 +583,20 @@ export function Rows({ rows }) {
                   </span>
                   <span
                     className="energy"
-                    title={"Energy " + t.energy + " / 10"}
+                    title={t.energy > 0 ? "Energy " + t.energy + " / 10" : "Energy unavailable"}
                   >
-                    <span className="energy-bars" aria-hidden="true">
-                      {Array.from({ length: 10 }, (_, k) => (
-                        <i key={k} className={k < t.energy ? "lit" : ""} />
-                      ))}
-                    </span>
-                    <small>{t.energy}</small>
+                    {page === "all" ? (
+                      <small className="energy-code">{t.energy > 0 ? "E" + t.energy : "—"}</small>
+                    ) : (
+                      <>
+                        <span className="energy-bars" aria-hidden="true">
+                          {Array.from({ length: 10 }, (_, k) => (
+                            <i key={k} className={k < t.energy ? "lit" : ""} />
+                          ))}
+                        </span>
+                        <small>{t.energy}</small>
+                      </>
+                    )}
                   </span>
                   <span className="col-dance" title={`Danceability ${t.dance} / 10`}>
                     <span className="dance-blocks" aria-hidden="true" style={{ "--dance": t.dance }} />

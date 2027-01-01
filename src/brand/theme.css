@@ -286,7 +286,7 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
     & .table .energy-bars { display: none; }
     & .table .energy small, & .icon.fav, & .tools .add-cue { color: var(--cue-ink); }
     & .icon.fav path { fill: currentColor; }
-    & .table .energy small::before { content: "E"; }
+    & .table .energy small:not(.energy-code)::before { content: "E"; }
     & .transport-dock {
       --deck-bg: var(--well);
       --deck-pop: var(--side);
