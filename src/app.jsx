@@ -175,6 +175,7 @@ function App() {
   }, []);
   const [undo, setUndo] = useState(null);
   const workspaceHistory = useRef([]);
+  const editOrder = useRef(0);
   const restoringEdit = useRef(false);
   const [graphSeed, setGraphSeed] = useState(null);
   const [explorePanel, setExplorePanel] = useState(false);
@@ -642,7 +643,7 @@ function App() {
     );
     setLibrary((l) => ({
       ...l,
-      tracks: l.tracks.map((t) => updated.get(t.id) || t),
+      tracks: l.tracks.map((t) => updated.has(t.id) ? { ...updated.get(t.id), ...(t.offline && { offline: true }) } : t),
     }));
   };
   // Cue and beat grid changes go through here: saved at once, kept for undo, shown with an Undo action.
@@ -650,7 +651,7 @@ function App() {
   async function changeTrack(t, patch, label) {
     const before = Object.fromEntries(Object.keys(patch).map((k) => [k, t[k] ?? null]));
     await edit([t.id], patch);
-    trackHistory.current = [...trackHistory.current.slice(-49), { id: t.id, before, label }];
+    trackHistory.current = [...trackHistory.current.slice(-49), { id: t.id, before, label, order: ++editOrder.current }];
     notify(label, { label: "Undo", run: undoTrackEdit });
     return true;
   }
@@ -709,7 +710,7 @@ function App() {
   const removeFromBasket = (ids) =>
     changeBasket("remove", ids, (old) => old.filter((id) => !ids.includes(id)));
   function recordWorkspaceEdit(run, label, id) {
-    const entry = { run, label, id };
+    const entry = { run, label, id, order: ++editOrder.current };
     workspaceHistory.current = [...workspaceHistory.current.slice(-19), entry];
     if (id) setUndo(entry);
     notify(label, { label: "Undo", run: () => undoWorkspaceEdit(entry) });
@@ -1153,7 +1154,7 @@ function App() {
     changeGrid: (t, beatGrid, label) => changeTrack(t, { beatGrid }, label),
     undoTrackEdit,
     undoWorkspaceEdit,
-    canUndoWorkspaceEdit: () => !!workspaceHistory.current.length,
+    canUndoWorkspaceEdit: () => (workspaceHistory.current.at(-1)?.order ?? 0) > (trackHistory.current.at(-1)?.order ?? 0),
     clearFilters,
     relocateTrack: async (track) => {
       try {

@@ -32,7 +32,7 @@ try {
   const reference = library.library().tracks.map(({ id }) => library.get(id));
   const first = { ...reference[0], title: longTitle, bpm: 0, detectedBpm: 0, tempoVariable: true, key: "2A",
     tags: ["ambient", "jungle", "drum & bass"], notes: "Keep this note", cues: [{ time: 8, name: "Mix out" }] };
-  const second = { ...reference[1], title: "Audit duplicate", bpm: 0, detectedBpm: 0, tempoVariable: true, key: "2B" };
+  const second = { ...reference[1], title: "Audit duplicate", bpm: 0, detectedBpm: 0, tempoVariable: true, key: "2B", cues: [] };
   const third = { ...reference[2], title: "Grid at 172", bpm: 172, detectedBpm: 172, phase: 0, tempoVariable: false };
   const fourth = { ...third, id: randomUUID(), path: join(home, "tempo-jump.flac"), title: "Grid at 112",
     bpm: 112, detectedBpm: 112 };
@@ -179,6 +179,17 @@ try {
   await sequence.first().getByRole("button", { name: "Remove from chapter", exact: true }).click();
   await sequence.nth(1).waitFor();
   await page.waitForFunction(() => document.querySelectorAll(".sequence > .mini").length === 2);
+  await sequence.first().locator(".names strong").click();
+  const cueSaved = page.waitForResponse(response => response.url() === url + "/edit");
+  await page.keyboard.press("m");
+  assert.equal((await cueSaved).status(), 200);
+  await page.locator(".toast").getByText(/Added a memory cue/).waitFor();
+  assert.equal((await request("library")).tracks.find(({ id }) => id === second.id).cues.length, 1);
+  const cueUndone = page.waitForResponse(response => response.url() === url + "/edit");
+  await page.keyboard.press("Control+z");
+  assert.equal((await cueUndone).status(), 200);
+  assert.equal(await sequence.count(), 2);
+  assert.equal((await request("library")).tracks.find(({ id }) => id === second.id).cues.length, 0);
   await page.keyboard.press("Control+z");
   await sequence.nth(2).waitFor();
   assert.deepEqual(await sequence.locator(".names strong").allTextContents(), initial);
