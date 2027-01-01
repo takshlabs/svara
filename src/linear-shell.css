@@ -502,6 +502,10 @@
   color: var(--white);
   border-color: var(--border-subtle);
 }
+:root[data-ui-shell="linear"] body dialog .btn.primary:not(.mode) {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
 :root[data-ui-shell="linear"] body #root > .shell {
   & #library-nav {
     grid-area: 2 / 1;

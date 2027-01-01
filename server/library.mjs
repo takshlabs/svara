@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { join, basename, extname, win32 } from "node:path";
 import {
   mkdirSync,
@@ -27,6 +27,7 @@ import {
   nativePath,
 } from "./formats.mjs";
 import { readLibrary } from "./parse-library.mjs";
+import { formats, run as runProcess } from "./processes.mjs";
 import { appearance } from "../src/appearance.mjs";
 import { keys, clamp, camelot } from "../src/music.mjs";
 import { applyXml, decode, saveSourceLists, sync } from "./source.mjs";
@@ -46,6 +47,7 @@ import { validateTransition } from "./transition.mjs";
 import { audioProfileVersion } from "./spectrum.mjs";
 const uid = () => randomUUID();
 const sourceId = (path) => createHash("sha256").update(trackPathKey(path)).digest("hex");
+const audioStamp = (info) => info?.isFile() && info.size > 0 ? JSON.stringify([info.size, info.mtimeMs, info.ctimeMs]) : null;
 const needsProfile = (t) =>
   t.path && !t.demo && t.audioProfile?.version !== audioProfileVersion;
 const hasSound = (t) => t.sound?.model === soundModel;
@@ -621,21 +623,24 @@ export class Library {
       this.cache = { revision, tracks, pendingProfiles, soundCount, soundPending };
     }
     const { tracks, pendingProfiles, soundCount, soundPending } = this.cache;
+    const sourceSync = this.sourceSync();
+    const offline = new Set(sourceSync.offline);
     return {
-      tracks,
+      tracks: offline.size ? tracks.map((track) => offline.has(track.id) ? { ...track, offline: true } : track) : tracks,
       pendingProfiles,
       lists,
       recent: this.setting("recent") || [],
       basket: this.setting("basket") || [],
       dir: this.dir,
       collection: this.setting("collection"),
-      sourceSync: this.sourceSync(),
+      sourceSync,
       appearance: appearance(this.setting("appearance")),
       layout: this.setting("layout") || "list",
       localOnly: this.setting("localOnly") === true,
       setupPending: this.setting("setupPending") === true,
       recovery: this.setting("recovery"),
       mixes: this.setting("mixes") || {},
+      mixDrafts: this.setting("mixDrafts") || {},
       alike: this.alike.pairs,
       sound: { available: soundAvailable(), count: soundCount, pending: soundPending },
       matchRules: {
@@ -730,6 +735,17 @@ export class Library {
       }),
     );
   }
+  saveMixDraft({ from, to, options }) {
+    validateTransition(this.get(from), this.get(to), options, { draft: true });
+    const key = JSON.stringify([from, to]);
+    const drafts = this.setting("mixDrafts") || {};
+    delete drafts[key];
+    drafts[key] = options;
+    const keys = Object.keys(drafts);
+    for (const stale of keys.slice(0, Math.max(0, keys.length - 64))) delete drafts[stale];
+    this.setting("mixDrafts", drafts);
+    return { saved: true };
+  }
   saveMix({ from, to, options }) {
     const key = JSON.stringify([from, to]);
     if (options !== null)
@@ -737,7 +753,14 @@ export class Library {
     const mixes = this.setting("mixes") || {};
     if (options === null) delete mixes[key];
     else mixes[key] = options;
-    return this.setting("mixes", mixes);
+    return this.atomic(() => {
+      const drafts = this.setting("mixDrafts") || {};
+      if (Object.hasOwn(drafts, key)) {
+        delete drafts[key];
+        this.setting("mixDrafts", drafts);
+      }
+      return this.setting("mixes", mixes);
+    });
   }
   mutate({ action, list, id, ids, value }, remote = false) {
     if (action === "remove" && (this.job.busy || this.job.paused))
@@ -782,9 +805,26 @@ export class Library {
         const record = cleanList(list, stored, valid);
         if (record.origin === "rekordbox") record.localEdits = true;
         this.saveList(record);
-      } else if (action === "delete")
-        this.db.prepare("DELETE FROM lists WHERE id=?").run(id);
-      else if (action === "remove") {
+      } else if (action === "delete") {
+        const record = this.db.prepare("SELECT rowid,data FROM lists WHERE id=?").get(id);
+        if (record) {
+          const deleted = this.setting("deletedLists") || [];
+          this.setting("deletedLists", [...deleted.slice(-19), { id, ...record }]);
+          this.db.prepare("DELETE FROM lists WHERE id=?").run(id);
+        }
+      } else if (action === "restore-deleted-list") {
+        const deleted = this.setting("deletedLists") || [];
+        const index = deleted.findLastIndex((record) => record.id === id);
+        if (index < 0 || this.db.prepare("SELECT 1 FROM lists WHERE id=?").get(id))
+          throw Error("This list can no longer be restored.");
+        const { data, rowid } = deleted[index];
+        const before = JSON.parse(data);
+        const valid = new Set(this.db.prepare("SELECT id FROM tracks").all().map((track) => track.id));
+        const restored = cleanList(before, before, valid);
+        const slot = this.db.prepare("SELECT 1 FROM lists WHERE rowid=?").get(rowid) ? null : rowid;
+        this.db.prepare("INSERT INTO lists(rowid,id,data) VALUES(?,?,?)").run(slot, id, JSON.stringify(restored));
+        this.setting("deletedLists", deleted.filter((_, position) => position !== index));
+      } else if (action === "remove") {
         const removed = new Set(ids);
         const hidden = new Set(this.setting("syncHidden") || []);
         if (!remote) for (const row of this.db.prepare("SELECT id,data FROM tracks WHERE path IS NULL").all()) {
@@ -1019,7 +1059,7 @@ export class Library {
       rmSync(join(this.dir, "backups", name), { force: true });
     return dest;
   }
-  async prepare(files) {
+  async prepare(files, { automatic = false } = {}) {
     const tracks = new Map(),
       manifests = [],
       lists = [],
@@ -1045,7 +1085,7 @@ export class Library {
               await visit({ path: join(path, entry.name), role });
         } else if (audioFile.test(path)) {
           tracks.set(trackPathKey(path), {
-            path, size: info.size, meta: { filename }, present: true,
+            path, size: info.size, stamp: audioStamp(info), meta: { filename }, present: info.isFile(),
           });
         } else if (role !== "music" && manifest.test(path)) {
           if (info.size > 128 * 1024 * 1024)
@@ -1069,6 +1109,8 @@ export class Library {
       try {
         const info = await stat(path);
         const lib = await readLibrary(path);
+        if (automatic && audioStamp(info) !== audioStamp(await stat(path)))
+          throw Error("Export is still changing. Srāva will check again.");
         const rekordbox = lib.format === "rekordbox";
         if (role === "xml" && !rekordbox)
           throw Error("Select a Rekordbox collection XML file.");
@@ -1092,6 +1134,7 @@ export class Library {
           tracks.set(key, {
             path: entry?.path || p,
             present,
+            stamp: entry?.stamp,
             meta: { ...entry?.meta, ...meta },
           });
         }
@@ -1137,9 +1180,27 @@ export class Library {
       this.db.prepare("SELECT path,id FROM tracks WHERE path IS NOT NULL").all()
         .map(({ path, id }) => [trackPathKey(path), id]),
     );
-    for (const [key, { path, meta, present, from }] of tracks) {
+    for (const [key, { path, meta, present, from, stamp }] of tracks) {
       const old = known.get(key) ?? (from ? known.get(from) : undefined);
-      entries.push({ path, meta, old, missing: !present, ...(from && { from }) });
+      entries.push({ path, meta, old, stamp, missing: !present, ...(from && { from }) });
+    }
+    const rootKeys = files.filter(({ role }) => role === "music").map(({ path }) => rootKeyPrefix(path));
+    const movedKeys = new Set(entries.map(({ from }) => from).filter(Boolean));
+    for (const [key, old] of known) {
+      if (!tracks.has(key) && !movedKeys.has(key) && rootKeys.some((root) => key.startsWith(root))) {
+        const track = this.get(old);
+        entries.push({ path: track.path, meta: { title: track.title }, old, missing: true });
+      }
+    }
+    if (automatic) {
+      const incoming = entries.filter((track) => !track.old && !track.missing);
+      await Promise.all(incoming.map(async (track) => {
+        track.stamp ??= audioStamp(await stat(track.path).catch(() => null));
+      }));
+      if (incoming.length) await delay(750);
+      await Promise.all(incoming.map(async (track) => {
+        track.unstable = !track.stamp || track.stamp !== audioStamp(await stat(track.path).catch(() => null));
+      }));
     }
     const token = uid();
     this.pending.set(token, { entries, lists, xml, folders, incomplete: errors.length > 0, created: Date.now() });
@@ -1147,11 +1208,13 @@ export class Library {
       this.pending.delete(this.pending.keys().next().value);
     return {
       token,
-      entries: entries.map(({ path, meta, old, missing }) => ({
+      entries: entries.map(({ path, meta, old, missing, from, unstable }) => ({
         path,
         name: meta.title || meta.filename || basename(path),
         old,
         missing,
+        moved: !!from && !!old,
+        unstable,
       })),
       lists: lists.map((l) => l.name),
       relinked,
@@ -1166,7 +1229,7 @@ export class Library {
     if (this.job.paused) throw Error("Resume or clear the interrupted import first.");
     if (this.job.busy) throw Error("Wait for the current library job to finish, then try again.");
     const paths = this.committedPaths();
-    const entries = selectedItems(batch.entries, selection).filter((track) => !track.missing)
+    const entries = selectedItems(batch.entries, selection).filter((track) => !track.missing && !track.unstable)
       .map((track) => ({
         ...track,
         old: paths.get(trackPathKey(track.path)) ?? (track.from ? paths.get(track.from) : undefined),
@@ -1251,7 +1314,7 @@ export class Library {
       const key = trackPathKey(path);
       if (prior.has(key)) known.set(key, prior.get(key));
     }
-    for (const { path, meta, from } of entries.slice(job.done)) {
+    for (const { path, meta, from, stamp } of entries.slice(job.done)) {
       // Give status and close requests time to run when the tracks already exist.
       if (job.done && job.done % 64 === 0) await setImmediate();
       signal.throwIfAborted();
@@ -1283,7 +1346,10 @@ export class Library {
             next.updated++;
           }
         } else {
-          const { size } = await stat(path);
+          const before = await stat(path);
+          const { size } = before;
+          if (job.automatic && (!stamp || stamp !== audioStamp(before)))
+            throw Error("File changed. Srāva will check again.");
           const claim = this.claimPlaceholder({ ...meta, path, size });
           id = claim || uid();
           const result = await decode({
@@ -1296,6 +1362,8 @@ export class Library {
               report(error);
             }
           }
+          if (job.automatic && stamp !== audioStamp(await stat(path)))
+            throw Error("File changed. Srāva will check again.");
           track = this.importedTrack({
             ...result, id, path, added: Date.now(), seed: parseInt(id.slice(0, 6), 16),
           }, size, claim);
@@ -1376,6 +1444,7 @@ export class Library {
     return {
       folders: [...saved, ...legacy],
       autoXml: this.setting("autoRekordbox") === true,
+      offline: this.setting("sourceOffline") || [],
       ...this.setting("sourceScanStatus"),
     };
   }
@@ -1415,7 +1484,7 @@ export class Library {
       const files = folders.map(({ path }) => ({ path, role: "music" }));
       if (updateXml) files.push({ path: linked.path, role: "xml" });
       if (!files.length) return null;
-      review = await this.prepare(files);
+      review = await this.prepare(files, { automatic: true });
       const current = this.sourceSync();
       if (this.job.busy || this.job.paused ||
         folders.some(({ id }) => !current.folders.some((folder) => folder.id === id && folder.auto)) ||
@@ -1425,13 +1494,20 @@ export class Library {
       const selection = [];
       const batch = this.pending.get(review.token);
       const excluded = new Set(current.folders.flatMap((folder) => folder.excluded || []));
+      const offline = new Set(current.offline);
+      for (const { old, missing } of batch.entries) {
+        if (!old) continue;
+        if (missing) offline.add(old);
+        else offline.delete(old);
+      }
+      if (JSON.stringify([...offline]) !== JSON.stringify(current.offline)) this.setting("sourceOffline", [...offline]);
       batch.entries.forEach((track, index) => {
-        if (!track.missing && (track.meta.rekordbox || !track.old && !excluded.has(trackPathKey(track.path))))
+        if (!track.missing && !track.unstable && (track.meta.rekordbox || !track.old && !excluded.has(trackPathKey(track.path))))
           selection.push(index);
       });
       const lastError = review.errors[0];
-      this.setting("sourceScanStatus", { checked: Date.now(), error: lastError });
-      if (updateXml) this.lastAutomaticXml = version;
+      this.setting("sourceScanStatus", { checked: Date.now(), error: lastError, waiting: batch.entries.filter((track) => track.unstable).length });
+      if (updateXml && !review.errors.length && !batch.entries.some((track) => track.unstable)) this.lastAutomaticXml = version;
       if (!selection.length) return null;
       this.start({
         token: review.token,
@@ -1464,6 +1540,36 @@ export class Library {
     const linked = this.setting("rekordboxXml");
     if (!linked) throw Error("Import a Rekordbox XML file first.");
     return this.prepare([{ path: linked.path, role: "xml" }]);
+  }
+  async relocate({ id, token }) {
+    const track = this.get(id);
+    if (!track.path || track.demo || existsSync(track.path)) throw Error("Select a track with an offline file.");
+    const batch = this.pending.get(token);
+    const [candidate] = batch?.entries || [];
+    if (!candidate || batch.entries.length !== 1 || batch.folders?.length || batch.xml?.length ||
+        candidate.missing || candidate.old || !audioFile.test(candidate.path))
+      throw Error("Select one audio file that is not already in the library.");
+    const { path } = candidate;
+    const before = await stat(path);
+    const { stdout } = await runProcess("ffprobe", [
+      "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats,
+      "-select_streams", "a:0", "-show_entries", "stream=codec_name,sample_rate:format=duration",
+      "-of", "json", path,
+    ], { timeout: 12_000 });
+    const { format, streams } = JSON.parse(stdout);
+    if (!streams?.[0]?.codec_name || !Number.isFinite(Number(format?.duration)) ||
+        Math.abs(Number(format.duration) - track.duration) > 2)
+      throw Error("The selected file has a different duration or no audio. Select the same recording.");
+    if (audioStamp(before) !== audioStamp(await stat(path))) throw Error("The file changed. Select it again.");
+    return this.atomic(() => {
+      if (this.get(id).path !== track.path || existsSync(track.path) || this.committedPaths().has(trackPathKey(path)))
+        throw Error("The file locations changed. Refresh the library and try again.");
+      const moved = this.get(id);
+      this.save({ ...moved, path, codec: streams[0].codec_name, sampleRate: streams[0].sample_rate });
+      this.setting("sourceOffline", this.sourceSync().offline.filter((old) => old !== id));
+      this.pending.delete(token);
+      return { relocated: true };
+    });
   }
   cover(id) {
     return join(this.dir, "covers", id + ".jpg");

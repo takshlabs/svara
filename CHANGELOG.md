@@ -13,6 +13,9 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 - Organize match controls, set membership, and view status in responsive panels.
 - Link imported folders in Sources and turn on automatic imports or updates from a linked Rekordbox XML export.
 - Keep the workspace readable during a drag. Highlight drop targets and support touch reordering in playlists and the queue.
+- Edit transition cues, fade length, and targets on the waveform or with keyboard controls. Use seconds when a beat grid is unavailable.
+- Keep offline tracks and their edits. Review import differences and locate a replacement file.
+- Undo set order changes, list deletion, and clearing filters.
 
 ## [0.9.0] - 2026-12-31
 

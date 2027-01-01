@@ -32,3 +32,26 @@
 .shell:has(main .workspace > .basket) .batch-bar {
   bottom: calc(var(--dock-clearance, 120px) + 128px + 8px);
 }
+
+.batch-drag-image {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  background: var(--side);
+  color: var(--white);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-style] .shell [data-drop-edge="before"] {
+  outline: none;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+:root[data-style] .shell [data-drop-edge="after"] {
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.batch-inspector { display: flex; flex-wrap: wrap; gap: 8px; }

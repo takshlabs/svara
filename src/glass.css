@@ -289,8 +289,7 @@ dialog::backdrop {
   box-shadow: var(--lens);
 }
 .vinyl-signal,
-.wave,
-.mix-tape {
+.wave {
   border-radius: 10px;
   background: #08071566;
 }

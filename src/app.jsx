@@ -92,6 +92,7 @@ import "./basket.css";
 import "./precision.css";
 import "./workspace-polish.css";
 import "./drawers.css";
+import "./transition-preview.css";
 import { WorkspaceTools } from "./workspace.jsx";
 import { parseQuery, inRange } from "./workspace.mjs";
 import "./commands.css";
@@ -173,6 +174,8 @@ function App() {
     return () => window.removeEventListener("resize", resize);
   }, []);
   const [undo, setUndo] = useState(null);
+  const workspaceHistory = useRef([]);
+  const restoringEdit = useRef(false);
   const [graphSeed, setGraphSeed] = useState(null);
   const [explorePanel, setExplorePanel] = useState(false);
   const [library, setLibrary] = useState({ tracks: [], lists: [], recent: [] }),
@@ -314,7 +317,8 @@ function App() {
     if (account.sync?.last) void reload();
   }, [account.sync?.last]);
   function denied(t) {
-    if (t?.away) notify("This track is not on this computer. Add the file to play it.");
+    if (t?.offline) notify("Audio file offline. Reconnect the drive or locate the file.");
+    else if (t?.away) notify("This track is not on this computer. Add the file to play it.");
     else return false;
     return true;
   }
@@ -363,7 +367,13 @@ function App() {
         }
         const { job: next, sourceSync, rekordbox: status } = await api("source-scan");
         if (!active) return;
-        setLibrary((current) => ({ ...current, sourceSync }));
+        setLibrary((current) => {
+          const offline = new Set(sourceSync.offline);
+          const changed = current.tracks.some((track) => !!track.offline !== offline.has(track.id));
+          const tracks = changed ? current.tracks.map((track) =>
+            !!track.offline === offline.has(track.id) ? track : { ...track, offline: offline.has(track.id) }) : current.tracks;
+          return { ...current, sourceSync, tracks };
+        });
         setRekordbox(status);
         if (next) setJob(next);
       } catch {
@@ -657,7 +667,9 @@ function App() {
   }
   const change = async (payload) => {
     await pendingSaves.current;
+    const removed = payload.action === "delete" ? lists.find((item) => item.id === payload.id) : null;
     await api("change", payload);
+    if (removed) recordWorkspaceEdit(() => change({ action: "restore-deleted-list", id: removed.id }), "List deleted");
     await reload();
     if (!exploring || payload.action === "remove") setChecks([]);
   };
@@ -696,13 +708,54 @@ function App() {
     changeBasket("add", ids, (old) => [...new Set([...old, ...ids])]);
   const removeFromBasket = (ids) =>
     changeBasket("remove", ids, (old) => old.filter((id) => !ids.includes(id)));
+  function recordWorkspaceEdit(run, label, id) {
+    const entry = { run, label, id };
+    workspaceHistory.current = [...workspaceHistory.current.slice(-19), entry];
+    if (id) setUndo(entry);
+    notify(label, { label: "Undo", run: () => undoWorkspaceEdit(entry) });
+  }
+  async function undoWorkspaceEdit(entry = workspaceHistory.current.at(-1)) {
+    if (!entry || restoringEdit.current || !workspaceHistory.current.includes(entry)) return;
+    restoringEdit.current = true;
+    try {
+      await entry.run();
+      workspaceHistory.current = workspaceHistory.current.filter((item) => item !== entry);
+      setUndo(workspaceHistory.current.findLast((item) => item.id === list?.id) ?? null);
+      notify("Change undone.");
+    } catch (error) {
+      notify(error.message, { label: "Undo", run: () => undoWorkspaceEdit(entry) });
+    } finally {
+      restoringEdit.current = false;
+    }
+  }
+  function clearFilters() {
+    const before = { search, filters };
+    if (!search && !Object.keys(filters).length) return;
+    setSearch("");
+    setFilters({});
+    recordWorkspaceEdit(() => { setSearch(before.search); setFilters(before.filters); }, "Filters cleared");
+  }
   const saveList = async (next) => {
-    await change({ action: "save", list: next });
-    setUndo(list && list.id === next.id ? list : null);
+    const before = lists.find((item) => item.id === next.id);
+    setLibrary((lib) => ({
+      ...lib,
+      lists: lib.lists.some((item) => item.id === next.id)
+        ? lib.lists.map((item) => item.id === next.id ? next : item)
+        : [...lib.lists, next],
+    }));
+    const write = pendingSaves.current.then(() => api("change", { action: "save", list: next }));
+    const queued = pendingSaves.current = write.catch(() => {});
+    try {
+      await write;
+      if (before) recordWorkspaceEdit(() => change({ action: "save", list: before }), "List updated", before.id);
+      if (!exploring) setChecks([]);
+    } finally {
+      if (pendingSaves.current === queued) await reload();
+    }
   };
   function load(t) {
     const a = audio.current;
-    if (t?.away) {
+    if (t?.offline || t?.away) {
       if (!a.paused && a.dataset.id === t?.id && account.signedIn) return;
       a.pause();
       setPlaying(false);
@@ -713,10 +766,11 @@ function App() {
       a.load();
       return;
     }
-    if (a.dataset.id === t?.id) return;
+    if (a.dataset.id === t?.id && a.dataset.file === (t?.path ?? "")) return;
     a.pause();
     setPlaying(false);
     a.dataset.id = t?.id || "";
+    a.dataset.file = t?.path ?? "";
     a.dataset.auto = "false";
     pendingSeek.current = null;
     if (t) {
@@ -740,12 +794,12 @@ function App() {
     if (nativeFallback.current && !macTransport) {
       const { id, seconds, resume } = nativeFallback.current;
       nativeFallback.current = null;
-      if (selected?.id === id && !selected.away) {
+      if (selected?.id === id && !selected.away && !selected.offline) {
         positionAudio(seconds);
         if (resume) play(selected);
       }
     }
-  }, [selected?.id, selected?.away, library.setupPending, setupImport, startupOpen, account.signedIn, account.loading, macTransport]);
+  }, [selected?.id, selected?.away, selected?.offline, selected?.path, library.setupPending, setupImport, startupOpen, account.signedIn, account.loading, macTransport]);
   const play = (t) => {
     if (denied(t)) return;
     const a = audio.current;
@@ -821,8 +875,14 @@ function App() {
     };
   });
   function queueNext(ids) {
-    const next = [...new Set(ids)].filter(id => byId.has(id));
-    if (!next.length) return;
+    const next = [...new Set(ids)].filter((id) => {
+      const track = byId.get(id);
+      return track && !track.offline && !track.away;
+    });
+    if (!next.length) {
+      if (ids.length) notify("The selected audio is unavailable.");
+      return;
+    }
     const added = new Set(next);
     setQueueIds((current) => [
       ...next,
@@ -839,10 +899,21 @@ function App() {
     select(track, auto, queueIds === null ? queuePosition + 1 + index : undefined);
   }
   function step(dir, auto = true, followQueue = true) {
-    if (followQueue && dir > 0 && queueIds !== null && queueTracks.length) return playQueued(0, auto);
+    if (followQueue && dir > 0 && queueIds !== null && queueTracks.length) {
+      const next = auto ? queueTracks.findIndex((track) => !track.offline && !track.away) : 0;
+      return playQueued(next, auto);
+    }
     const q = rows.length ? rows : tracks;
     const i = position(q);
-    const j = i < 0 ? 0 : (i + dir + q.length) % q.length;
+    let j = i < 0 ? 0 : (i + dir + q.length) % q.length;
+    if (auto) {
+      let remaining = q.length;
+      while (remaining && (q[j].offline || q[j].away)) {
+        j = (j + dir + q.length) % q.length;
+        remaining--;
+      }
+      if (!remaining) return;
+    }
     if (q[j] === selected && selected) positionAudio(0);
     select(q[j], auto, j);
   }
@@ -967,6 +1038,7 @@ function App() {
       setBusy("");
     }
   }
+  const pendingMixDraft = useRef(Promise.resolve());
   const store = {
     bitmap, setBitmap, openTrackMenu, theme,
     account, setAccount, refreshAccount, reloadLibrary: reload, requestWaveform, macTransport,
@@ -990,9 +1062,23 @@ function App() {
         });
       } else notify("Library restored.");
     },
+    saveMixDraft: (data) => {
+      const next = pendingMixDraft.current.then(async () => {
+        const key = JSON.stringify([data.from, data.to]);
+        await api("mix-draft", data);
+        setLibrary((lib) => ({ ...lib, mixDrafts: { ...lib.mixDrafts, [key]: data.options } }));
+      });
+      pendingMixDraft.current = next.catch(() => {});
+      return next;
+    },
     saveMix: async (data) => {
+      await pendingMixDraft.current;
       const mixes = await api("save-mix", data);
-      setLibrary((lib) => ({ ...lib, mixes }));
+      setLibrary((lib) => {
+        const mixDrafts = { ...lib.mixDrafts };
+        delete mixDrafts[JSON.stringify([data.from, data.to])];
+        return { ...lib, mixes, mixDrafts };
+      });
     },
     setMatchFork: (fork) => {
       setLibrary((lib) => ({
@@ -1066,6 +1152,18 @@ function App() {
     changeCues: (t, cues, label) => changeTrack(t, { cues }, label),
     changeGrid: (t, beatGrid, label) => changeTrack(t, { beatGrid }, label),
     undoTrackEdit,
+    undoWorkspaceEdit,
+    canUndoWorkspaceEdit: () => !!workspaceHistory.current.length,
+    clearFilters,
+    relocateTrack: async (track) => {
+      try {
+        const file = await api("pick", { mode: "files" });
+        if (!file?.token) return;
+        await api("relocate", { id: track.id, token: file.token });
+        await reload();
+        notify("Audio file reconnected.");
+      } catch (error) { notify(error.message); }
+    },
     canUndoTrackEdit: () => trackHistory.current.length > 0,
     gridOpen,
     setGridOpen,
@@ -1309,10 +1407,7 @@ function App() {
               )}
               {undo && list && !flow && undo.id === list.id && (
                 <Button
-                  onClick={async () => {
-                    await change({ action: "save", list: undo });
-                    setUndo(null);
-                  }}
+                  onClick={() => undoWorkspaceEdit(undo)}
                 >
                   Undo
                 </Button>
@@ -1778,10 +1873,7 @@ function App() {
                   : "No matching tracks."}
                 {tracks.length && (search || numFilters) ? (
                   <Button
-                    onClick={() => {
-                      setSearch("");
-                      setFilters({});
-                    }}
+                    onClick={clearFilters}
                   >
                     Clear filters
                   </Button>

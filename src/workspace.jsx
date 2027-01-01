@@ -235,6 +235,8 @@ export function WorkspaceTools({
     updateLook,
     undoTrackEdit,
     canUndoTrackEdit,
+    undoWorkspaceEdit,
+    canUndoWorkspaceEdit,
     gridOpen,
     setGridOpen,
     addToBasket,
@@ -351,8 +353,8 @@ export function WorkspaceTools({
       setMenu({ x: e.clientX, y: e.clientY, track, playlist });
     }
     function key(e) {
-      if (e.key === "Escape" && palette) setPalette(false);
       if (modal || e.defaultPrevented || e.isComposing || e.altKey) return;
+      if (e.key === "Escape" && palette && !commandMode) setPalette(false);
       const cmd = e.metaKey || e.ctrlKey;
       if (cmd) {
         if (e.code === "KeyK" || e.key.toLowerCase()==="k") {
@@ -377,13 +379,14 @@ export function WorkspaceTools({
         } else if (
           e.code === "KeyZ" &&
           !e.shiftKey &&
-          canUndoTrackEdit() &&
+          (canUndoWorkspaceEdit() || canUndoTrackEdit()) &&
           // A Flow keeps its own undo.
           !document.querySelector(".flow-board") &&
           !e.target.closest("input,select,textarea,[contenteditable=true]")
         ) {
           e.preventDefault();
-          undoTrackEdit();
+          if (canUndoWorkspaceEdit()) undoWorkspaceEdit();
+          else undoTrackEdit();
         }
         return;
       }

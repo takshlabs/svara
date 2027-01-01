@@ -93,6 +93,8 @@ export function transitionPlan(
   b,
   {
     bars = 8,
+    fadeSeconds,
+    tailSeconds,
     sync = true,
     startA,
     startB,
@@ -112,22 +114,22 @@ export function transitionPlan(
   const hintA =
     startA ?? nearestNamedCue(a, ["mix out", "outro"]) ?? a.duration;
   const aBar = bar(gridAt(a, hintA) || { bpm: a.bpm });
-  const limit = Math.max(0, a.duration - bars * aBar);
+  const limit = Math.max(0, a.duration - (fadeSeconds ?? bars * aBar));
   const autoA = Math.max(0, Math.min(hintA, limit));
   const snap = (track, time) => {
     const point = positionOnGrid(track, time, true);
     return point === time ? positionOnGrid(track, time, true, "after") : point;
   };
+  const gridMode = !!gridAt(a, autoA) && !!gridAt(b, startB ?? drop?.time ?? 0);
+  const snapCues = sync && gridMode;
   const out =
     startA === undefined
-      ? positionOnGrid(a, autoA, true, "before")
-      : sync
-        ? snap(a, startA)
-        : startA;
+      ? gridMode ? positionOnGrid(a, autoA, true, "before") : autoA
+      : snapCues ? snap(a, startA) : startA;
   const ga = gridAt(a, out);
   const beat = 60 / (ga?.bpm || a.bpm || 120);
   const barA = beat * (parseInt(ga?.meter) || 4);
-  const desired = Math.min(80, bars * barA);
+  const desired = Math.min(80, fadeSeconds ?? bars * barA);
   const intro =
     nearestNamedCue(b, ["intro", "mix in"]) ?? gridAt(b, 0)?.time ?? 0;
   const hintB = startB ?? drop?.time ?? intro;
@@ -142,7 +144,7 @@ export function transitionPlan(
     ? Math.max(0, drop.time - overlap * rate)
     : Math.max(0, intro);
   const downbeat =
-    startB === undefined ? snap(b, autoB) : sync ? snap(b, startB) : startB;
+    startB === undefined ? (gridMode ? snap(b, autoB) : autoB) : (snapCues ? snap(b, startB) : startB);
   const incoming = Math.max(0, Math.min(b.duration, downbeat + nudge / 1000));
   const gb = gridAt(b, downbeat);
   const { factor, shift } = tempoChange(ga?.bpm, gb?.bpm);
@@ -169,6 +171,8 @@ export function transitionPlan(
     return {
       ...transitionPlan(a, b, {
         bars,
+        fadeSeconds,
+        tailSeconds,
         sync: false,
         startA,
         startB,
@@ -187,7 +191,7 @@ export function transitionPlan(
   const duration = Math.max(0, Math.min(overlap, available));
   const lead = Math.min(out, 2 * barA, 8);
   let dropAt = drop ? (drop.time - incoming) / speed : null;
-  const after = tail * barA;
+  const after = tailSeconds ?? tail * barA;
   const continuousEnd = Math.min(
     available,
     Math.max(duration, dropAt ?? 0) + after,
@@ -210,7 +214,10 @@ export function transitionPlan(
   return {
     out,
     incoming,
+    downbeat,
     duration,
+    desired,
+    after,
     bass,
     speed,
     canSync,

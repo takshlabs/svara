@@ -523,7 +523,7 @@ const server = http.createServer(async (req, res) => {
       return send({ token });
     }
     const b = await body(req);
-    if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/refresh-collection", "/audio-profiles"].includes(p))
+    if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/mix-draft", "/relocate", "/refresh-collection", "/audio-profiles"].includes(p))
       throw Error("Wait for the library restore to finish.");
     if (p.startsWith("/account/") && !account.enabled) {
       res.statusCode = 404;
@@ -624,6 +624,8 @@ const server = http.createServer(async (req, res) => {
         await account.signOut();
         startSync();
         return send(accountInfo());
+      case "/mix-draft":
+        return send(library.saveMixDraft(b));
       case "/save-mix":
         return send(library.saveMix(b));
       case "/transition":
@@ -651,6 +653,8 @@ const server = http.createServer(async (req, res) => {
           })),
         );
       }
+      case "/relocate":
+        return send(await library.relocate(b));
       case "/source-sync":
         return send(library.setSourceSync(b));
       case "/source-review":

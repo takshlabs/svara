@@ -561,6 +561,7 @@ function Candidate({ t, m, full }) {
     shift == null
       ? null
       : (shift > 0 ? "+" : "") + +(100 * shift).toFixed(1) + "%";
+  const unavailable = m.offline || m.away;
   const preview = () => setModal({ type: "preview", a: t, b: m });
   return (
     <div
@@ -582,6 +583,7 @@ function Candidate({ t, m, full }) {
     >
       <button
         className="audition"
+        disabled={unavailable}
         aria-label={"Audition " + m.title}
         onClick={(e) => {
           e.stopPropagation();
@@ -604,7 +606,7 @@ function Candidate({ t, m, full }) {
           </em>
         </div>
         <div>
-          <span title={m.artist}>{m.artist}</span>
+          <span title={m.artist}>{unavailable ? "Audio unavailable · " : ""}{m.artist}</span>
           <small
             data-tone={
               Math.abs(shift) > 0.03
@@ -625,6 +627,7 @@ function Candidate({ t, m, full }) {
       <div className="match-actions" onClick={(e) => e.stopPropagation()}>
         <Button
           label={"Queue " + m.title + " next"}
+          disabled={unavailable}
           icon={Plus}
           size={14}
           onClick={() => queueNext([m.id])}
@@ -669,7 +672,7 @@ function MixNext({ t, matches, filter }) {
   );
 }
 function Footer({ t }) {
-  const { library, go, setModal, notify } = useApp();
+  const { library, go, setModal, notify, relocateTrack } = useApp();
   const membership = useRef(null);
   const lists = useMemo(
     () => library.lists.filter((list) => list.flow
@@ -705,7 +708,9 @@ function Footer({ t }) {
           setModal({ type: "add", anchor: event.currentTarget, ids: [t.id] });
         }}
       >Add</Button>
-      {!t.demo && !t.away && <Button
+      {t.offline && library.picker && <Button icon={FolderOpen} label="Relocate audio file"
+        onClick={() => relocateTrack(t)} />}
+      {!t.demo && !t.away && !t.offline && <Button
         label={revealLabel}
         icon={FolderOpen}
         size={15}
@@ -943,6 +948,11 @@ function Analysis({ t }) {
 export function Inspector({ trigger }) {
   const {
     selected,
+    checks,
+    setChecks,
+    setModal,
+    queueNext,
+    addToBasket,
     byId,
     tracks,
     rows,
@@ -968,13 +978,28 @@ export function Inspector({ trigger }) {
   const matches = useRankedMatches(
     t,
     tracks,
-    tab === "Overview" || tab === "Matches",
+    checks.length < 2 && (tab === "Overview" || tab === "Matches"),
   );
   const index = useMemo(
     () => rows.findIndex((row) => row.id === t?.id),
     [rows, t?.id],
   );
   useEffect(() => setFilter(""), [t?.id]);
+  if (checks.length > 1) return (
+    <aside id="track-details" aria-label="Track details" className="inspector" style={{ "--detail": theme.width + "px" }}>
+      <ResizeHandle />
+      <div className="track-utils">
+        <strong>{checks.length} tracks selected</strong>
+        <Button icon={X} label="Close details" onClick={() => setPanel(false)} />
+      </div>
+      <div className="details batch-inspector">
+        <Button onClick={() => queueNext(checks)}>Play Next</Button>
+        <Button icon={Plus} onClick={(event) => setModal({ type: "add", anchor: event.currentTarget, ids: checks })}>Add to set</Button>
+        <Button onClick={() => addToBasket(checks)}>Add to basket</Button>
+        <Button onClick={() => setChecks([])}>Clear selection</Button>
+      </div>
+    </aside>
+  );
   if (!t) return null;
   const active = t.id === selected?.id;
   function step(dir) {
@@ -1080,17 +1105,18 @@ export function Inspector({ trigger }) {
           <>
             <Hero t={t} colors={colors} onLoad={onLoad} />
             <Harmonic t={t} filter={filter} setFilter={setFilter} />
-            <Ribbon t={t} active={active && !readOnly && !t.away} />
+            <Ribbon t={t} active={active && !readOnly && !t.away && !t.offline} />
             <MixNext key={filter} t={t} matches={matches} filter={filter} />
             {t.notes && <p className="notes">{t.notes}</p>}
             {t.away && <p className="minor">Add the file to play it.</p>}
+            {t.offline && <p className="minor">Audio is offline. Reconnect the drive or locate the file.</p>}
             {t.tempoVariable && <p className="minor">Variable tempo</p>}
             {t.estimatedGenre && <p className="minor">Estimated genre</p>}
           </>
         ) : tab === "Analysis" ? (
           <Analysis t={t} />
         ) : tab === "Cues" ? (
-          <CuePanel t={t} active={active && !readOnly && !t.away} />
+          <CuePanel t={t} active={active && !readOnly && !t.away && !t.offline} />
         ) : (
           <MatchList t={t} matches={matches} />
         )}

@@ -186,6 +186,30 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
   const [size, setSize] = useState({ w: 600, h: 440 });
   const stage = useRef(null);
   const gesture = useRef(null);
+  const cancelledPointer = useRef(null);
+  useLayoutEffect(() => {
+    function cancel(event) {
+      const active = gesture.current;
+      if (!active || (event.type === "keydown" && event.key !== "Escape")) return;
+      if (event.type === "keydown") event.preventDefault();
+      gesture.current = null;
+      cancelledPointer.current = active.id;
+      if (stage.current?.hasPointerCapture(active.id)) stage.current.releasePointerCapture(active.id);
+      setTarget(null);
+      setLinking(null);
+      setDrag(null);
+      setCamera(active.view);
+    }
+    const finishDrop = ({ detail }) => { if (!detail.active) setTarget(null); };
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", cancel, true);
+    window.addEventListener("srava-drag", finishDrop);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", cancel, true);
+      window.removeEventListener("srava-drag", finishDrop);
+    };
+  }, []);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
       setSize({ w: entry.contentRect.width, h: entry.contentRect.height }),
@@ -384,6 +408,7 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
 
   function start(e) {
     if (e.button !== 0 || gesture.current) return;
+    cancelledPointer.current = null;
     const handle = e.target.closest(".flow-handle");
     if (e.target.closest("button") && !handle) return;
     const key = e.target.closest("[data-node]")?.dataset.node;
@@ -401,7 +426,7 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
   }
   function motion(e) {
     // After a drag and drop, WebKit can report the next press as a move.
-    if (!gesture.current && e.button === 0) return start(e);
+    if (!gesture.current && e.button === 0 && (e.buttons & 1) && cancelledPointer.current !== e.pointerId) return start(e);
     const g = gesture.current;
     if (linking && (!g || g.type === "link")) {
       setLinking({ ...linking, ...world(e.clientX, e.clientY) });
@@ -486,6 +511,7 @@ export function FlowView({ list, open, setOpen, arrangeRef }) {
     stage.current.focus({ preventScroll: true });
   }
   function keys(e) {
+    if (e.defaultPrevented) return;
     if (e.key === "Escape" && (linking || picked.length || chosen)) {
       e.preventDefault();
       setLinking(null);

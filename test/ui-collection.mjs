@@ -153,15 +153,15 @@ try {
   await page.locator(".quick-match .mini").first().click();
   await page.waitForFunction(
     () =>
-      document.querySelector(".mix-wave path")?.getAttribute("d").length > 100,
+      document.querySelector(".transition-lanes-inner > svg path")?.getAttribute("d").length > 100,
   );
   await button("Play crossfade").click();
   await page.waitForFunction(
-    () => document.querySelector("dialog progress").value > 0.1,
+    () => document.querySelector("dialog .transition-seek").valueAsNumber > 0.1,
   );
   await button("Jump to target").click();
   await page.screenshot({ path: join(dest, "transition.png") });
-  await button("Stop").click();
+  await button("Pause preview").click();
   await button("Close").click();
   await page.locator(".trackrow .col-signal").nth(1).click();
   await page.waitForFunction(
@@ -230,10 +230,10 @@ try {
     await button("Preview transition to Echoes 2").click();
     const plan = transitionPlan(...latePair, { startB: 32 });
     assert.ok(plan.skip && plan.canSync);
-    await page.getByText(/preview skips/).waitFor();
+    await page.getByText(/B skips/).waitFor();
     await page.waitForFunction(
       () =>
-        document.querySelector(".mix-wave path")?.getAttribute("d").length >
+        document.querySelector(".transition-lanes-inner > svg path")?.getAttribute("d").length >
         100,
     );
     for (const [width, height] of [
@@ -264,13 +264,13 @@ try {
       });
     }
     await button("Jump to target").click();
-    await button("Resume").click();
+    await button("Resume preview").click();
     await page.waitForFunction(
-      (t) => document.querySelector("dialog progress")?.value > t,
+      (t) => document.querySelector("dialog .transition-seek")?.valueAsNumber > t,
       plan.lead + plan.dropAt + 0.25,
       { timeout: 12000 },
     );
-    await button("Stop").click();
+    await button("Pause preview").click();
     await button("Close").click();
   }
   assert.deepEqual(errors, []);

@@ -73,7 +73,7 @@ export function PlaylistTree({ lists, active }) {
 
 export function Collection({ search = "" }) {
   const {
-    library, refresh, job, focusFolder, setModal, setSearch, rekordbox,
+    library, refresh, job, focusFolder, setModal, setSearch, rekordbox, change: changeLibrary,
     setSourceSync, reviewSource, reviewRekordbox, review, busy,
   } = useApp();
   const [showAll, setShowAll] = useState(false);
@@ -112,6 +112,7 @@ export function Collection({ search = "" }) {
       <section className="source-console" aria-label="Source activity">
         <div>
           <h2>Import and sync</h2>
+          <p>Srāva reads source folders and exports without changing them.</p>
           <p role="status">
             {job.paused ? "Import paused"
               : job.busy ? (job.total ? `Importing ${job.done} of ${job.total}` : "Checking sources…")
@@ -119,6 +120,8 @@ export function Collection({ search = "" }) {
               : "Automatic sync only runs for sources you enable."}
           </p>
           {sources.error && <p className="source-warning">{sources.error}</p>}
+          {!!sources.offline?.length && <p className="source-warning">{sources.offline.length} {sources.offline.length === 1 ? "track" : "tracks"} offline. Track edits and set positions are kept.</p>}
+          {!!sources.waiting && <p>{sources.waiting} files are still changing. Srāva will check again.</p>}
         </div>
         <Button icon={FolderOpen} disabled={locked} onClick={() => setModal({ type: "import" })}>
           Import music
@@ -174,6 +177,8 @@ export function Collection({ search = "" }) {
               <Button icon={FileMusic} disabled={locked || rekordbox.missing} onClick={() => reviewRekordbox()}>
                 Review export
               </Button>
+              {rekordbox.changed && <Button disabled={locked} onClick={() =>
+                changeLibrary({ action: "dismiss-rekordbox" })}>Ignore this export update</Button>}
             </div>
           </> : c?.xml ? <>
             <p className="path">{c.xml.split(/[\\/]/).at(-1)}</p>

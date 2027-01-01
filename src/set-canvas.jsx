@@ -103,6 +103,23 @@ export function SetCanvas({ list, open, setOpen }) {
   const stage = useRef(null);
   const gesture = useRef(null);
   useLayoutEffect(() => {
+    function cancel(event) {
+      const active = gesture.current;
+      if (!active || (event.type === "keydown" && event.key !== "Escape")) return;
+      if (event.type === "keydown") event.preventDefault();
+      gesture.current = null;
+      if (stage.current?.hasPointerCapture(active.id)) stage.current.releasePointerCapture(active.id);
+      setDrag(null);
+      setCamera(active.view);
+    }
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", cancel, true);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", cancel, true);
+    };
+  }, []);
+  useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
       setSize({ w: entry.contentRect.width, h: entry.contentRect.height }),
     );

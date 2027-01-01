@@ -373,7 +373,6 @@
       .suggestions,
       .wave,
       .vinyl-signal,
-      .mix-tape,
       .check input[type="checkbox"]
     ) {
     background: var(--deck);

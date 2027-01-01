@@ -792,9 +792,10 @@ function SetTimeline({ tracks, chapters, selectChapter }) {
   );
 }
 export function SetView({ list }) {
-  const { byId, saveList, setModal, select, toggle, selected, library, notify } =
+  const { byId, saveList, setModal, select, toggle, selected, library, notify, checks, setChecks } =
     useApp();
   const [index, setIndex] = useState(0);
+  const anchor = useRef(null);
   const touchReorder = useTouchReorder(move);
   const ci = Math.min(index, list.chapters.length - 1);
   const chapters = list.chapters,
@@ -815,6 +816,33 @@ export function SetView({ list }) {
     const ids = c.ids.slice();
     ids.splice(to, 0, ...ids.splice(from, 1));
     update({ ids });
+  }
+  function reorder(from, index) {
+    const group = new Set(from.ids);
+    const target = c.ids[index];
+    if (group.has(target)) return;
+    const ids = c.ids.filter((id) => !group.has(id));
+    const to = ids.indexOf(target) + (index > from.index ? 1 : 0);
+    ids.splice(to, 0, ...c.ids.filter((id) => group.has(id)));
+    update({ ids });
+  }
+  const selectedRows = c.ids.filter((id) => checks.includes(id));
+  const selectedStart = c.ids.indexOf(selectedRows[0]);
+  const selectedEnd = c.ids.indexOf(selectedRows.at(-1));
+  function choose(event, track, row) {
+    if (event.shiftKey && anchor.current !== null) {
+      const first = Math.min(row, anchor.current);
+      const last = Math.max(row, anchor.current);
+      setChecks([...new Set([...checks, ...c.ids.slice(first, last + 1)])]);
+      return;
+    }
+    anchor.current = row;
+    if (event.metaKey || event.ctrlKey) {
+      setChecks(checks.includes(track.id) ? checks.filter((id) => id !== track.id) : [...checks, track.id]);
+    } else {
+      setChecks([]);
+      select(track);
+    }
   }
   function add(...added) {
     const fresh = added.filter((id) => byId.has(id) && !used.has(id));
@@ -837,7 +865,7 @@ export function SetView({ list }) {
             <button
               className={i === ci ? "active" : ""}
               key={i}
-              onClick={() => setIndex(i)}
+              onClick={() => { setIndex(i); setChecks([]); anchor.current = null; }}
             >
               {ch.name} · {ch.ids.length}
             </button>
@@ -858,6 +886,12 @@ export function SetView({ list }) {
             {total(c.ids.map((id) => byId.get(id)).filter(Boolean))}
           </small>
           <span className="spacer" />
+          {selectedRows.length > 1 && <>
+            <Button icon={ArrowUp} label="Move selected tracks up" disabled={selectedStart < 1}
+              onClick={() => reorder({ ids: selectedRows, index: selectedStart }, selectedStart - 1)} />
+            <Button icon={ArrowDown} label="Move selected tracks down" disabled={selectedEnd >= c.ids.length - 1}
+              onClick={() => reorder({ ids: selectedRows, index: selectedStart }, selectedEnd + 1)} />
+          </>}
           <label>
             Target energy{" "}
             <SelectMenu
@@ -883,7 +917,7 @@ export function SetView({ list }) {
         <div
           className="sequence"
           data-drop-zone="list"
-          data-reorder-list
+          data-reorder-list={list.id + ":" + ci}
           onDragOver={(event) => {
             if (!hasTracks(event)) return;
             event.preventDefault();
@@ -895,7 +929,7 @@ export function SetView({ list }) {
             noteDrop("list");
             const from = sequenceFrom(list.id, ci);
             const row = event.target.closest("[data-reorder-index]");
-            if (from) move(c.ids.indexOf(from), row ? Number(row.dataset.reorderIndex) : c.ids.length - 1);
+            if (from) reorder(from, row ? Number(row.dataset.reorderIndex) : c.ids.length - 1);
             else if (!add(...droppedTracks(event))) notify("Already in this list.");
           }}
         >
@@ -912,11 +946,15 @@ export function SetView({ list }) {
             return (
               <div
                 key={id + i}
-                className={"mini " + (t === selected ? "highlight" : "")}
+                className={"mini " + (t === selected || checks.includes(id) ? "highlight" : "")}
                 data-reorder-index={i}
+                data-track-id={id}
                 draggable
-                onDragStart={(event) => dragTracks(event, [id], { list: list.id, chapter: ci, id })}
-                onClick={() => select(t)}
+                onDragStart={(event) => {
+                  const ids = checks.includes(id) ? c.ids.filter((track) => checks.includes(track)) : [id];
+                  dragTracks(event, ids, { list: list.id, chapter: ci, scope: list.id + ":" + ci, index: i, ids });
+                }}
+                onClick={(event) => choose(event, t, i)}
                 onDoubleClick={() => toggle(t)}
               >
                 <span className="reorder-grip" aria-hidden="true" {...touchReorder}>
@@ -937,7 +975,7 @@ export function SetView({ list }) {
                     ) : (
                       <Play size={12} />
                     )}
-                    <em>{match(prev, t).score}</em>
+                    <span className="sr-only">Preview transition</span>
                   </button>
                 )}
                 <KeyTag t={t} />

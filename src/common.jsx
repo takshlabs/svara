@@ -124,11 +124,18 @@ export function Fav({ t }) {
 // Keep the local payload available even when WebKit hides custom data types.
 let trackDrag = null;
 let dropTarget = null;
-function highlightDrop(target) {
+function markInsertion(row, edge) {
+  if (!row) return;
+  if (edge) row.setAttribute("data-drop-edge", edge);
+  else row.removeAttribute("data-drop-edge");
+}
+function highlightDrop(target, edge) {
   if (target === dropTarget) return;
   dropTarget?.removeAttribute("data-track-drop-active");
+  markInsertion(dropTarget, null);
   dropTarget = target;
   dropTarget?.setAttribute("data-track-drop-active", "");
+  markInsertion(target, edge);
 }
 function endTrackDrag() {
   if (!trackDrag) return;
@@ -141,8 +148,15 @@ function endTrackDrag() {
 window.addEventListener("dragstart", endTrackDrag, true);
 window.addEventListener("dragend", endTrackDrag, true);
 window.addEventListener("dragover", (event) => {
-  if (trackDrag) highlightDrop(event.defaultPrevented
-    ? event.target.closest?.("[data-drop-zone]") : null);
+  if (!trackDrag) return;
+  const zone = event.defaultPrevented ? event.target.closest?.("[data-drop-zone]") : null;
+  if (!zone) { highlightDrop(null); return; }
+  const sequence = trackDrag.sequence;
+  const row = event.target.closest?.("[data-reorder-index]");
+  if (!sequence || !row || zone.dataset.reorderList !== sequence.scope) { highlightDrop(zone); return; }
+  if (!sequence.ids.includes(row.dataset.trackId))
+    highlightDrop(row, Number(row.dataset.reorderIndex) > sequence.index ? "after" : "before");
+  else highlightDrop(null);
 });
 window.addEventListener("drop", () => {
   const current = trackDrag;
@@ -150,7 +164,12 @@ window.addEventListener("drop", () => {
 }, true);
 window.addEventListener("mousemove", (event) => { if (!event.buttons) endTrackDrag(); }, true);
 window.addEventListener("blur", endTrackDrag);
-window.addEventListener("keydown", (event) => { if (event.key === "Escape") endTrackDrag(); }, true);
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && trackDrag) {
+    event.preventDefault();
+    endTrackDrag();
+  }
+}, true);
 document.addEventListener("visibilitychange", () => { if (document.hidden) endTrackDrag(); });
 
 export function dragTracks(event, ids, sequence = null) {
@@ -160,6 +179,14 @@ export function dragTracks(event, ids, sequence = null) {
   }
   event.dataTransfer.setData("track", ids[0]);
   event.dataTransfer.effectAllowed = sequence ? "copyMove" : "copy";
+  if (ids.length > 1 && event.dataTransfer.setDragImage) {
+    const ghost = document.createElement("div");
+    ghost.className = "batch-drag-image";
+    ghost.textContent = ids.length + " tracks";
+    document.body.append(ghost);
+    event.dataTransfer.setDragImage(ghost, 16, 16);
+    setTimeout(() => ghost.remove());
+  }
   const from = sequence ? "sequence" : event.target.closest?.("[data-drop-zone]")?.dataset.dropZone;
   const current = { ids: [...ids], zone: null, sequence };
   trackDrag = current;
@@ -178,7 +205,7 @@ export const droppedTracks = (event) =>
 export const hasTracks = (event) => droppedTracks(event).length > 0;
 export const sequenceFrom = (list, chapter) => {
   const source = trackDrag?.sequence;
-  return source?.list === list && source.chapter === chapter ? source.id : null;
+  return source?.list === list && source.chapter === chapter ? source : null;
 };
 
 // Native HTML drag is for mouse and trackpad. A touch grip limits pointer capture
@@ -191,6 +218,7 @@ export function useTouchReorder(move) {
   };
   const clear = () => {
     gesture.current?.over?.removeAttribute("data-track-drop-active");
+    markInsertion(gesture.current?.over, null);
     gesture.current = null;
   };
   useLayoutEffect(() => clear, []);
@@ -211,8 +239,10 @@ export function useTouchReorder(move) {
       const over = target(event, current);
       if (over !== current.over) {
         current.over?.removeAttribute("data-track-drop-active");
+        markInsertion(current.over, null);
         current.over = over;
         over?.setAttribute("data-track-drop-active", "");
+        markInsertion(over, Number(over?.dataset.reorderIndex) > current.from ? "after" : "before");
       }
     },
     onPointerUp(event) {
@@ -256,13 +286,13 @@ export function Track({ t, children, truncationTooltip = false }) {
       <Art t={t} />
       <div className="names">
         <strong dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.title}>{t.title}</strong>
-        <small dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
+        <small dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.artist}>{t.offline ? "Audio offline · " : t.away && "Not on this device · "}{t.artist}</small>
       </div>
       {children}
     </>
   );
 }
-export function Modal({ title, children, wide = false, error }) {
+export function Modal({ title, children, wide = false, error, className = "", focusDialog = false, onKeyDown }) {
   const { setModal, modal, look } = useApp();
   const anchor = ["srava", "srava-light"].includes(look.style) && modal?.anchor;
   const ref = useRef();
@@ -271,6 +301,7 @@ export function Modal({ title, children, wide = false, error }) {
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
+    if (focusDialog) dialog.focus();
     // Preserve the native focus trap, Escape and backdrop dismissal.
     function place() {
       if (!anchor?.isConnected) return;
@@ -297,8 +328,10 @@ export function Modal({ title, children, wide = false, error }) {
   }, [anchor]);
   return (
     <dialog
-      className={wide ? "wide" : ""}
+      className={[wide ? "wide" : "", className].filter(Boolean).join(" ")}
       ref={ref}
+      tabIndex={focusDialog ? -1 : undefined}
+      onKeyDown={onKeyDown}
       aria-labelledby={heading}
       onCancel={() => setModal(null)}
       onPointerDown={(e) => {
