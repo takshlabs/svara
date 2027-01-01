@@ -825,3 +825,51 @@
   font-weight: 600;
   white-space: nowrap;
 }
+
+.track-status,
+.track-status-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
+  min-width: 0;
+}
+.track-status {
+  width: 100%;
+  justify-content: space-between;
+  color: var(--muted);
+  font: 11px var(--data-font);
+  font-variant-numeric: tabular-nums;
+}
+.track-status-summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.track-status-summary > span + span {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 12px;
+}
+.track-status b { color: var(--white); font-weight: 600; }
+.track-status > button {
+  color: var(--warning, var(--accent));
+  font: inherit;
+  min-height: 23px;
+  padding: 2px 0;
+  white-space: nowrap;
+}
+:root[data-polarity="light"] .track-status > button { color: var(--error, var(--white)); }
+.track-status > button:is(:hover, :focus-visible) { text-decoration: underline; }
+.status-tempo-bars {
+  display: inline-flex;
+  align-items: end;
+  gap: 2px;
+  height: 13px;
+}
+.status-tempo-bars > i {
+  width: 2px;
+  height: calc(2px + 11px * var(--level));
+  background: var(--accent);
+  opacity: calc(.22 + .78 * var(--level));
+}

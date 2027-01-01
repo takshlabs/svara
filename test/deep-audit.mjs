@@ -329,6 +329,7 @@ try {
   await button("Pause preview", dialog).waitFor();
   const seek = dialog.getByRole("slider", { name: "Seek transition" });
   for (const value of ["0.44", "2.34", "1.23", "3.9", "2.5"]) await seek.fill(value);
+  await page.waitForFunction(() => document.querySelector(".mix-wave input").valueAsNumber >= 2.5);
   await button("Pause preview", dialog).click();
   const stopped = Number(await seek.inputValue());
   assert.ok(stopped >= 2.5 && stopped < 6, `Unexpected preview clock ${stopped}`);

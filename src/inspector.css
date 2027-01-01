@@ -395,7 +395,7 @@
     flex-wrap: wrap;
     margin-top: 6px;
   }
-  & :is(.quick-tags, .match-filters, .jump-chips, .inspector-foot > div) button,
+  & :is(.quick-tags, .match-filters, .jump-chips) button,
   & .harmonic button {
     display: inline-flex;
     min-width: 0;
@@ -598,8 +598,7 @@
       .candidate-info span,
       .quick-tags span,
       .artist-filter,
-      .track-compact strong,
-      .inspector-foot > div button
+      .track-compact strong
     ) {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -659,27 +658,6 @@
     opacity: 1;
     transform: none;
     pointer-events: auto;
-  }
-  & .inspector-foot {
-    height: 34px;
-    border-top: 1px solid var(--edge);
-    border-bottom: 0;
-    gap: 4px;
-  }
-  & .inspector-foot > div {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    overflow: auto;
-    scrollbar-width: none;
-    flex: 1;
-    color: var(--muted);
-    font-size: 11px;
-  }
-  & .inspector-foot > div button {
-    display: block;
-    flex: none;
-    max-width: 85%;
   }
   & .signal-meter {
     display: block;
@@ -766,138 +744,186 @@
   right: min(calc(100vw - 88px), calc(var(--panel-width) + 18px));
 }
 
-/* Match controls, results, and track membership each have their own surface. */
+/* Compact readouts and shared match rows for the track inspector. */
 :root[data-style] body #root > .shell main #track-details.inspector {
   container: track-inspector / inline-size;
+  --inspector-pad: 12px;
 
-  & .match-controls {
+  & .track-utils { gap: 3px; }
+  & .track-utils .inspector-file { margin-inline: 3px 0; }
+  & .track-utils .inspector-tempo { margin-inline: auto 2px; }
+  & .track-tabs {
+    justify-content: stretch;
+    padding-inline: var(--inspector-pad);
+    gap: 0;
+    height: 34px;
+  }
+  & .track-tabs button {
+    flex: 1;
+    justify-content: center;
+    letter-spacing: .045em;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  & .track-tabs small { padding: 0; background: none; font: inherit; }
+  & .track-hero { background: none; }
+  & .hero-identity {
     display: grid;
-    gap: 8px;
-    margin-block-end: 8px;
-    padding: 8px;
-    border: 1px solid var(--edge);
-    border-radius: 8px;
-    background: var(--soft);
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+    padding-block: 2px 11px;
   }
-  & .match-controls .match-search {
+  & .hero-identity .inspector-artwork { grid-column: 1; width: 64px; height: 64px; }
+  & .hero-identity .bit-switch { font-size: 9px; inset: 3px 3px auto auto; }
+  & .hero-copy { grid-column: 2; min-width: 0; }
+  & .hero-copy .hero-title { margin: 0; min-width: 0; }
+  & .hero-copy .hero-title strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .hero-copy .quick-tags { margin: 4px 0 0; }
+  & .telemetry { display: block; }
+  & .telemetry .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: auto;
     margin: 0;
+    border: 0;
+    border-block: 1px solid var(--edge);
+    border-radius: 0;
+    background: none;
   }
-  & .match-settings {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  & .match-settings .match-rules {
-    margin: 0;
-  }
-  & .match-settings .match-rules .btn[aria-pressed="true"] {
-    color: var(--white);
-    background: var(--surface-chrome);
-    box-shadow: inset 0 -2px var(--accent);
-  }
-  & .match-filters {
-    margin: 0;
-  }
-  & .match-filters button {
-    min-height: 26px;
-  }
-  & .match-results {
-    display: grid;
-  }
+  & .telemetry .metrics > div { padding: 8px 0; border: 0; }
+  & .metrics small { font-size: 10px; }
+  & .metrics b { min-width: 0; }
+  & .hero-meters { padding: 5px 0; border-bottom: 1px solid var(--edge); }
+  & .hero-meters .pip-meter { min-height: 22px; }
+  & .hero-meters .pip-meter [role="slider"] { margin-inline-start: auto; width: min(105px, 100%); }
+  & .hero-meters .pip-meter .lit::after { background: var(--accent); }
+  & .overview-tools { margin-block: 8px; }
+  & .overview-tools summary { color: var(--muted); cursor: pointer; }
   & .match-section-title {
-    margin-block-end: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 6px;
   }
-  & .candidate {
-    min-height: 48px;
-    height: auto;
-    padding: 4px 0;
-    border-bottom: 1px solid var(--edge);
-  }
+  & .match-section-title button { color: var(--accent); min-height: 25px; }
+  & .match-controls { display: grid; gap: 7px; padding: 0 0 8px; border-bottom: 1px solid var(--edge); }
+  & .match-reference { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+  & .match-reference .art { width: 32px; height: 32px; border-radius: 3px; }
+  & .match-reference strong,
+  & .match-reference small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .match-reference small { color: var(--muted); font: 10px var(--mono); }
+  & .match-reference .match-rules { margin: 0; }
+  & .match-reference .match-rules .btn { padding-inline: 5px; min-height: 25px; font-size: 10px; }
+  & .match-reference .match-rules .btn:disabled { background: var(--soft); color: var(--muted); opacity: .8; filter: none; }
+  & .match-reference .match-rules .btn[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); }
+  & .match-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  & .match-search-row .match-search { margin: 0; }
+  & .match-search-row .select-trigger { font-size: 11px; }
+  & .match-filter-row, & .match-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0; }
+  & .match-filters button { min-height: 25px; padding-inline: 5px; }
+  & .match-count { margin-left: auto; color: var(--muted); font: 10px var(--mono); }
+  & .match-results { display: grid; }
+  & .candidate { min-height: 49px; height: auto; padding: 5px 0; border-bottom: 1px solid var(--edge); }
+  & .candidate > .art { width: 33px; height: 33px; flex: none; border-radius: 3px; }
   & .candidate .match-actions {
     position: static;
     flex: none;
-    gap: 1px;
+    gap: 0;
     padding: 0;
     opacity: 1;
     transform: none;
     background: transparent;
     pointer-events: auto;
   }
-  & .candidate .match-actions .icon {
-    width: 26px;
-    height: 30px;
-  }
-  & .candidate-info small {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  & .candidate .match-actions .icon { width: 23px; height: 29px; }
+  & .candidate-info small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  & .candidate-info .match-strength { display: flex; gap: 2px; align-items: end; margin: 0; flex: none; height: 11px; }
+  & .match-strength i { width: 2px; height: 4px; background: var(--edge); }
+  & .match-strength i:nth-child(2) { height: 7px; }
+  & .match-strength i:nth-child(3) { height: 10px; }
+  & .match-strength i[data-lit] { background: var(--accent); }
   & .inspector-foot {
+    display: grid;
     position: relative;
     z-index: 2;
-    justify-content: flex-end;
-    min-height: 42px;
+    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
+    padding: 7px var(--inspector-pad) 8px;
+    border-top: 1px solid var(--edge);
+    border-bottom: 0;
   }
-  & .track-membership {
-    margin-inline-end: auto;
-    min-width: 0;
-  }
-  & .track-membership summary {
+  & .membership-summary, & .membership-actions {
     display: flex;
     align-items: center;
-    gap: 5px;
-    min-height: 28px;
-    cursor: pointer;
-    white-space: nowrap;
-    list-style: none;
+    gap: 6px;
+    min-width: 0;
   }
-  & .track-membership summary::-webkit-details-marker {
-    display: none;
+  & .membership-summary { color: var(--muted); font-size: 11px; }
+  & .membership-summary > svg { flex: none; color: var(--accent); }
+  & .membership-summary strong { white-space: nowrap; color: var(--white); }
+  & .membership-summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .membership-summary > button { flex: none; min-height: 22px; margin-inline-start: auto; color: var(--accent); }
+  & .membership-names button { padding: 0; color: inherit; }
+  & .membership-actions .membership-add,
+  & .membership-actions .membership-add:enabled:hover {
+    flex: 1;
+    min-width: 0;
+    min-height: 35px;
+    justify-content: space-between;
+    padding: 3px 4px 3px 11px;
+    border-radius: 99px;
+    background: var(--white);
+    color: var(--side);
+    box-shadow: none;
   }
-  & .track-membership summary span {
-    padding-inline: 4px;
-    border-radius: 3px;
-    background: var(--soft);
-    font-family: var(--mono);
-  }
-  & .inspector-foot .membership-list {
-    position: absolute;
-    inset: auto 8px calc(100% + 4px);
+  & .membership-actions .membership-add > span {
     display: grid;
-    overflow: auto;
-    max-height: min(40vh, 240px);
-    padding: 5px;
+    place-items: center;
+    height: 26px;
+    width: 26px;
+    border-radius: 50%;
+    background: var(--side);
+    color: var(--white);
+  }
+  & .membership-actions :is(.icon, a) {
+    height: 33px;
+    width: 33px;
     border: 1px solid var(--edge);
-    border-radius: 8px;
-    background: var(--surface-elevated, var(--side));
-    box-shadow: 0 6px 18px #0005;
+    border-radius: 50%;
+    background: var(--soft);
   }
-  & .inspector-foot .membership-list button {
-    max-width: 100%;
-    min-height: 30px;
-    text-align: left;
+  & .membership-editor {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: min(35dvh, 250px);
+    overflow: auto;
+    padding: 6px 8px;
+    border: 1px solid var(--edge);
+    background: var(--soft);
   }
-  & .membership-list p {
-    margin: 6px;
+  & .membership-editor header,
+  & .membership-editor form,
+  & .membership-options button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
   }
-  & .inspector-foot :is(.icon, a, .membership-add) {
-    min-width: 28px;
-    min-height: 30px;
-  }
+  & .membership-editor header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .membership-options { flex: auto; min-height: 30px; overflow: auto; }
+  & .membership-options button { text-align: start; width: 100%; min-height: 30px; padding: 3px 6px; }
+  & .membership-options button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  & .membership-editor form { padding: 6px 0 0; border-top: 1px solid var(--edge); }
+  & .membership-editor input { flex: 1; min-width: 0; }
 }
-
 @container track-inspector (width < 300px) {
   :root[data-style] body #root > .shell main #track-details.inspector {
-    & .candidate {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-    & .candidate .match-actions {
-      grid-column: 2;
-      justify-self: end;
-    }
+    & .match-reference { grid-template-columns: 28px minmax(0, 1fr); }
+    & .match-reference .match-rules { grid-column: 2; justify-self: start; }
+    & .candidate .match-actions .icon { width: 20px; }
   }
 }

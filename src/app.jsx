@@ -71,6 +71,7 @@ import { PlanBar, UserButton } from "./account";
 import { LibrarySetup } from "./library-setup";
 import { StartScreen, WelcomeBack } from "./start-screen";
 import { harmony } from "./music.mjs";
+import { beatGrid } from "./beatgrid.mjs";
 import { songGroups } from "./copies.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
 import "./style.css";
@@ -504,7 +505,8 @@ function App() {
         (!f.mood || t.mood === f.mood) &&
         (!f.tag || t.tags.includes(f.tag) || t.ml?.tags?.includes(f.tag)) &&
         (!f.folder || t.folder === f.folder) &&
-        (!f.bpmSource || t.bpmSource === f.bpmSource)
+        (!f.bpmSource || t.bpmSource === f.bpmSource) &&
+        (!f.noGrid || !beatGrid(t))
       );
     },
     [filters, trackIndex, terms, smart],
@@ -1269,6 +1271,38 @@ function App() {
     </>
   );
   const trackLabel = (count) => count.toLocaleString() + (count === 1 ? " track" : " tracks");
+  const trackStatus = useMemo(() => {
+    if (page !== "all") return null;
+    const formats = new Map();
+    let noGrid = 0;
+    let low = Infinity;
+    let high = 0;
+    for (const track of rows) {
+      const format = track.path?.match(/\.([a-z0-9]+)$/i)?.[1]?.toUpperCase() || track.codec?.toUpperCase();
+      if (format) {
+        const label = format === "AIF" ? "AIFF" : format;
+        formats.set(label, (formats.get(label) || 0) + 1);
+      }
+      if (!beatGrid(track)) noGrid++;
+      if (track.bpm > 0) {
+        low = Math.min(low, track.bpm);
+        high = Math.max(high, track.bpm);
+      }
+    }
+    const bins = Array(10).fill(0);
+    for (const { bpm } of rows) {
+      if (bpm > 0) bins[high === low ? 4 : Math.min(9, Math.floor(10 * (bpm - low) / (high - low)))]++;
+    }
+    const peak = Math.max(1, ...bins);
+    const leading = [...formats].sort(([, a], [, b]) => b - a);
+    const fileCount = leading.reduce((sum, [, count]) => sum + count, 0);
+    const summary = leading.slice(0, 3);
+    if (leading.length > 3) summary.push(["Other", leading.slice(3).reduce((sum, [, count]) => sum + count, 0)]);
+    return {
+      noGrid, bins: bins.map((count) => count / peak),
+      formats: summary.map(([name, count]) => name + " " + Math.round(100 * count / fileCount) + "%"),
+    };
+  }, [page, rows]);
   const sourceStatus = library.sourceSync;
   let statusModules = [
     [title, trackLabel(trackCount)],
@@ -1809,6 +1843,7 @@ function App() {
                       maxEnergy: "Max energy",
                       minDance: "Min dance",
                       bpmSource: "BPM source",
+                      noGrid: "No beat grid",
                       compatible: "Compatible keys",
                     }[name] || name}{" "}
                     {value === "on" ? "" : value} <X size={12} />
@@ -1886,11 +1921,33 @@ function App() {
             {basketOpen && <BasketTray close={() => setBasketOpen(false)} />}
             {linear && loaded && !startupError && (
               <div className="collection-status">
-                <div className="workspace-meters library-summary" role="status" aria-label="View status">
-                  {statusModules.map(([label, value]) => <div key={label} className="workspace-meter">
-                    <span>{label}</span><strong>{value}</strong>
-                  </div>)}
-                </div>
+                {trackStatus ? (
+                  <div className="track-status" aria-label="View status" role="region">
+                    <div className="track-status-summary" role="status">
+                      <span><b>{trackLabel(trackCount)}</b> · {total(rows)}</span>
+                      {tempo && <span>{tempo}<i className="status-tempo-bars" aria-hidden="true">
+                        {trackStatus.bins.map((level, index) => <i key={index} style={{ "--level": level }} />)}
+                      </i></span>}
+                      {!!trackStatus.formats.length && <span>{trackStatus.formats.join(" / ")}</span>}
+                      {!!checks.length && <span>{trackLabel(checks.length)} selected</span>}
+                    </div>
+                    {!!trackStatus.noGrid && <button type="button" aria-pressed={!!filters.noGrid}
+                      onClick={() => setFilters((before) => {
+                        const next = { ...before };
+                        if (next.noGrid) delete next.noGrid;
+                        else next.noGrid = "on";
+                        return next;
+                      })}>
+                      {trackStatus.noGrid.toLocaleString()} no grid · {filters.noGrid ? "Show all" : "Inspect"}
+                    </button>}
+                  </div>
+                ) : (
+                  <div className="workspace-meters library-summary" role="status" aria-label="View status">
+                    {statusModules.map(([label, value]) => <div key={label} className="workspace-meter">
+                      <span>{label}</span><strong>{value}</strong>
+                    </div>)}
+                  </div>
+                )}
                 {localOnly}
               </div>
             )}

@@ -368,49 +368,13 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
       letter-spacing: .03em;
     }
     & .track-tabs button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 -2px var(--cue-ink); }
-    & .track-hero {
-      display: grid;
-      grid-template-columns: 66px minmax(0,1fr);
-      column-gap: 10px;
-      align-items: center;
-      border-bottom: var(--divider);
-    }
-    & .hero-grid { display: contents; }
-    & .hero-grid > div:first-child { grid-area: 1/1/4/2; }
-    & .hero-title, & .artist-filter, & .quick-tags { grid-column: 2; min-width: 0; margin: 0; }
-    & .artist-filter { justify-self: start; text-align: left; }
-    & .hero-title strong { white-space: nowrap; display: block; text-overflow: ellipsis; }
-    & .inspector-artwork { width: 66px; height: 66px; border-radius: 3px; }
     & .open-art, & .open-art :is(img,canvas) { border-radius: 3px; }
     & .bit-switch { font-size: 9px; padding: 1px 3px; }
-    & .swatches { height: 2px; margin-top: 3px; }
-    & .telemetry {
-      grid-area: 4/1/5/-1;
-      display: grid;
-      grid-template-columns: repeat(2,minmax(0,1fr));
-      grid-template-rows: auto auto;
-      column-gap: 12px;
-      margin-top: 10px;
-    }
-    & .metrics {
-      grid-column: 1/-1;
-      grid-template-columns: auto auto auto auto;
-      grid-template-rows: auto;
-      justify-content: space-between;
-      border: 0;
-      border-top: var(--divider);
-      border-radius: 0;
-      padding: 6px 0;
-      background: none;
-    }
-    & .telemetry .metrics > div { border: 0; padding: 0; }
     & .metrics small, & .pip-meter small { font: 10px var(--data-font); }
     & .metrics b { font-size: 12px; }
     & .metrics > div:first-child b { color: var(--success); }
     & .metrics > div:nth-child(3) b, & .candidate-info b { color: var(--accent); }
     & .key-dot { display: none; }
-    & .metrics + .pip-meter b { color: var(--cue-ink); }
-    & .metrics + .pip-meter .lit::after { background: var(--cue-ink); }
     & .harmonic button { border: var(--divider); background: var(--well); border-radius: 3px; }
     & .harmonic button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
     & .harmonic i { background: var(--cue-ink); }
@@ -419,16 +383,7 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
     & .candidate-info > div { min-width: 0; }
     & .candidate-info :is(b,em,small) { flex: none; background: none; }
     & .candidate-info small { max-width: 76%; overflow: hidden; text-overflow: ellipsis; }
-    & .inspector-foot { height: 48px; background: var(--ground); }
-    & .inspector-foot > div button:last-child {
-      flex: 1 0 auto;
-      max-width: none;
-      height: 30px;
-      background: var(--accent);
-      color: var(--accent-ink);
-      border-radius: 3px;
-      font-weight: 600;
-    }
+    & .inspector-foot { background: var(--ground); }
   }
 }
 @media (hover: none) {

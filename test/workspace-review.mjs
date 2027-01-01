@@ -15,10 +15,12 @@ try {
   assert.equal(await importReferenceLibrary(home, { finishSetup: true }), 3);
   const library = new Library(home);
   const ids = library.library().tracks.map(track => track.id);
+  library.save({ ...library.get(ids[0]), tempoVariable: true, beatGrid: undefined });
   library.saveList({
     id: "drag-playlist", name: "Drag test playlist", kind: "playlist",
     chapters: [{ name: "Tracks", ids, target: 0 }],
   });
+  if (process.env.REVIEW_THEME) library.setting("appearance", { style: process.env.REVIEW_THEME });
   library.db.close();
   app = spawn(process.execPath, ["server/main.mjs"], {
     env: { ...process.env, PORT: "0", TAAL_HOME: home, TAAL_REKORDBOX_DISCOVERY: "0" },
@@ -81,16 +83,24 @@ try {
   await button("All Tracks").click();
   const rows = page.locator(".table .trackrow");
   await rows.first().waitFor();
+  const status = page.getByRole("region", { name: "View status" });
+  await status.getByText("FLAC 100%", { exact: true }).waitFor();
+  const noGrid = status.getByRole("button", { name: /no grid · Inspect/ });
+  await noGrid.click();
+  await page.locator('.table .trackrow[data-track-id="' + ids[0] + '"]').waitFor();
+  await status.getByRole("button", { name: /no grid · Show all/ }).click();
+  await rows.nth(2).waitFor();
   await rows.first().locator(".names").click();
   const inspector = page.getByRole("complementary", { name: "Track details" });
   if (!(await inspector.isVisible())) await button("Show details").click();
   await inspector.getByRole("region", { name: "Mix next tracks" }).waitFor();
-  const membership = inspector.locator(".track-membership summary");
-  await membership.click();
-  await inspector.getByRole("link", { name: "Drag test playlist", exact: true }).waitFor();
-  await membership.press("Escape");
+  const artwork = await inspector.locator(".hero-identity .inspector-artwork").boundingBox();
+  const identity = await inspector.locator(".hero-copy").boundingBox();
+  assert.ok(artwork.x + artwork.width <= identity.x);
+  assert.ok(Math.abs(artwork.y - identity.y) < 3);
+  await shot("Srava-Inspector-Overview");
   await inspector.getByRole("button", { name: "Matches", exact: true }).click();
-  const rules = inspector.getByRole("button", { name: "Classic", exact: true });
+  const rules = inspector.getByRole("button", { name: "Standard", exact: true });
   await rules.waitFor();
   assert.equal(await rules.getAttribute("aria-pressed"), "true");
   assert.notEqual(...await rules.evaluate(el => {
@@ -98,6 +108,23 @@ try {
     return [style.color, style.backgroundColor];
   }), "The selected rule label must remain readable");
   assert.equal(await inspector.locator(".candidate").count(), 2);
+  await button("Edit sets").click();
+  const editor = inspector.getByRole("region", { name: "Track sets and playlists" });
+  const member = editor.getByRole("button", { name: "Drag test playlist", exact: true });
+  assert.equal(await member.getAttribute("aria-pressed"), "true");
+  await member.click();
+  await page.waitForFunction(() => document.querySelector('.membership-options button[aria-pressed="false"]'));
+  await member.click();
+  await page.waitForFunction(() => document.querySelector('.membership-options button[aria-pressed="true"]'));
+  await editor.getByRole("textbox", { name: "New set name", exact: true }).fill("Review set");
+  await editor.getByRole("button", { name: "Create", exact: true }).click();
+  const created = editor.getByRole("button", { name: "Review set", exact: true });
+  await created.waitFor();
+  assert.equal(await created.getAttribute("aria-pressed"), "true");
+  await shot("Srava-Inspector-Set-Editor");
+  await created.press("Escape");
+  await editor.waitFor({ state: "hidden" });
+
   const orderedNames = await rows.locator(".names strong").allTextContents();
   await inspector.getByRole("button", { name: "Queue " + orderedNames[2] + " next", exact: true }).click();
   await button("Queue").click();
@@ -105,7 +132,7 @@ try {
   await queued.nth(1).waitFor();
   assert.deepEqual(await queued.allTextContents(), [orderedNames[2], orderedNames[1]]);
   await button("Queue").click();
-  await shot("matches");
+  await shot("Srava-Inspector-Matches");
   await page.setViewportSize({ width: 360, height: 800 });
   await page.locator(".shell.narrow").waitFor();
   await button("Split").click();
@@ -118,7 +145,7 @@ try {
     return box.left >= 0 && box.right <= innerWidth + 1 && el.contains(top);
   });
   assert.ok(await inspector.locator(".details").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-  await shot("matches-narrow");
+  await shot("Srava-Inspector-Matches-Narrow");
   await page.setViewportSize({ width: 1440, height: 900 });
   if (await inspector.isVisible()) await inspector.getByRole("button", { name: "Close details" }).click();
   await rows.first().locator(".names").dragTo(button("Favorites"));

@@ -103,7 +103,7 @@ function useActiveFork(library) {
   );
 }
 
-export function MatchRulesSwitch() {
+export function MatchRulesSwitch({ standard = false } = {}) {
   const { library, setMatchFork } = useApp();
   const rules = library.matchRules;
   const learned = learnedFork(rules?.learned);
@@ -115,7 +115,7 @@ export function MatchRulesSwitch() {
       aria-label="Next-track rules"
     >
       {[
-        ["classic", "Classic", "Srāva's rules"],
+        ["classic", standard ? "Standard" : "Classic", "Srāva's rules"],
         [
           "learned",
           "Learned",
