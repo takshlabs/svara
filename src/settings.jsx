@@ -205,7 +205,7 @@ function NextTrackRules() {
 import { AccountSettings } from "./account";
 import { UserRound } from "lucide-react";
 export function SettingsDialog() {
-  const { library, job, measureAudio, account, modal, theme, setModal } = useApp();
+  const { library, job, measureAudio, account, modal } = useApp();
   const [section, setSection] = useState(modal?.section || "Appearance");
   const [saving, setSaving] = useState(false);
   const [backupError, setBackupError] = useState("");
@@ -231,7 +231,6 @@ export function SettingsDialog() {
   }
   return (
     <Modal title="Settings" wide={section === "Account"}>
-      {theme.linear && <Button onClick={()=>setModal(null)}>Back to app</Button>}
       <div
         className="settings-sections"
         role="group"

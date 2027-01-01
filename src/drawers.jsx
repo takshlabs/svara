@@ -181,7 +181,7 @@ export function Queue() {
           disabled={!queueTracks.length}
           onClick={() => setModal({ type: "create", kind: "set", ids: ids() })}
         >
-          Save Queue as DJ Set
+          Save queue as DJ set
         </Button>
       </div>
     </Drawer>

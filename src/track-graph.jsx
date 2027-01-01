@@ -222,7 +222,7 @@ export function TrackGraph({ rows }) {
           />
           <div className="explore-grow" />
           {anchors.length > 1 && (
-            <Button icon={ArrowLeft} label="Previous anchor" onClick={back}>
+            <Button icon={ArrowLeft} label="Back to previous anchor" onClick={back}>
               Back
             </Button>
           )}

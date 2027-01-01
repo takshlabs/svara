@@ -198,7 +198,7 @@ try {
   await modal.locator("input[name=notes]").fill("Start on beat one");
   await btn("Save changes");
   await page.getByText("Start on beat one").waitFor();
-  await btn("Smart Sort");
+  await btn("Smart sort");
   await btn("Rise, peak and release");
   await btn("Reset order");
   await page.getByText("Auto Groups", { exact: true }).first().click();
@@ -282,7 +282,7 @@ try {
     await page.locator(".graph-anchor-name strong").innerText(),
     oldAnchor,
   );
-  await btn("Previous anchor");
+  await btn("Back to previous anchor");
   assert.equal(
     await page.locator(".graph-anchor-name strong").innerText(),
     oldAnchor,
@@ -342,7 +342,7 @@ try {
   await btn("Reset saved mix");
   await modal.getByText("Save mix").waitFor();
   await btn("Close");
-  await btn("Smart Sort");
+  await btn("Smart sort");
   await btn("Tempo · slow to fast");
   await btn("Undo");
   await btn("New chapter");

@@ -878,3 +878,22 @@
   background: var(--accent);
   opacity: calc(.22 + .78 * var(--level));
 }
+
+/* Scatter Map and Track Graph lists: one flat list like the track table, not a stack of cards. */
+:root body #root > .shell .explore-rail .explore-track-list > .explore-track-row {
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
+  &:hover { background: var(--raised); }
+  &.chosen { background: var(--active); box-shadow: inset 2px 0 var(--accent); }
+}
+
+/* Menus and the command palette: flat rows, not a stack of bordered buttons. */
+:root body #root .studio-menu :is([role="menuitem"], [role="option"]) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  &:is(:hover, :focus-visible, [aria-selected="true"]):enabled { background: var(--neutral-active); color: var(--white); }
+}

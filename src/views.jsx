@@ -5,8 +5,6 @@ import { beatGrid } from "./beatgrid.mjs";
 import { assignSlots, cueCss, isHot, isLoop } from "./cue-standards.mjs";
 import {
   BookmarkCheck,
-  Trash2,
-  Sparkles,
   Download,
   Pencil,
   ChevronRight,
@@ -175,14 +173,13 @@ function VinylTelemetry({ track }) {
       <div className="vinyl-sound">
         <span title={track.genre}>{track.genre || "Unknown genre"}</span>
       </div>
-      <div className="vinyl-energy">
-        <span>Energy</span>
+      <div className="vinyl-energy" title={track.energy > 0 ? "Energy " + track.energy + " / 10" : "Energy unavailable"}>
         <div className="meter-leds" aria-hidden="true">
           {Array.from({ length: 5 }, (_, index) => (
             <i key={index} className={index < energy ? "lit" : ""} />
           ))}
         </div>
-        <strong>{track.energy}/10</strong>
+        <strong>{track.energy > 0 ? "E" + track.energy : "—"}</strong>
       </div>
     </div>
   );
@@ -225,11 +222,6 @@ function VinylMeta({ track }) {
     <div className="cover-meta">
       <span>{track.bpm ? track.bpm + " BPM" : "— BPM"}</span>
       <KeyTag t={track} />
-      {track.cues.length > 0 && (
-        <span className="cover-cues">
-          {track.cues.length} {track.cues.length === 1 ? "cue" : "cues"}
-        </span>
-      )}
       {matches > 0 && (
         <span
           className="cover-matches"

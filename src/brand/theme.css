@@ -322,8 +322,7 @@ button.style-card:is([data-style="srava"], [data-style="srava-light"]) {
     & .vinyl-wave { grid-column: 1/-1; min-width: 0; }
     & .vinyl-signal { height: 18px; border: 0; background: none; border-radius: 0; }
     & .vinyl-signal svg { height: 100%; }
-    & .vinyl-energy strong { color: var(--cue-ink); }
-    & .vinyl-energy { color: var(--cue-ink); gap: 3px; }
+    & .vinyl-energy, & .vinyl-energy strong { color: var(--muted); gap: 3px; }
     & .meter-leds { display: none; }
     & .cover-meta { grid-area: numbers; font-size: 10px; padding-top: 2px; gap: 5px; }
     & .cover-meta > span:first-child { color: var(--success); }

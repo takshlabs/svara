@@ -14,18 +14,12 @@ import {
   Rows4,
   LayoutGrid,
   Layers3,
-  Settings2,
   Upload,
   Download,
   Sparkles,
   LoaderCircle,
   Pencil,
   Trash2,
-  Command,
-  ChevronRight,
-  Music2,
-  Menu,
-  ChevronDown,
   RefreshCw,
   Layers,
   ListEnd,
@@ -44,7 +38,6 @@ import {
   SlidersHorizontal,
   PanelRight,
   X,
-  FolderOpen,
   Disc3,
 } from "./brand/icons";
 import {
@@ -129,6 +122,9 @@ const colors = [
 // The status region stays mounted so screen readers announce each message. As a manual popover it is
 // shown in the top layer, above any open modal dialog, so background errors stay visible.
 const popovers = "showPopover" in HTMLElement.prototype;
+// Sort: numeric fields compare as numbers; text uses one shared collator ("Track 2" before "Track 10").
+const numericSortKeys = new Set(["bpm", "energy", "duration", "rating", "bitrate"]);
+const textOrder = new Intl.Collator(undefined, { numeric: true });
 function Toast({ notice }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -564,15 +560,11 @@ function App() {
     }
     if (sorting.k) {
       const k = sorting.k;
-      items.sort(
-        (a, b) =>
-          (sorting.desc ? -1 : 1) *
-          (["bpm", "energy", "duration", "dance", "db", "rating", "bitrate"].includes(k)
-            ? (a[k] ?? 0) - (b[k] ?? 0)
-            : String(a[k] ?? "").localeCompare(String(b[k] ?? ""), undefined, {
-                numeric: true,
-              })),
-      );
+      const sign = sorting.desc ? -1 : 1;
+      // Pick the comparator once: a collator is much faster than localeCompare with options.
+      items.sort(numericSortKeys.has(k)
+        ? (a, b) => sign * ((a[k] ?? 0) - (b[k] ?? 0))
+        : (a, b) => sign * textOrder.compare(String(a[k] ?? ""), String(b[k] ?? "")));
     }
     return items;
   }, [page, list, tracks, byId, recent, query, order, sorting, library.localOnly]);
@@ -1296,7 +1288,7 @@ function App() {
       {!linear && tempo && <span>{tempo}</span>}
       {(canvas || (linear && list?.kind === "set")) && (
         <span title="Average key compatibility for consecutive tracks with known keys on the main path">
-          {linear ? "Flow Score" : "Harmonic flow"} {harmonicFlow}
+          {linear ? "Flow score" : "Harmonic flow"} {harmonicFlow}
         </span>
       )}
     </>
@@ -1487,7 +1479,7 @@ function App() {
               )}
               {canvas || (linear && list?.kind === "set") ? (
                 <Button
-                  label="Auto-Arrange"
+                  label="Auto-arrange"
                   icon={Sparkles}
                   disabled={(flow?.nodes ?? rows).length < 2}
                   onClick={() =>
@@ -1496,12 +1488,12 @@ function App() {
                       : setModal({ type: "sort", list })
                   }
                 >
-                  <span>Auto-Arrange</span>
+                  <span>Auto-arrange</span>
                 </Button>
               ) : (
                 (!linear || !usesPicker) && (
                   <Button
-                    label="Filters"
+                    label={numFilters ? "Filters (" + numFilters + ")" : "Filters"}
                     icon={linear ? ListFilter : SlidersHorizontal}
                     className={numFilters ? "on" : ""}
                     onClick={(e) => setModal({ type: "filters", anchor: e.currentTarget })}
@@ -1532,7 +1524,7 @@ function App() {
                   <option value="key">Key</option>
                   <option value="duration">Duration</option>
                   {page === "all" && <option value="genre">Genre</option>}
-                  <option value="smart">Smart Sort</option>
+                  <option value="smart">Smart sort</option>
                   <option value="reset">Reset order</option>
                 </SelectMenu>
               )}
@@ -1540,13 +1532,13 @@ function App() {
                 !canvas &&
                 !(linear && (table || list?.kind === "set")) && (
                   <Button
-                    label="Smart Sort"
+                    label="Smart sort"
                     icon={Sparkles}
                     className="smart"
                     disabled={rows.length < 2}
                     onClick={() => setModal({ type: "sort", list })}
                   >
-                    <span>Smart Sort</span>
+                    <span>Smart sort</span>
                   </Button>
                 )}
             </>
@@ -1554,7 +1546,7 @@ function App() {
           {usesPicker && !canvas && (
             <Button
               icon={Plus}
-              label="Find tracks to add"
+              label="Add tracks"
               onClick={() => pickerField.current?.focus()}
             >
               <span>Add tracks</span>
@@ -1566,12 +1558,12 @@ function App() {
               className="outline"
               label={
                 canvas || (linear && list?.kind === "set")
-                  ? "Export Set"
+                  ? "Export set"
                   : "Export"
               }
               children={
                 canvas || linear ? (
-                  <span>{list?.kind === "set" ? "Export Set" : "Export"}</span>
+                  <span>{list?.kind === "set" ? "Export set" : "Export"}</span>
                 ) : undefined
               }
               disabled={!rows.length}

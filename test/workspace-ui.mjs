@@ -83,7 +83,7 @@ try {
   await key("Escape");
   await bar.waitFor({ state: "detached" });
   await row.nth(1).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Inspect Cues" }).click();
+  await page.getByRole("menuitem", { name: "Inspect cues" }).click();
   await page.locator(".cue").first().waitFor();
   await key("ControlOrMeta+i");
   await page.locator(".inspector").waitFor({ state: "detached" });
@@ -108,7 +108,7 @@ try {
   await key("Enter");
   await page.locator(".scatter-canvas canvas").waitFor();
   await key("ControlOrMeta+k");
-  await search.fill("> Toggle 1-Bit Art");
+  await search.fill("> Toggle 1-bit artwork");
   await key("Enter");
   await page
     .locator('button[aria-label="1-bit artwork"][aria-pressed=true]')
@@ -119,7 +119,7 @@ try {
   const titles = await page
     .locator(".queue-list .names strong")
     .allTextContents();
-  await btn("Save Queue as DJ Set");
+  await btn("Save queue as DJ set");
   await page.locator("dialog input").fill("Weekend session");
   await btn("Create");
   await page.getByRole("heading", { name: "Weekend session" }).waitFor();
@@ -133,7 +133,7 @@ try {
   await key("ControlOrMeta+k");
   await page
     .getByRole("searchbox", { name: "Find a track to add" })
-    .fill("> Export Set to Rekordbox");
+    .fill("> Export set to Rekordbox");
   const download = page.waitForEvent("download");
   await key("Enter");
   assert.equal((await download).suggestedFilename(), "Weekend session.xml");

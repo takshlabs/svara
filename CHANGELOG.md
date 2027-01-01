@@ -11,10 +11,19 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 - The Columns menu is at the end of the header. Right-click the header to open it. Hidden columns stay with the library.
 - Unrated tracks show an empty Rating cell. Bitrate shows the value; the tooltip gives the unit.
 - All track tables show the same status strip.
+- Grid cards show energy as E1 to E10, as the table does, and no longer show the cue count.
+- Scatter Map and Track Graph track lists, the track menu and the command palette show flat rows instead of bordered boxes.
+- Menus, the command palette and view buttons use sentence case. The track menu says "Add to basket".
+- Settings has one Close button.
+- Focus rings and drop targets use the style accent color.
 
 ### Fixed
 
 - Mix next rows in the inspector stay inside the panel.
+- Sorting large libraries by text columns is faster.
+- With reduced motion on, looping animations stop instead of flickering.
+- Zooming in Scatter Map on a very large selection no longer fails in WebKit.
+- The Filters button tells screen readers how many filters are on. "Add tracks" and "Back" buttons have names that match their text.
 
 ## [1.0.0] - 2027-01-01
 

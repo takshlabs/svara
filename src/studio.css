@@ -599,12 +599,11 @@ nav button small {
 .vinyl-energy {
   --level-color: var(--secondary);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   color: var(--muted);
   font-size: 11px;
-  text-transform: uppercase;
 }
 .selected .vinyl-energy {
   --level-color: var(--accent);
@@ -634,10 +633,6 @@ nav button small {
   min-width: 25px;
   height: 18px;
   font-size: 11px;
-}
-.cover-cues {
-  margin-inline-start: auto;
-  color: var(--muted);
 }
 .cover-matches {
   color: var(--secondary);

@@ -42,8 +42,6 @@ export const MEMORY_LOOP = Object.freeze([224, 100, 27]);
 export const LOAD_CUE = Object.freeze([150, 150, 160]);
 export const FADE_CUE = Object.freeze([120, 130, 150]);
 
-export const COLOR_MODES = Object.freeze(["colorful", "cdj"]);
-
 export const isHot = (cue) => Number.isInteger(cue?.num) && cue.num >= 0 && cue.num < HOT_SLOTS;
 export const isMemory = (cue) => !!cue && !isHot(cue);
 export const isLoop = (cue) => cue?.type === CUE_TYPE.LOOP && Number.isFinite(cue.end) && cue.end > cue.time;
@@ -103,8 +101,6 @@ export function inkOn(rgb) {
 }
 
 // Short label for a badge: "A".."P"; memory cues have no letter.
-export const cueBadge = (cue) => slotLetter(cue?.num);
-
 export function kindName(cue) {
   return {
     hot: "Hot cue " + slotLetter(cue.num),

@@ -59,7 +59,10 @@ export async function api(path, data = {}, signal) {
 // Reading computed style forces a style pass, so the palette is cached until the root's theme attributes change.
 let palette = null;
 if (typeof MutationObserver !== "undefined")
-  new MutationObserver(() => (palette = null)).observe(document.documentElement, { attributes: true });
+  new MutationObserver(() => (palette = null)).observe(document.documentElement, {
+    // Skip data-drag, which changes on every drag and does not affect colours.
+    attributeFilter: ["data-style", "data-font", "data-polarity", "data-ui-shell", "style"],
+  });
 matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => (palette = null));
 export function canvasPalette() {
   return (palette ??= readPalette());

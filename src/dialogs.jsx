@@ -6,7 +6,6 @@ import { CueDialog } from "./cue-panel";
 import { useRef, useState } from "react";
 import {
   FileMusic,
-  Music2,
   Upload,
   FileAudio,
   Pencil,
@@ -15,11 +14,10 @@ import {
   Download,
   GitFork,
   Layers,
-  ChevronRight,
   ArrowRight,
 } from "lucide-react";
-import { ListMusic, Waypoints, FolderOpen, Plus, Heart, Check, Search, X } from "./brand/icons";
-import { useApp, Button, Modal, Track, api } from "./common";
+import { ListMusic, Waypoints, FolderOpen, Plus, Check, Search, X } from "./brand/icons";
+import { useApp, Button, Modal, Track } from "./common";
 import { addToFlow, chain, withFlow } from "./flow.mjs";
 import { exportedAt, useRekordboxExports } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
@@ -812,7 +810,7 @@ export function Dialogs() {
       );
     case "sort":
       return (
-        <Modal title={list?.canvas ? "Auto-Arrange" : "Smart sort"}>
+        <Modal title={list?.canvas ? "Auto-arrange" : "Smart sort"}>
           {list && <p>Sort each chapter separately.</p>}
           {Object.entries({
             smooth: "Smooth transitions",

@@ -1008,7 +1008,7 @@ export function Inspector({ trigger }) {
         <Button icon={X} label="Close details" onClick={() => setPanel(false)} />
       </div>
       <div className="details batch-inspector">
-        <Button onClick={() => queueNext(checks)}>Play Next</Button>
+        <Button onClick={() => queueNext(checks)}>Play next</Button>
         <Button icon={Plus} onClick={(event) => setModal({ type: "add", anchor: event.currentTarget, ids: checks })}>Add to set</Button>
         <Button onClick={() => addToBasket(checks)}>Add to basket</Button>
         <Button onClick={() => setChecks([])}>Clear selection</Button>

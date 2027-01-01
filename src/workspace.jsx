@@ -71,13 +71,13 @@ function BatchBar() {
       ) : (
         <>
           <Button icon={ListPlus} onClick={() => queueNext(checks)}>
-            Play Next
+            Play next
           </Button>
           <Button
             icon={Plus}
             onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: checks })}
           >
-            Add to Set ▾
+            Add to set ▾
           </Button>
           <Button onClick={() => setEditing(true)}>Tag / BPM</Button>
           <Button
@@ -130,18 +130,18 @@ function TrackMenu({ menu, close, inspect }) {
     ...(playlist ? [[FolderOpen, "Open playlist", () => go(playlist.id)]] : []),
     [
       Play,
-      "Play Now",
+      "Play now",
       () => {
         select(t, true);
         if (ids.length > 1) queueNext(ids.slice(1));
       },
     ],
-    [ListPlus, "Play Next", () => queueNext(ids)],
-    [Layers, "Stage in Crate", () => addToBasket(ids)],
-    [Plus, "Add to Set", () => setModal({ type: "add", ids })],
+    [ListPlus, "Play next", () => queueNext(ids)],
+    [Layers, "Add to basket", () => addToBasket(ids)],
+    [Plus, "Add to set", () => setModal({ type: "add", ids })],
     [
       AudioLines,
-      "Preview Transition",
+      "Preview transition",
       () =>
         setModal({ type: "preview", a: pair[0], b: pair[1], audition: true }),
       !pair[1],
@@ -152,7 +152,7 @@ function TrackMenu({ menu, close, inspect }) {
       () => api("reveal", { id: t.id }),
       t?.away,
     ],
-    [Flag, "Inspect Cues", () => inspect(t)],
+    [Flag, "Inspect cues", () => inspect(t)],
     [MoreHorizontal, "More actions", () => setModal({ type: "actions", t })],
   ];
   return (
@@ -254,9 +254,9 @@ export function WorkspaceTools({
     ["Go to All Tracks", () => go("all")],
     ["Go to Scatter Map", () => go("map")],
     ["Go to Track Graph", () => go("graph")],
-    ["Analyze Unscanned", () => measureAudio()],
+    ["Analyze unscanned tracks", () => measureAudio()],
     [
-      "Export Set to Rekordbox",
+      "Export set to Rekordbox",
       () => {
         if (!target) return notify("Open a DJ set first.");
         return doExport(
@@ -268,7 +268,7 @@ export function WorkspaceTools({
       },
     ],
     [
-      "Toggle 1-Bit Art",
+      "Toggle 1-bit artwork",
       () => {
         setDrawer(null);
         setBitmap((v) => !v);
@@ -276,7 +276,7 @@ export function WorkspaceTools({
         setTab("Overview");
       },
     ],
-    ["Show Queue", () => setDrawer("queue")],
+    ["Show queue", () => setDrawer("queue")],
     ["Import Music", () => setDrawer("import")],
   ].filter(([label]) =>
     label.toLowerCase().includes(search.slice(1).trim().toLowerCase()),
