@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { SelectMenu } from "./select-menu";
 import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
+import { beatGrid } from "./beatgrid.mjs";
 import { assignSlots, cueCss, isHot, isLoop } from "./cue-standards.mjs";
 import {
   BookmarkCheck,
@@ -78,9 +79,10 @@ function VinylPlayhead({ track, scale }) {
   ) : null;
 }
 
-function Signal({ t, vinyl = false }) {
+function Signal({ t, vinyl = false, libraryTable = false }) {
   const { seek, selected, look, requestWaveform } = useApp();
   const ref = useRef();
+  const hoverTime = useRef(null);
   const cueMode = look.cueColors === "cdj" ? "cdj" : "colorful";
   const cues = useMemo(() => assignSlots(t.cues ?? []), [t.cues]);
   useEffect(() => {
@@ -92,6 +94,10 @@ function Signal({ t, vinyl = false }) {
     return () => observer.disconnect();
   }, [t.id, t.path, t.rgbOverview, t.away, requestWaveform]);
   const scale = t.duration ? signalWidth / t.duration : 0;
+  function position(event) {
+    const box = event.currentTarget.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+  }
   return (
     <button
       ref={ref}
@@ -101,16 +107,14 @@ function Signal({ t, vinyl = false }) {
       aria-label={"Seek in " + t.title}
       onClick={(e) => {
         e.stopPropagation();
-        const box = e.currentTarget.getBoundingClientRect();
-        seek(
-          e.detail
-            ? Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) *
-                t.duration
-            : 0,
-          true,
-          t,
-        );
+        seek(e.detail ? position(e) * t.duration : 0, true, t);
       }}
+      onPointerMove={libraryTable && t.duration > 0 ? (event) => {
+        if (event.pointerType === "touch") return;
+        const offset = position(event);
+        event.currentTarget.style.setProperty("--hover-position", offset * 100 + "%");
+        hoverTime.current.textContent = time(offset * t.duration);
+      } : undefined}
     >
       <svg
         viewBox={`0 0 ${signalWidth} 28`}
@@ -134,6 +138,7 @@ function Signal({ t, vinyl = false }) {
             )}
           </>
         )}
+        {libraryTable && <line x2={signalWidth} y1={14} y2={14} className="signal-center" />}
         <WaveBars colors={t.rgbOverview} levels={t.rgbOverview ? undefined : t.overview}
           width={signalWidth} height={28} light={lightWaveform(look.style)} mode={look.waveform} />
         {cues.map((c, i) => (
@@ -148,10 +153,15 @@ function Signal({ t, vinyl = false }) {
             strokeWidth={isHot(c) ? 2 : 1.5}
           />
         ))}
-        {vinyl && selected?.id === t.id && (
+        {(vinyl || libraryTable) && selected?.id === t.id && (
           <VinylPlayhead key={t.id} track={t} scale={scale} />
         )}
       </svg>
+      {libraryTable && (
+        <span className="track-wave-hover" aria-hidden="true">
+          <span ref={hoverTime} />
+        </span>
+      )}
     </button>
   );
 }
@@ -235,17 +245,63 @@ function VinylMeta({ track }) {
 }
 
 const trackColumns = [
-  ["track", "Track"],
-  ["title", "Title", true],
-  ["signal", "Waveform"],
-  ["bpm", "BPM", true],
-  ["key", "Key", true],
-  ["duration", "Duration", true],
-  ["genre", "Genre", true],
-  ["energy", "Energy", true],
-  ["rating", "Rating", true],
-  ["bitrate", "Bitrate", true],
+  { field: "track", label: "Track", min: 32 },
+  { field: "title", label: "Title", min: 96, grow: 2, sortable: true },
+  { field: "signal", label: "Waveform", min: 130, grow: 1.3 },
+  { field: "bpm", label: "BPM", min: 29, sortable: true },
+  { field: "key", label: "Key", min: 28, sortable: true },
+  { field: "duration", label: "Duration", min: 46, sortable: true },
+  { field: "genre", label: "Genre", min: 39, grow: .55, sortable: true, optional: true },
+  { field: "energy", label: "Energy", min: 36, sortable: true, optional: true },
+  { field: "rating", label: "Rating", min: 55, sortable: true, optional: true },
+  { field: "bitrate", label: "Bitrate", min: 60, sortable: true, optional: true },
 ];
+
+const optionalTrackColumns = trackColumns.filter(({ optional }) => optional);
+
+function displayArtist(artist) {
+  if (!artist || /\p{Ll}/u.test(artist)) return artist;
+  return artist.toLocaleLowerCase().replace(/(^|[^\p{L}\p{M}’'])(\p{L})/gu,
+    (_, prefix, initial) => prefix + initial.toLocaleUpperCase());
+}
+
+function TrackColumns({ hidden, update }) {
+  const menu = useRef(null);
+  useEffect(() => {
+    function dismiss(event) {
+      if (!menu.current.contains(event.target)) menu.current.open = false;
+    }
+    function escape(event) {
+      if (event.key !== "Escape" || !menu.current.open) return;
+      event.stopPropagation();
+      menu.current.open = false;
+      menu.current.querySelector("summary").focus();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, []);
+  return (
+    <details ref={menu} className="track-columns">
+      <summary>Columns <ChevronDown size={12} /></summary>
+      <fieldset className="track-column-options" aria-label="Optional track columns">
+        {optionalTrackColumns.map(({ field, label }) => (
+          <label key={field}>
+            <input type="checkbox" checked={!hidden.includes(field)}
+              onChange={() => update((columns) => columns.includes(field)
+                ? columns.filter((column) => column !== field)
+                : [...columns, field])} />
+            <span className="track-checkbox" aria-hidden="true"><Check size={11} /></span>
+            {label}
+          </label>
+        ))}
+      </fieldset>
+    </details>
+  );
+}
 
 function TrackRating({ track }) {
   const { edit, notify, readOnly } = useApp();
@@ -288,9 +344,13 @@ function TrackRating({ track }) {
 export function Rows({ rows }) {
   const {
     look,
+    page,
     select,
     selected,
     playing,
+    setPanel,
+    hiddenTrackColumns,
+    setHiddenTrackColumns,
     queueNext,
     openTrackMenu,
     setModal,
@@ -307,8 +367,19 @@ export function Rows({ rows }) {
     [top, setTop] = useState(0);
   const grid = layout === "grid",
     dense = layout === "dense";
-  // Every track list uses the same calm table: hover/focus row actions, truncation tooltips, one column grid.
   const allTracks = !grid;
+  const libraryTable = allTracks && page === "all";
+  const visibleColumns = libraryTable
+    ? trackColumns.filter(({ field }) => !hiddenTrackColumns.includes(field))
+    : trackColumns;
+  const columnStyle = libraryTable ? {
+    "--track-columns": ["24px", ...visibleColumns.map(({ min, grow }) => grow
+      ? `minmax(${min}px, ${grow}fr)` : min + "px"), "80px"].join(" "),
+    // Index, actions, horizontal padding and one gap between each pair of columns.
+    "--track-table-min": 120 + (visibleColumns.length + 1) * 4 +
+      visibleColumns.reduce((size, { min }) => size + min, 0) + "px",
+  } : undefined;
+  const showColumn = (field) => !libraryTable || !hiddenTrackColumns.includes(field);
   const [tooltip, setTooltip] = useState(null);
   const [touch, setTouch] = useState(
     () => matchMedia("(pointer: coarse)").matches,
@@ -325,8 +396,12 @@ export function Rows({ rows }) {
   const columns = grid ? Math.max(1, Math.floor((width + gap) / ((sleeves ? 202 : 272) + gap))) : 1;
   // Keep the virtual row height in sync with the square artwork and the controls.
   const sleeveSize = Math.max(0, Math.floor((width + gap) / columns) - gap - 12);
-  const size = sleeves ? sleeveSize + 118 + gap : grid ? 264 + gap : dense ? (touch ? 48 : 40) : 56;
+  const size = sleeves ? sleeveSize + 118 + gap
+    : grid ? 264 + gap
+    : dense ? (touch ? 48 : libraryTable ? 36 : 40)
+    : libraryTable ? 52 : 56;
   const anchor = useRef(null);
+  const focusSelectedRow = useRef(false);
   const scrolled = useRef(0);
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = 0;
@@ -350,6 +425,7 @@ export function Rows({ rows }) {
   const offset = Math.max(0, Math.floor(top / size) - 5) * columns;
   const count = Math.max(24, (Math.ceil(height / size) + 11) * columns);
   const checked = new Set(checks);
+  const hasActiveRow = libraryTable && rows.includes(selected);
   // Keep the selection in view without reading layout: the scroll position and size are already tracked, and the
   // padding is read once per size. A forced layout here cost ~30 ms per arrow key on large libraries.
   const padding = useRef(null);
@@ -366,6 +442,14 @@ export function Rows({ rows }) {
     const at = scrolled.current;
     if (y < at || y + size > at + visibleHeight) el.scrollTop = Math.max(0, y - size * 2);
   }, [selected?.id]);
+  useLayoutEffect(() => {
+    const table = ref.current;
+    const row = table?.querySelector(".trackrow.selected");
+    if (libraryTable && focusSelectedRow.current && row) {
+      focusSelectedRow.current = false;
+      row.focus({ preventScroll: true });
+    }
+  }, [libraryTable, selected?.id, offset, ref]);
   function choose(e, i, t) {
     const start = anchor.current ?? rows.indexOf(selected);
     if (e.shiftKey && start >= 0) {
@@ -402,7 +486,9 @@ export function Rows({ rows }) {
   }
   return (
     <div
-      className={"table " + layout + (allTracks ? " all-tracks" : "")}
+      className={"table " + layout + (allTracks ? " all-tracks" : "") +
+        (libraryTable ? " track-library-table" : "")}
+      style={columnStyle}
       role="region"
       aria-label={grid ? "Track gallery" : "Track list"}
       tabIndex={0}
@@ -416,7 +502,22 @@ export function Rows({ rows }) {
       }}
       onPointerOver={allTracks ? showTooltip : undefined}
       onPointerOut={allTracks ? hideTooltip : undefined}
-      onPointerDown={allTracks ? () => setTooltip(null) : undefined}
+      onPointerDown={allTracks ? () => {
+        setTooltip(null);
+        focusSelectedRow.current = false;
+      } : undefined}
+      onKeyDown={libraryTable ? (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          focusSelectedRow.current = event.target === event.currentTarget || event.target.matches(".trackrow");
+        }
+        if (event.key === "Escape" && checks.length && event.target.matches(".track-select input")) {
+          event.stopPropagation();
+          setChecks([]);
+        }
+        // Leave Space on row controls to the focused control.
+        if (event.key === " " && event.target.closest("button, input, summary"))
+          event.stopPropagation();
+      } : undefined}
     >
       {!grid && (
         <div className="row thead">
@@ -430,14 +531,21 @@ export function Rows({ rows }) {
           >
             {checks.length ? <Check size={15} /> : "#"}
           </button>
-          {trackColumns.map(([field, label, sortable]) => sortable ? (
-            <button key={field} className={"col-" + field} onClick={() => sortBy(field)}
-              title={sorting.k === field ? label + (sorting.desc ? ", descending" : ", ascending") : undefined}>
-              {label}
-              {sorting.k === field ? (sorting.desc ? <ArrowDown /> : <ArrowUp />)
-                : field === "title" ? <ArrowUpDown /> : null}
-            </button>
-          ) : <span key={field} className={"col-" + field}>{label}</span>)}
+          {visibleColumns.map(({ field, label, sortable }) => {
+            if (!sortable) return <span key={field} className={"col-" + field}>{label}</span>;
+            const artistSort = libraryTable && field === "title" && sorting.k === "artist";
+            const sorted = artistSort || sorting.k === field;
+            return (
+              <button key={field} className={"col-" + field} onClick={() => sortBy(field)}
+                data-sorted={sorted || undefined}
+                title={sorted ? (artistSort ? "Artist" : label) + (sorting.desc ? ", descending" : ", ascending") : undefined}>
+                <span>{label}</span>
+                {sorted ? (sorting.desc ? <ArrowDown /> : <ArrowUp />)
+                  : field === "title" && !libraryTable ? <ArrowUpDown /> : null}
+              </button>
+            );
+          })}
+          {libraryTable && <TrackColumns hidden={hiddenTrackColumns} update={setHiddenTrackColumns} />}
         </div>
       )}
       <div
@@ -457,9 +565,10 @@ export function Rows({ rows }) {
         {rows.slice(offset, offset + count).map((t, j) => {
           const i = j + offset,
             active = selected?.id === t.id;
+          const noGrid = libraryTable && !beatGrid(t);
           const pick = (e) => {
             e.stopPropagation();
-            if (e.shiftKey) choose(e, i, t);
+            if (e.shiftKey || e.nativeEvent.shiftKey) choose({ shiftKey: true }, i, t);
             else {
               anchor.current = i;
               check(t.id);
@@ -479,7 +588,14 @@ export function Rows({ rows }) {
               }}
             />
           );
-          const number = (
+          const number = libraryTable ? (
+            <label className="num track-select" onClick={(event) => event.stopPropagation()}>
+              <input type="checkbox" aria-label={"Select " + t.title}
+                checked={checked.has(t.id)} onChange={pick} />
+              <span className="track-checkbox" aria-hidden="true"><Check size={11} /></span>
+              <span className="track-index" aria-hidden="true">{i + 1}</span>
+            </label>
+          ) : (
             <button
               className="num"
               type="button"
@@ -523,6 +639,14 @@ export function Rows({ rows }) {
               key={t.id + ":" + i}
               data-track-id={t.id}
               aria-current={allTracks && active ? true : undefined}
+              tabIndex={libraryTable ? (active || (i === 0 && !hasActiveRow) ? 0 : -1) : undefined}
+              onKeyDown={libraryTable ? (event) => {
+                if (event.target !== event.currentTarget || event.key !== "Enter") return;
+                event.preventDefault();
+                event.stopPropagation();
+                select(t, false, i);
+                setPanel(true);
+              } : undefined}
               style={{
                 top: grid ? undefined : size * i,
                 height: size - gap,
@@ -535,7 +659,7 @@ export function Rows({ rows }) {
               onDragStart={(e) => dragTracks(e, checked.has(t.id) ? checks : [t.id])}
               onClick={(e) => choose(e, i, t)}
               onDoubleClick={(e) => {
-                if (!e.target.closest("button")) toggle(t);
+                if (!e.target.closest("button, input, label")) toggle(t);
               }}
               onContextMenu={(e) => openTrackMenu(e, t)}
             >
@@ -581,28 +705,52 @@ export function Rows({ rows }) {
                   {number}
                   <div className="trackcell col-track">
                     <Art t={t} />
-                    <button className="overlay" aria-label={(active && playing ? "Pause " : "Play ") + t.title}
-                      onClick={play}>{active && playing ? <Pause /> : <Play />}</button>
+                    {!libraryTable && <button className="overlay" aria-label={(active && playing ? "Pause " : "Play ") + t.title}
+                      onClick={play}>{active && playing ? <Pause /> : <Play />}</button>}
                   </div>
                   <div className="col-title">
-                    <Track t={t} showArtwork={false} truncationTooltip />
-                    <BasketButton t={t} size={15} />
+                    <Track t={t} showArtwork={false} truncationTooltip
+                      artist={libraryTable ? displayArtist(t.artist) : t.artist} />
+                    {!libraryTable && <BasketButton t={t} size={15} />}
                   </div>
-                  <Signal t={t} />
+                  {libraryTable ? (
+                    <div className="track-wave-cell" data-no-grid={noGrid || undefined}>
+                      <Signal t={t} libraryTable />
+                      {noGrid && <span className="track-grid-warning" role="img"
+                        aria-label="No beat grid" title="No beat grid" />}
+                    </div>
+                  ) : <Signal t={t} />}
                   <span className="col-bpm">{t.bpm || "—"}</span>
                   <span className="col-key"><KeyTag t={t} /></span>
                   <span className="col-duration">{t.duration > 0 ? time(t.duration) : "—"}</span>
-                  <span className="col-genre" data-truncate>{t.genre || "—"}</span>
-                  <span className="energy col-energy" title={t.energy > 0 ? "Energy " + t.energy + " / 10" : "Energy unavailable"}>
-                    <small className="energy-code">{t.energy > 0 ? "E" + t.energy : "—"}</small>
-                  </span>
-                  <TrackRating track={t} />
-                  <span className="col-bitrate" title={t.bitrateEstimated ? "Estimated from file size and duration" : undefined}>
-                    {t.bitrate > 0 ? t.bitrate.toLocaleString() + " kbps" : "—"}
-                  </span>
+                  {showColumn("genre") && <span className="col-genre" data-truncate>{t.genre || "—"}</span>}
+                  {showColumn("energy") && (
+                    <span className="energy col-energy" title={t.energy > 0 ? "Energy " + t.energy + " / 10" : "Energy unavailable"}>
+                      <small className="energy-code">{t.energy > 0 ? "E" + t.energy : "—"}</small>
+                    </span>
+                  )}
+                  {showColumn("rating") && <TrackRating track={t} />}
+                  {showColumn("bitrate") && (
+                    <span className="col-bitrate" title={t.bitrateEstimated ? "Estimated from file size and duration" : undefined}>
+                      {t.bitrate > 0 ? (
+                        libraryTable ? <>{t.bitrate.toLocaleString()} <small>kbps</small></>
+                          : t.bitrate.toLocaleString() + " kbps"
+                      ) : "—"}
+                    </span>
+                  )}
                   <span className="row-actions">
-                    {shortcuts}
-                    <Fav t={t} />
+                    {libraryTable ? (
+                      <>
+                        <Button icon={active && playing ? Pause : Play}
+                          label={(active && playing ? "Pause " : "Play ") + t.title} onClick={play} />
+                        <Fav t={t} />
+                        <Button icon={Plus} label={"Add to set: " + t.title}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setModal({ type: "add", anchor: event.currentTarget, ids: [t.id] });
+                          }} />
+                      </>
+                    ) : <>{shortcuts}<Fav t={t} /></>}
                     {actions}
                   </span>
                 </>

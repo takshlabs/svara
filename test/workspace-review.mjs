@@ -17,8 +17,10 @@ try {
   const ids = library.library().tracks.map(track => track.id);
   assert.ok(library.get(ids[0]).bitrate > 0, "New imports keep their measured bitrate");
   // Exercise an older import with no stored bitrate or file size.
-  library.save({ ...library.get(ids[0]), tempoVariable: true, beatGrid: undefined,
+  library.save({ ...library.get(ids[0]), artist: "ALIX PEREZ", tempoVariable: true, beatGrid: undefined,
     bitrate: undefined, bitrateEstimated: undefined, sidSize: undefined });
+  library.save({ ...library.get(ids[1]), tempoVariable: true, beatGrid: undefined });
+  library.save({ ...library.get(ids[2]), beatGrid: [{ time: 0, bpm: 160, meter: "4/4", beat: 1 }] });
   library.saveList({ id: "linked-track-table", name: "Linked track table", kind: "playlist", origin: "rekordbox",
     chapters: [{ name: "Tracks", ids, target: 0 }] });
   library.saveList({
@@ -88,10 +90,11 @@ try {
   await button("All Tracks").click();
   const rows = page.locator(".table .trackrow");
   await rows.first().waitFor();
-  async function checkColumns() {
+  async function checkColumns(libraryTable = true) {
     const header = page.locator(".table .thead");
-    assert.deepEqual((await header.locator(":scope > *").allTextContents()).map((text) => text.trim()),
-      ["#", "Track", "Title", "Waveform", "BPM", "Key", "Duration", "Genre", "Energy", "Rating", "Bitrate"]);
+    const expected = ["#", "Track", "Title", "Waveform", "BPM", "Key", "Duration", "Genre", "Energy", "Rating", "Bitrate"];
+    assert.deepEqual((await header.locator(":scope > :not(details)").allTextContents()).map((text) => text.trim()), expected);
+    assert.equal(await header.locator("summary").count(), Number(libraryTable));
     assert.equal(await rows.first().locator(".col-track > img").count(), 1);
     assert.equal(await rows.first().locator(".col-title .names strong").count(), 1);
     const cells = await rows.first().locator(":scope > *").evaluateAll((items) =>
@@ -100,6 +103,54 @@ try {
   }
   await checkColumns();
   const oldTrack = page.locator('.table .trackrow[data-track-id="' + ids[0] + '"]');
+  await oldTrack.getByText("Alix Perez", { exact: true }).waitFor();
+  assert.equal(await rows.getByRole("img", { name: "No beat grid" }).count(), 2);
+  const columns = page.locator(".track-columns summary");
+  await columns.click();
+  const optional = page.getByRole("group", { name: "Optional track columns" });
+  for (const field of ["Genre", "Energy", "Rating", "Bitrate"]) {
+    await optional.getByRole("checkbox", { name: field }).uncheck();
+    assert.equal(await rows.locator(".col-" + field.toLowerCase()).count(), 0);
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await optional.isVisible(), false);
+  await button("Compact list").click();
+  assert.equal(await rows.first().evaluate(row => row.offsetHeight), 36);
+  assert.equal(await rows.locator(".col-energy").count(), 0);
+  await button("Table").click();
+  assert.equal(await rows.first().evaluate(row => row.offsetHeight), 52);
+  await columns.click();
+  for (const field of ["Genre", "Energy", "Rating", "Bitrate"]) {
+    await optional.getByRole("checkbox", { name: field }).check();
+  }
+  await page.keyboard.press("Escape");
+  const firstRow = rows.first();
+  const thirdRow = rows.nth(2);
+  await firstRow.getByRole("checkbox").check();
+  await thirdRow.getByRole("checkbox").click({ modifiers: ["Shift"] });
+  assert.equal(await rows.locator("input:checked").count(), 3);
+  await page.keyboard.press("Escape");
+  assert.equal(await rows.locator("input:checked").count(), 0);
+
+  await firstRow.click({ position: { x: 68, y: 12 } });
+  await firstRow.focus();
+  await page.keyboard.press("ArrowDown");
+  await rows.nth(1).and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
+  await page.getByRole("complementary", { name: "Track details" }).waitFor();
+  await page.keyboard.press("Space");
+  await rows.nth(1).getByRole("button", { name: /^Pause / }).waitFor();
+  await rows.nth(1).getByRole("button", { name: /^Pause / }).click();
+
+  const wave = firstRow.locator("button.col-signal");
+  await wave.hover({ position: { x: 70, y: 15 } });
+  assert.match(await wave.locator(".track-wave-hover span").textContent(), /[1-9]:[0-5][0-9]/);
+  await firstRow.getByRole("button", { name: "Add to favorites" }).click();
+  await firstRow.getByRole("button", { name: "Remove from favorites" }).click();
+  await firstRow.getByRole("button", { name: /^Add to set: / }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await oldTrack.locator(".col-bitrate[title='Estimated from file size and duration']").getByText(/kbps/).waitFor();
   assert.equal(await oldTrack.locator(".track-rating [data-star]").count(), 5);
   const rating = oldTrack.getByRole("slider", { name: /^Rating for / });
@@ -108,23 +159,63 @@ try {
   await rating.press("ArrowRight");
   await oldTrack.locator(".track-rating[aria-valuenow='5']").waitFor();
   await button("Rating").click();
-  await button("Rating").click();
+  const sort = page.getByRole("combobox", { name: "Display and sort" });
+  assert.equal((await sort.textContent()).trim(), "Rating");
+  assert.equal(await page.locator(".thead [data-sorted] svg").count(), 1);
+  assert.equal(await button("Rating").getAttribute("title"), "Rating, ascending");
+  await sort.click();
+  await page.getByRole("option", { name: "Rating", exact: true }).click();
+  assert.equal(await button("Rating").getAttribute("title"), "Rating, descending");
   await page.waitForFunction(id => document.querySelector(".table .trackrow")?.dataset.trackId === id, ids[0]);
   await page.reload();
   await oldTrack.locator(".track-rating[aria-valuenow='5']").waitFor();
   await page.locator('nav button[data-list-id="linked-track-table"]').click();
   await rows.first().waitFor();
-  await checkColumns();
+  await checkColumns(false);
   await button("All Tracks").click();
   await rows.nth(2).waitFor();
   await button("Split").click();
   await checkColumns();
-  await shot("Srava-Track-Table");
+  for (const width of [1280, 1440, 1720]) {
+    await page.setViewportSize({ width, height: 900 });
+    const alignment = await page.locator(".track-library-table").evaluate(table => {
+      const header = table.querySelector(".thead");
+      const row = table.querySelector(".trackrow");
+      const headerWidths = getComputedStyle(header).gridTemplateColumns.split(" ").map(parseFloat);
+      const rowWidths = getComputedStyle(row).gridTemplateColumns.split(" ").map(parseFloat);
+      const exactGrid = headerWidths.every((size, index) => Math.abs(size - rowWidths[index]) < .25)
+        ? true : [headerWidths, rowWidths];
+      const active = table.querySelector(".trackrow.selected");
+      const marker = getComputedStyle(active, "::before");
+      const accent = [getComputedStyle(active).borderLeftWidth, marker.width, marker.left];
+      const sizes = table.getBoundingClientRect();
+      const pane = table.parentElement.getBoundingClientRect();
+      const numeric = [".col-bpm", ".col-duration", ".col-bitrate"].map(selector => {
+        const label = header.querySelector(selector);
+        const cell = row.querySelector(selector);
+        const style = getComputedStyle(cell);
+        const delta = label.getBoundingClientRect().right - cell.getBoundingClientRect().right;
+        return Math.abs(delta) < .25 && style.textAlign === "end" && style.fontVariantNumeric === "tabular-nums"
+          ? true : [delta, style.textAlign, style.fontVariantNumeric];
+      });
+      return { overflow: table.scrollWidth - table.clientWidth, right: pane.right - sizes.right, exactGrid, numeric, accent };
+    });
+    assert.deepEqual(alignment, { overflow: 0, right: 0, exactGrid: true, numeric: [true, true, true],
+      accent: ["0px", "2px", "3px"] },
+      "Table alignment at " + width + " px: " + JSON.stringify(alignment));
+    if (width === 1440) {
+      await rows.nth(1).hover({ position: { x: 65, y: 8 } });
+      await shot("Srava-All-Tracks-" + (process.env.REVIEW_THEME === "ink" ? "Ink" : "Paper"));
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   const status = page.getByRole("region", { name: "View status" });
   await status.getByText("FLAC 100%", { exact: true }).waitFor();
   const noGrid = status.getByRole("button", { name: /no grid · Inspect/ });
   await noGrid.click();
   await page.locator('.table .trackrow[data-track-id="' + ids[0] + '"]').waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.getByRole("img", { name: "No beat grid" }).count(), 2);
   await status.getByRole("button", { name: /no grid · Show all/ }).click();
   await rows.nth(2).waitFor();
   await rows.first().locator(".names").click();
@@ -172,6 +263,9 @@ try {
   await shot("Srava-Inspector-Matches");
   await page.setViewportSize({ width: 360, height: 800 });
   await page.locator(".shell.narrow").waitFor();
+  await columns.click();
+  await optional.getByRole("checkbox", { name: "Genre" }).waitFor();
+  await page.keyboard.press("Escape");
   assert.ok(await page.locator(".table").evaluate(el => {
     el.scrollLeft = el.scrollWidth;
     return el.scrollLeft > 0;

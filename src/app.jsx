@@ -106,6 +106,7 @@ import "./deck.css";
 import "./cues.css";
 import "./ux.css";
 import "./brand/theme.css";
+import "./track-table.css";
 import { appearance } from "./appearance.mjs";
 import { loadPoint } from "./cue-standards.mjs";
 const nav = [
@@ -195,6 +196,7 @@ function App() {
     [search, setSearch] = useState(""),
     [filters, setFilters] = useState({}),
     [sorting, setSorting] = useState({}),
+    [hiddenTrackColumns, setHiddenTrackColumns] = useState([]),
     [order, setManual] = useState(null),
     [checks, setChecks] = useState([]),
     [active, setActive] = useState(null),
@@ -1195,6 +1197,8 @@ function App() {
     setFilters,
     sorting,
     sortBy,
+    hiddenTrackColumns,
+    setHiddenTrackColumns,
     setOrder,
     checks,
     setChecks,
@@ -1501,11 +1505,12 @@ function App() {
               {linear && table && (
                 <SelectMenu
                   aria-label="Display and sort"
-                  value="sort"
+                  value={page === "all" ? sorting.k || "sort" : "sort"}
+                  notifyOnReselect={page === "all"}
                   onValueChange={(key) => {
                     if (key === "smart") setModal({ type: "sort", list });
                     else if (key === "reset") setOrder(null);
-                    else sortBy(key);
+                    else if (key !== "sort") sortBy(key);
                   }}
                 >
                   <option value="sort">Sort</option>
@@ -1517,6 +1522,7 @@ function App() {
                   <option value="bitrate">Bitrate</option>
                   <option value="key">Key</option>
                   <option value="duration">Duration</option>
+                  {page === "all" && <option value="genre">Genre</option>}
                   <option value="smart">Smart Sort</option>
                   <option value="reset">Reset order</option>
                 </SelectMenu>

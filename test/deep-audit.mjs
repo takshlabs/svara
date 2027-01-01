@@ -162,6 +162,12 @@ try {
   });
   assert.ok(scrolled > 3000);
   await grid.first().waitFor();
+  assert.ok(await page.locator(".track-library-table").evaluate(table => {
+    const header = table.querySelector(".thead");
+    return table.scrollTop > 0 &&
+      Math.abs(header.getBoundingClientRect().top - table.getBoundingClientRect().top) < 1 &&
+      getComputedStyle(header).position === "sticky";
+  }), "The header stays visible after scrolling the large library");
   console.log("Library fixture", { count, visibleRows: await grid.count(), milliseconds: Math.round(performance.now() - started) });
 
   const search = page.getByRole("searchbox", { name: "Search", exact: true }).or(page.getByRole("textbox", { name: "Search", exact: true })).first();

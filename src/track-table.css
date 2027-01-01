@@ -1,0 +1,311 @@
+/* This grid belongs to All Tracks. Other track lists use their existing layout. */
+:root #root .shell .workspace > .table.track-library-table {
+  --table-ink: var(--ink, var(--white));
+  --table-muted: var(--ink-muted, var(--secondary));
+  --table-surface: var(--ground, var(--base));
+  --table-line: color-mix(in srgb, var(--table-ink) 13%, transparent);
+  --table-hover: color-mix(in srgb, var(--table-ink) 5%, transparent);
+  --table-active: color-mix(in srgb, var(--table-ink) 8%, transparent);
+  width: 100%;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  scrollbar-gutter: auto;
+  color: var(--table-ink);
+
+  & .row {
+    grid-template-columns: var(--track-columns);
+    gap: 4px;
+    padding-inline: 8px;
+    border-inline: 0;
+    border-bottom: 1px solid var(--table-line);
+  }
+
+  & .thead {
+    background: var(--table-surface);
+    color: var(--table-muted);
+    font: 550 9.5px var(--ui-font, var(--face, sans-serif));
+    letter-spacing: .025em;
+    text-transform: uppercase;
+  }
+
+  & .thead button {
+    position: relative;
+    display: flex;
+    padding-inline: 0;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+  }
+
+  & .thead button:is(:hover, [data-sorted]) { color: var(--table-ink); }
+  & .thead button svg { position: absolute; top: 2px; width: 9px; height: 9px; }
+  & .thead :is(.col-title, .col-genre) svg { inset-inline-start: 5px; }
+
+  & .row :is(.col-bpm, .col-duration, .col-bitrate) {
+    margin: 0;
+    text-align: end;
+    justify-content: end;
+  }
+
+  & .thead :is(.col-bpm, .col-duration, .col-bitrate) svg {
+    position: absolute;
+    inset-inline-end: 0;
+  }
+
+  & .row :is(.col-title, .col-genre) { padding-inline-start: 5px; }
+
+  & .row :is(.col-track, .col-key, .col-energy, .col-rating),
+  & .thead > button:first-child {
+    text-align: center;
+    justify-content: center;
+  }
+
+  & .trackrow { color: var(--table-ink); }
+  & .trackrow:hover { background: var(--table-hover); }
+  & .row.trackrow:is(.selected, .checked) {
+    padding-inline: 8px;
+    color: var(--table-ink);
+    background: var(--table-active);
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  & .trackrow:is(.selected, .checked)::before {
+    position: absolute;
+    inset: 6px auto 6px 3px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--table-muted);
+    content: "";
+    pointer-events: none;
+  }
+
+  & .trackrow:focus-visible {
+    outline: 1px solid var(--table-muted);
+    outline-offset: -1px;
+  }
+
+  & .row .names { gap: 2px; }
+  & .row .names strong { color: var(--table-ink); }
+  & .row .names small { color: var(--table-muted); }
+
+  & .trackcell .art {
+    width: 30px;
+    height: 30px;
+    border-radius: 2px;
+  }
+
+  & .trackcell::after {
+    position: absolute;
+    inset: 0 1px;
+    border: 1px solid color-mix(in srgb, var(--table-ink) 16%, transparent);
+    border-radius: 2px;
+    content: "";
+    pointer-events: none;
+  }
+
+  &.dense .trackcell .art { width: 26px; height: 26px; }
+  &.dense .trackcell::after { inset-inline: 3px; }
+
+  & .trackrow :is(.num, .col-bpm, .col-duration, .col-bitrate, .key, .energy-code),
+  & .track-wave-hover {
+    font: 500 11px var(--data-font, var(--mono-font, monospace));
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .trackrow :is(.col-bpm, .col-duration, .col-genre, .col-bitrate, .key, .energy-code) {
+    color: var(--table-ink);
+  }
+
+  & .col-bitrate small {
+    font-size: 9px;
+    color: var(--table-muted);
+  }
+
+  & .trackrow :is(.key, .energy-code) {
+    display: inline-block;
+    min-width: 24px;
+    padding: 2px 3px;
+    border: 0;
+    border-radius: 3px;
+    background: var(--table-hover);
+    box-shadow: none;
+  }
+
+  & .track-rating > span { width: 11px; }
+  & .track-rating svg { width: 10px; height: 10px; }
+  & .track-rating [data-filled] { color: var(--table-ink); }
+  & .track-rating :not([data-filled]) > svg { opacity: .3; }
+  & .track-rating[aria-valuenow="0"] > span {
+    position: relative;
+    color: var(--table-muted);
+  }
+  & .track-rating[aria-valuenow="0"] > span::before {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .5;
+    content: "";
+  }
+  & .track-rating[aria-valuenow="0"] svg { opacity: 0; }
+  & .trackrow:is(:hover, :focus-within) .track-rating[aria-valuenow="0"] > span::before { opacity: 0; }
+  & .trackrow:is(:hover, :focus-within) .track-rating[aria-valuenow="0"] svg { opacity: .75; }
+  & .track-rating:not([aria-readonly="true"]) > span:hover { color: var(--table-ink); }
+
+  & .track-wave-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6px;
+    gap: 4px;
+    align-items: center;
+  }
+  & .track-wave-cell .col-signal {
+    display: flex;
+    position: relative;
+    width: 100%;
+    height: 30px;
+    color: var(--table-muted);
+  }
+  & .track-wave-cell .col-signal svg { height: 24px; }
+  & .track-wave-cell .signal-center {
+    stroke: var(--table-line);
+    vector-effect: non-scaling-stroke;
+  }
+  & .track-wave-cell [data-waveform] { filter: saturate(.45); opacity: .86; }
+  & .track-wave-cell .signal-playhead {
+    stroke: var(--table-ink);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  & .track-grid-warning {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--warning);
+  }
+  & .track-wave-hover {
+    visibility: hidden;
+    position: absolute;
+    inset: 3px 0;
+    pointer-events: none;
+  }
+  & .col-signal:hover .track-wave-hover { visibility: visible; }
+  & .track-wave-hover::before {
+    position: absolute;
+    inset: 0 auto 0 var(--hover-position);
+    width: 1px;
+    background: var(--table-ink);
+    content: "";
+  }
+  & .track-wave-hover span:not(:empty) {
+    position: absolute;
+    inset: 0 auto auto clamp(16px, var(--hover-position), 100% - 16px);
+    transform: translateX(-50%);
+    padding: 1px 3px;
+    color: var(--table-ink);
+    background: var(--table-surface);
+    font-size: 9px;
+  }
+
+  & .track-select {
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    position: relative;
+    width: 24px;
+    color: var(--table-muted);
+    cursor: pointer;
+  }
+  & .track-select input,
+  & .track-column-options input {
+    position: absolute;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & .track-select input { inset: 0; width: 100%; height: 100%; }
+  & .track-select > span { grid-area: 1 / 1; pointer-events: none; }
+  & .track-index { min-width: 0; }
+  & .track-checkbox {
+    display: grid;
+    place-items: center;
+    width: 13px;
+    height: 13px;
+    border: 1px solid var(--table-muted);
+    border-radius: 3px;
+    color: var(--table-ink);
+  }
+  & .track-checkbox svg { visibility: hidden; }
+  & input:checked + .track-checkbox { background: var(--table-active); }
+  & input:checked + .track-checkbox svg { visibility: visible; }
+  & input:focus-visible + .track-checkbox { outline: 2px solid var(--table-muted); outline-offset: 2px; }
+  & .track-select .track-checkbox { visibility: hidden; }
+  & .trackrow:is(:hover, :focus-within, .checked) .track-checkbox { visibility: visible; }
+  & .trackrow:is(:hover, :focus-within, .checked) .track-index { visibility: hidden; }
+
+  & .row-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  & .row-actions .icon {
+    width: 20px;
+    height: 28px;
+    color: var(--table-muted);
+  }
+  & .row-actions .icon:is(:hover, :focus-visible, .fav) { color: var(--table-ink); }
+  & .row-actions .icon svg { width: 12px; height: 12px; }
+  & .trackrow:focus-within .row-actions .icon { opacity: 1; }
+
+  & .track-columns {
+    position: sticky;
+    inset-inline-end: 0;
+    justify-self: end;
+    background: var(--table-surface);
+  }
+  & .track-columns summary {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    border: 0;
+    padding: 5px;
+    cursor: pointer;
+  }
+  & .track-columns summary::-webkit-details-marker { display: none; }
+  & .track-columns summary:focus-visible { outline: 1px solid var(--table-muted); }
+  & .track-columns[open] summary,
+  & .track-columns summary:hover { color: var(--table-ink); }
+  & .track-column-options {
+    position: absolute;
+    inset: 100% 0 auto auto;
+    min-width: 114px;
+    margin: 3px 0 0;
+    padding: 4px;
+    color: var(--table-ink);
+    background: var(--table-surface);
+    border: 1px solid var(--table-line);
+    border-radius: 4px;
+    box-shadow: 0 6px 18px #0002;
+    font: inherit;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  & .track-column-options label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px;
+    cursor: pointer;
+  }
+  & .track-column-options label:hover { background: var(--table-hover); }
+
+  @media (hover: none) {
+    & .track-select .track-checkbox { visibility: visible; }
+    & .track-select .track-index { visibility: hidden; }
+    & .track-wave-hover { display: none; }
+  }
+}
