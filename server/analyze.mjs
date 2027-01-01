@@ -62,7 +62,7 @@ export async function analyze({ path, filename, meta = {}, cover, waveformOnly }
         "error",
         ...input,
         "-show_entries",
-        "format_tags=title,artist,album,genre,bpm,tbpm,tempo,tmpo,initialkey,initial key,key,key_scale,tkey,date:stream=codec_type,codec_name,sample_rate,channels:stream_tags=title,artist,album,genre,bpm,tbpm,tempo,tmpo,initialkey,initial key,key,key_scale,tkey,date",
+        "format=bit_rate:format_tags=title,artist,album,genre,bpm,tbpm,tempo,tmpo,initialkey,initial key,key,key_scale,tkey,date:stream=codec_type,codec_name,sample_rate,channels,bit_rate:stream_tags=title,artist,album,genre,bpm,tbpm,tempo,tmpo,initialkey,initial key,key,key_scale,tkey,date",
         "-of",
         "json",
       ],
@@ -77,6 +77,8 @@ export async function analyze({ path, filename, meta = {}, cover, waveformOnly }
   );
   const audio = info.streams.find((s) => s.codec_type === "audio");
   if (!audio) throw Error("No audio stream");
+  const bitsPerSecond = [Number(audio.bit_rate), Number(info.format?.bit_rate)]
+    .find((rate) => Number.isFinite(rate) && rate > 0);
   let art = false;
   if (cover && info.streams.some((s) => s.codec_type === "video"))
     try {
@@ -262,6 +264,7 @@ export async function analyze({ path, filename, meta = {}, cover, waveformOnly }
     notes: meta.notes || "",
     art,
     codec: audio.codec_name,
+    ...(bitsPerSecond && { bitrate: Math.max(1, Math.round(bitsPerSecond / 1000)) }),
     sampleRate: audio.sample_rate,
     detectedKey: analysis.key,
     detectedBpm: analysis.bpm,

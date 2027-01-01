@@ -36,7 +36,7 @@ import {
   available as soundAvailable,
   soundVector,
 } from "../ml/clap.mjs";
-import { TRACK_FIELDS } from "../src/portable.mjs";
+import { fileSize, TRACK_FIELDS } from "../src/portable.mjs";
 import { normalizeCues } from "../src/cue-standards.mjs";
 import { normalizeGrid } from "../src/beatgrid.mjs";
 import { computeSid } from "./sid.mjs";
@@ -98,6 +98,13 @@ function catalogReference({ link, bpm, key, genre, length }) {
   }
   return record;
 }
+function estimatedBitrate(bytes, duration) {
+  if (Number.isFinite(bytes) && bytes > 0 && Number.isFinite(duration) && duration > 0) {
+    const bitrate = Math.round(bytes * 8 / (duration * 1000));
+    if (bitrate > 0) return { bitrate, bitrateEstimated: true };
+  }
+  return {};
+}
 // Compact overview for the browser. Keep the original waveform on disk.
 function summary(t) {
   if (t.away) {
@@ -106,6 +113,11 @@ function summary(t) {
     t.artist ??= "";
     t.genre ??= "";
     t.duration ??= 0;
+  }
+  if (!(t.bitrate > 0)) {
+    const imported = Number(t.rekordbox?.attributes?.BitRate);
+    if (Number.isFinite(imported) && imported > 0) t.bitrate = Math.round(imported);
+    else Object.assign(t, estimatedBitrate(fileSize(t), t.duration));
   }
   if (needsProfile(t)) t.audioProfilePending = true;
   // Sound vectors load separately (soundVectors()), only when Learned needs them.
@@ -471,6 +483,8 @@ export class Library {
   }
   // A matching file takes the place of the synced row. Keep local measurements.
   importedTrack(track, size, claim) {
+    if (!(track.bitrate > 0))
+      track = { ...track, ...estimatedBitrate(size, track.duration) };
     const id = claim || this.claimPlaceholder({ ...track, size });
     if (!id) return track;
     const placeholder = this.get(id);
@@ -649,6 +663,32 @@ export class Library {
         skip: this.setting("learnSkip") || [],
       },
     };
+  }
+  async backfillBitrates() {
+    // Older imports do not always have a file size. Read file stats outside the library load.
+    const pending = this.library().tracks.filter((track) =>
+      track.path && nativePath(track.path) && !track.demo && !track.offline &&
+      !(track.bitrate > 0) && track.duration > 0);
+    const updated = [];
+    const exists = this.db.prepare("SELECT 1 FROM tracks WHERE id=?");
+    for (let i = 0; i < pending.length; i += 32) {
+      const files = await Promise.all(pending.slice(i, i + 32).map(async ({ id, path }) => ({
+        id, path, info: await stat(path).catch(() => null),
+      })));
+      if (!files.some(({ info }) => info?.isFile())) continue;
+      this.atomic(() => {
+        for (const { id, path, info } of files) {
+          if (!info?.isFile() || !exists.get(id)) continue;
+          const track = this.get(id);
+          if (track.path !== path || track.bitrate > 0) continue;
+          const metadata = estimatedBitrate(info.size, track.duration);
+          if (!metadata.bitrate) continue;
+          this.save({ ...track, ...metadata });
+          updated.push({ id, path, ...metadata });
+        }
+      });
+    }
+    return updated;
   }
   edit({ ids, patch }) {
     return this.atomic(() =>
@@ -1534,7 +1574,7 @@ export class Library {
     const before = await stat(path);
     const { stdout } = await runProcess("ffprobe", [
       "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats,
-      "-select_streams", "a:0", "-show_entries", "stream=codec_name,sample_rate:format=duration",
+      "-select_streams", "a:0", "-show_entries", "stream=codec_name,sample_rate,bit_rate:format=duration,bit_rate",
       "-of", "json", path,
     ], { timeout: 12_000 });
     const { format, streams } = JSON.parse(stdout);
@@ -1546,7 +1586,12 @@ export class Library {
       if (this.get(id).path !== track.path || existsSync(track.path) || this.committedPaths().has(trackPathKey(path)))
         throw Error("The file locations changed. Refresh the library and try again.");
       const moved = this.get(id);
-      this.save({ ...moved, path, codec: streams[0].codec_name, sampleRate: streams[0].sample_rate });
+      const bitsPerSecond = [Number(streams[0].bit_rate), Number(format.bit_rate)]
+        .find((rate) => Number.isFinite(rate) && rate > 0);
+      const metadata = bitsPerSecond ? { bitrate: Math.max(1, Math.round(bitsPerSecond / 1000)) }
+        : estimatedBitrate(before.size, Number(format.duration));
+      this.save({ ...moved, path, codec: streams[0].codec_name, sampleRate: streams[0].sample_rate,
+        bitrate: undefined, bitrateEstimated: undefined, ...metadata });
       this.setting("sourceOffline", this.sourceSync().offline.filter((old) => old !== id));
       this.pending.delete(token);
       return { relocated: true };

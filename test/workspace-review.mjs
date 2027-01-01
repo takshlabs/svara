@@ -15,7 +15,12 @@ try {
   assert.equal(await importReferenceLibrary(home, { finishSetup: true }), 3);
   const library = new Library(home);
   const ids = library.library().tracks.map(track => track.id);
-  library.save({ ...library.get(ids[0]), tempoVariable: true, beatGrid: undefined });
+  assert.ok(library.get(ids[0]).bitrate > 0, "New imports keep their measured bitrate");
+  // Exercise an older import with no stored bitrate or file size.
+  library.save({ ...library.get(ids[0]), tempoVariable: true, beatGrid: undefined,
+    bitrate: undefined, bitrateEstimated: undefined, sidSize: undefined });
+  library.saveList({ id: "linked-track-table", name: "Linked track table", kind: "playlist", origin: "rekordbox",
+    chapters: [{ name: "Tracks", ids, target: 0 }] });
   library.saveList({
     id: "drag-playlist", name: "Drag test playlist", kind: "playlist",
     chapters: [{ name: "Tracks", ids, target: 0 }],
@@ -83,6 +88,38 @@ try {
   await button("All Tracks").click();
   const rows = page.locator(".table .trackrow");
   await rows.first().waitFor();
+  async function checkColumns() {
+    const header = page.locator(".table .thead");
+    assert.deepEqual((await header.locator(":scope > *").allTextContents()).map((text) => text.trim()),
+      ["#", "Track", "Title", "Waveform", "BPM", "Key", "Duration", "Genre", "Energy", "Rating", "Bitrate"]);
+    assert.equal(await rows.first().locator(".col-track > img").count(), 1);
+    assert.equal(await rows.first().locator(".col-title .names strong").count(), 1);
+    const cells = await rows.first().locator(":scope > *").evaluateAll((items) =>
+      items.map((item) => item.getBoundingClientRect().left));
+    assert.ok(cells.every((x, index) => index === 0 || x > cells[index - 1]), "The data cells follow the header order");
+  }
+  await checkColumns();
+  const oldTrack = page.locator('.table .trackrow[data-track-id="' + ids[0] + '"]');
+  await oldTrack.locator(".col-bitrate[title='Estimated from file size and duration']").getByText(/kbps/).waitFor();
+  assert.equal(await oldTrack.locator(".track-rating [data-star]").count(), 5);
+  const rating = oldTrack.getByRole("slider", { name: /^Rating for / });
+  await rating.locator("[data-star='4']").click();
+  await oldTrack.locator(".track-rating[aria-valuenow='4']").waitFor();
+  await rating.press("ArrowRight");
+  await oldTrack.locator(".track-rating[aria-valuenow='5']").waitFor();
+  await button("Rating").click();
+  await button("Rating").click();
+  await page.waitForFunction(id => document.querySelector(".table .trackrow")?.dataset.trackId === id, ids[0]);
+  await page.reload();
+  await oldTrack.locator(".track-rating[aria-valuenow='5']").waitFor();
+  await page.locator('nav button[data-list-id="linked-track-table"]').click();
+  await rows.first().waitFor();
+  await checkColumns();
+  await button("All Tracks").click();
+  await rows.nth(2).waitFor();
+  await button("Split").click();
+  await checkColumns();
+  await shot("Srava-Track-Table");
   const status = page.getByRole("region", { name: "View status" });
   await status.getByText("FLAC 100%", { exact: true }).waitFor();
   const noGrid = status.getByRole("button", { name: /no grid · Inspect/ });
@@ -113,9 +150,9 @@ try {
   const member = editor.getByRole("button", { name: "Drag test playlist", exact: true });
   assert.equal(await member.getAttribute("aria-pressed"), "true");
   await member.click();
-  await page.waitForFunction(() => document.querySelector('.membership-options button[aria-pressed="false"]'));
+  await member.and(editor.locator('[aria-pressed="false"]')).waitFor();
   await member.click();
-  await page.waitForFunction(() => document.querySelector('.membership-options button[aria-pressed="true"]'));
+  await member.and(editor.locator('[aria-pressed="true"]')).waitFor();
   await editor.getByRole("textbox", { name: "New set name", exact: true }).fill("Review set");
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   const created = editor.getByRole("button", { name: "Review set", exact: true });
@@ -135,6 +172,10 @@ try {
   await shot("Srava-Inspector-Matches");
   await page.setViewportSize({ width: 360, height: 800 });
   await page.locator(".shell.narrow").waitFor();
+  assert.ok(await page.locator(".table").evaluate(el => {
+    el.scrollLeft = el.scrollWidth;
+    return el.scrollLeft > 0;
+  }), "The narrow table scrolls to reveal the final columns");
   await button("Split").click();
   await inspector.getByRole("button", { name: "Matches", exact: true }).click();
   await page.waitForFunction(() => {

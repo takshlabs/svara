@@ -12,6 +12,7 @@ import {
   Download,
   Pencil,
   ChevronRight,
+  Star,
 } from "lucide-react";
 import {
   Plus,
@@ -233,10 +234,60 @@ function VinylMeta({ track }) {
   );
 }
 
+const trackColumns = [
+  ["track", "Track"],
+  ["title", "Title", true],
+  ["signal", "Waveform"],
+  ["bpm", "BPM", true],
+  ["key", "Key", true],
+  ["duration", "Duration", true],
+  ["genre", "Genre", true],
+  ["energy", "Energy", true],
+  ["rating", "Rating", true],
+  ["bitrate", "Bitrate", true],
+];
+
+function TrackRating({ track }) {
+  const { edit, notify, readOnly } = useApp();
+  const rating = Math.min(5, Math.max(0, Math.round(track.rating || 0)));
+  const save = (value) => {
+    if (value !== rating) void edit([track.id], { rating: value }).catch((error) => notify(error.message));
+  };
+  return (
+    <span className="col-rating track-rating" role="slider" tabIndex={readOnly ? -1 : 0}
+      aria-label={"Rating for " + track.title} aria-valuemin={0} aria-valuemax={5}
+      aria-valuenow={rating} aria-valuetext={rating ? rating + " of 5 stars" : "Unrated"}
+      aria-readonly={readOnly || undefined}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (readOnly) return;
+        const value = Number(event.target.closest("[data-star]")?.dataset.star);
+        if (value) save(value === rating ? 0 : value);
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onDragStart={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (readOnly || event.altKey || event.metaKey || event.ctrlKey) return;
+        const next = {
+          ArrowRight: rating + 1, ArrowUp: rating + 1,
+          ArrowLeft: rating - 1, ArrowDown: rating - 1,
+          Home: 0, End: 5, Delete: 0, Backspace: 0,
+        }[event.key];
+        const value = /^[0-5]$/.test(event.key) ? Number(event.key) : next;
+        if (value === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        save(Math.min(5, Math.max(0, value)));
+      }}>
+      {[1, 2, 3, 4, 5].map((value) => <span key={value} data-star={value} data-filled={value <= rating || undefined}
+        aria-hidden="true"><Star size={12} /></span>)}
+    </span>
+  );
+}
+
 export function Rows({ rows }) {
   const {
     look,
-    page,
     select,
     selected,
     playing,
@@ -278,7 +329,7 @@ export function Rows({ rows }) {
   const anchor = useRef(null);
   const scrolled = useRef(0);
   useEffect(() => {
-    ref.current?.scrollTo(0, 0);
+    if (ref.current) ref.current.scrollTop = 0;
     scrolled.current = 0;
     setTop(0);
     setTooltip(null);
@@ -379,55 +430,18 @@ export function Rows({ rows }) {
           >
             {checks.length ? <Check size={15} /> : "#"}
           </button>
-          {[
-            "title",
-            "signal",
-            "bpm",
-            "key",
-            "energy",
-            "dance",
-            "genre",
-            "mood",
-            "db",
-            "cues",
-            "duration",
-          ].map((k, i) =>
-            k === "signal" || k === "cues" ? (
-              <span className={"col-" + k} key={k}>
-                {k === "signal" ? "Waveform" : "Cues"}
-              </span>
-            ) : (
-              <button key={k} className={"col-" + k} onClick={() => sortBy(k)}>
-                {
-                  [
-                    "Track title",
-                    "",
-                    "BPM",
-                    "Key",
-                    "Energy",
-                    "Dance",
-                    "Genre",
-                    "Mood",
-                    "RMS",
-                    "",
-                    "Time",
-                  ][i]
-                }
-                {sorting.k === k ? (
-                  sorting.desc ? (
-                    <ArrowDown />
-                  ) : (
-                    <ArrowUp />
-                  )
-                ) : i === 0 ? (
-                  <ArrowUpDown />
-                ) : null}
-              </button>
-            ),
-          )}
+          {trackColumns.map(([field, label, sortable]) => sortable ? (
+            <button key={field} className={"col-" + field} onClick={() => sortBy(field)}
+              title={sorting.k === field ? label + (sorting.desc ? ", descending" : ", ascending") : undefined}>
+              {label}
+              {sorting.k === field ? (sorting.desc ? <ArrowDown /> : <ArrowUp />)
+                : field === "title" ? <ArrowUpDown /> : null}
+            </button>
+          ) : <span key={field} className={"col-" + field}>{label}</span>)}
         </div>
       )}
       <div
+        className={allTracks ? "track-table-body" : undefined}
         style={{
           display: grid ? "grid" : "block",
           gridTemplateColumns: grid
@@ -565,62 +579,32 @@ export function Rows({ rows }) {
               ) : (
                 <>
                   {number}
-                  <div className="trackcell">
-                    <Track t={t} truncationTooltip={allTracks} />
-                    <button
-                      className="overlay"
-                      aria-label={"Play " + t.title}
-                      onClick={play}
-                    >
-                      {active && playing ? <Pause /> : <Play />}
-                    </button>
+                  <div className="trackcell col-track">
+                    <Art t={t} />
+                    <button className="overlay" aria-label={(active && playing ? "Pause " : "Play ") + t.title}
+                      onClick={play}>{active && playing ? <Pause /> : <Play />}</button>
+                  </div>
+                  <div className="col-title">
+                    <Track t={t} showArtwork={false} truncationTooltip />
                     <BasketButton t={t} size={15} />
                   </div>
                   <Signal t={t} />
                   <span className="col-bpm">{t.bpm || "—"}</span>
-                  <span className="col-key">
-                    <KeyTag t={t} />
+                  <span className="col-key"><KeyTag t={t} /></span>
+                  <span className="col-duration">{t.duration > 0 ? time(t.duration) : "—"}</span>
+                  <span className="col-genre" data-truncate>{t.genre || "—"}</span>
+                  <span className="energy col-energy" title={t.energy > 0 ? "Energy " + t.energy + " / 10" : "Energy unavailable"}>
+                    <small className="energy-code">{t.energy > 0 ? "E" + t.energy : "—"}</small>
                   </span>
-                  <span
-                    className="energy"
-                    title={t.energy > 0 ? "Energy " + t.energy + " / 10" : "Energy unavailable"}
-                  >
-                    {page === "all" ? (
-                      <small className="energy-code">{t.energy > 0 ? "E" + t.energy : "—"}</small>
-                    ) : (
-                      <>
-                        <span className="energy-bars" aria-hidden="true">
-                          {Array.from({ length: 10 }, (_, k) => (
-                            <i key={k} className={k < t.energy ? "lit" : ""} />
-                          ))}
-                        </span>
-                        <small>{t.energy}</small>
-                      </>
-                    )}
+                  <TrackRating track={t} />
+                  <span className="col-bitrate" title={t.bitrateEstimated ? "Estimated from file size and duration" : undefined}>
+                    {t.bitrate > 0 ? t.bitrate.toLocaleString() + " kbps" : "—"}
                   </span>
-                  <span className="col-dance" title={`Danceability ${t.dance} / 10`}>
-                    <span className="dance-blocks" aria-hidden="true" style={{ "--dance": t.dance }} />
-                    {t.dance}
+                  <span className="row-actions">
+                    {shortcuts}
+                    <Fav t={t} />
+                    {actions}
                   </span>
-                  <span className="col-genre" data-truncate={allTracks || undefined} title={allTracks ? undefined : t.genre}>
-                    {t.genre}
-                  </span>
-                  <span className="col-mood" title={t.mood}>{t.mood}</span>
-                  <span className="col-db">
-                    {Number.isFinite(t.db) ? t.db.toFixed(1) + " dB" : "—"}
-                  </span>
-                  <span className="col-cues">
-                    {t.cues.length}
-
-                  </span>
-                  <span className="col-duration">{time(t.duration)}</span>
-                  {allTracks ? (
-                    <span className="row-actions">
-                      {shortcuts}
-                      <Fav t={t} />
-                      {actions}
-                    </span>
-                  ) : <><Fav t={t} />{actions}</>}
                 </>
               )}
             </div>

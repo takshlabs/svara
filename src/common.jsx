@@ -280,10 +280,10 @@ export function KeyTag({ t }) {
     </span>
   );
 }
-export function Track({ t, children, truncationTooltip = false }) {
+export function Track({ t, children, truncationTooltip = false, showArtwork = true }) {
   return (
     <>
-      <Art t={t} />
+      {showArtwork && <Art t={t} />}
       <div className="names">
         <strong dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.title}>{t.title}</strong>
         <small dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.artist}>{t.offline ? "Audio offline · " : t.away && "Not on this device · "}{t.artist}</small>

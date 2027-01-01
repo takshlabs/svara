@@ -451,6 +451,25 @@ function App() {
     void openLibrary().finally(() => { startupOpening.current = false; });
   }, [account.loading, account.enabled, account.signedIn, account.persistent, account.autoOpen, startupOpen, loaded]);
   const { tracks, lists, recent } = library;
+  useEffect(() => {
+    if (!loaded || !tracks.some((track) => track.path && !track.demo && !track.offline &&
+      !(track.bitrate > 0) && track.duration > 0)) return;
+    const directory = library.dir;
+    void api("track-bitrates").then((values) => {
+      if (!values.length) return;
+      const byTrack = new Map(values.map(({ id, ...value }) => [id, value]));
+      setLibrary((current) => current.dir !== directory ? current : {
+        ...current,
+        tracks: current.tracks.map((track) => {
+          const value = byTrack.get(track.id);
+          return value && value.path === track.path && !(track.bitrate > 0) ? { ...track, ...value } : track;
+        }),
+      });
+    }).catch(() => {
+      // Missing source files can be checked again when the library changes.
+    });
+  }, [loaded, library.dir, tracks.length, library.sourceSync?.offline?.length]);
+
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   // Copies of one song share a number, so lists of suggestions show each song once.
   const songOf = useMemo(() => {
@@ -544,7 +563,7 @@ function App() {
       items.sort(
         (a, b) =>
           (sorting.desc ? -1 : 1) *
-          (["bpm", "energy", "duration", "dance", "db"].includes(k)
+          (["bpm", "energy", "duration", "dance", "db", "rating", "bitrate"].includes(k)
             ? (a[k] ?? 0) - (b[k] ?? 0)
             : String(a[k] ?? "").localeCompare(String(b[k] ?? ""), undefined, {
                 numeric: true,
@@ -1494,6 +1513,8 @@ function App() {
                   <option value="artist">Artist</option>
                   <option value="bpm">BPM</option>
                   <option value="energy">Energy</option>
+                  <option value="rating">Rating</option>
+                  <option value="bitrate">Bitrate</option>
                   <option value="key">Key</option>
                   <option value="duration">Duration</option>
                   <option value="smart">Smart Sort</option>

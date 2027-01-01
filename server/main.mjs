@@ -523,7 +523,7 @@ const server = http.createServer(async (req, res) => {
       return send({ token });
     }
     const b = await body(req);
-    if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/relocate", "/refresh-collection", "/audio-profiles"].includes(p))
+    if (restoring && ["/import", "/import-control", "/change", "/edit", "/save-mix", "/track-bitrates", "/relocate", "/refresh-collection", "/audio-profiles"].includes(p))
       throw Error("Wait for the library restore to finish.");
     if (p.startsWith("/account/") && !account.enabled) {
       res.statusCode = 404;
@@ -628,6 +628,8 @@ const server = http.createServer(async (req, res) => {
         return send(library.saveMix(b));
       case "/transition":
         return await transition(library, b, res);
+      case "/track-bitrates":
+        return send(await library.backfillBitrates());
       case "/library": {
         const rekordboxXml = await library.rekordboxStatus();
         return send({
