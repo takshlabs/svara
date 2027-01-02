@@ -86,9 +86,12 @@ export function inRange({ a, b, x = a, y = b }, range) {
 }
 export function zoomRange(points, range, xMetric, yMetric) {
   const bound = (axis, limits, metric) => {
-    const values = points.map((p) => p[axis]),
-      lo = Math.min(...values),
-      hi = Math.max(...values);
+    // A loop, not Math.min(...values): WebKit limits the argument count on large selections.
+    let lo = Infinity, hi = -Infinity;
+    for (const p of points) {
+      lo = Math.min(lo, p[axis]);
+      hi = Math.max(hi, p[axis]);
+    }
     // Leave space for ±0.18 energy jitter, even after repeated zooms.
     const pad = Math.max(
       (hi - lo) * 0.065,

@@ -5,18 +5,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Account } from "../server/account.mjs";
 import { startLoopback } from "../server/google.mjs";
+import { googleKeys, googleToken } from "./helpers/google-token.mjs";
 import { createCloud } from "./helpers/cloud.mjs";
 process.env.TAAL_VAULT = "memory";
 
 const CLIENT_ID = "client-123.apps.googleusercontent.com";
 const email = "signin@example.org";
 const password = "correct horse battery";
-const b64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs } = {}) {
+async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs, googleReturnUrl } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "svara-signin-"));
   let cloud;
   const tokenCalls = [];
+  let nonce;
   const googleFetch = async (url, init) => {
     tokenCalls.push(Object.fromEntries(new URLSearchParams(init.body)));
     const claims = {
@@ -25,28 +26,32 @@ async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs
       sub: "42",
       email: "Google@Example.org",
       email_verified: true,
+      hd: "example.org",
+      nonce,
       exp: Math.floor(cloud.now() / 1000) + 3600,
     };
-    return Response.json({ id_token: `${b64url({ alg: "RS256" })}.${b64url(claims)}.c2ln` });
+    return Response.json({ id_token: googleToken(claims) });
   };
   cloud = await createCloud(
     google
-      ? { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: "shh", GOOGLE_FETCH: googleFetch }
+      ? { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: "shh", GOOGLE_FETCH: googleFetch, GOOGLE_KEYS: googleKeys }
       : {},
   );
   const server = await cloud.serve();
   const opened = [];
+  const callbacks = [];
   // The fake browser: Google sends the user back to the loopback address with a code.
   const launch = async (u) => {
     opened.push(u);
     const url = new URL(u);
     if (url.origin !== "https://accounts.google.com") return;
     const params = url.searchParams;
+    nonce = params.get("nonce");
     const back = new URL(params.get("redirect_uri"));
     const reply = answer ? answer(params) : { code: "google-code", state: params.get("state") };
     if (reply === null) return;
     for (const [k, v] of Object.entries(reply)) back.searchParams.set(k, v);
-    setTimeout(() => fetch(back).catch(() => {}), 10);
+    setTimeout(() => fetch(back, { redirect: "manual" }).then((response) => callbacks.push(response), () => {}), 10);
   };
   t.after(async () => {
     await server.close();
@@ -61,8 +66,9 @@ async function setup(t, { google = true, clientId = CLIENT_ID, answer, timeoutMs
     launch,
     googleClientId: clientId,
     ...(timeoutMs ? { googleTimeoutMs: timeoutMs } : {}),
+    ...(googleReturnUrl ? { googleReturnUrl } : {}),
   });
-  return { dir, cloud, account, opened, tokenCalls };
+  return { dir, cloud, account, opened, tokenCalls, callbacks };
 }
 
 test("sign up with a password, then sign in with it", async (t) => {
@@ -121,6 +127,30 @@ test("Google: a callback with the wrong state is ignored", async (t) => {
   assert.deepEqual(await flow.result, { code: "real" });
 });
 
+test("Google: the Windows app link brings the window back after the browser sign-in", async (t) => {
+  const { account, callbacks } = await setup(t, { googleReturnUrl: "srava://auth/return" });
+  await account.google(true);
+  assert.equal(account.user.email, "google@example.org");
+  while (!callbacks.length) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(callbacks[0].status, 303);
+  assert.equal(callbacks[0].headers.get("location"), "srava://auth/return");
+  assert.equal(callbacks[0].headers.get("cache-control"), "no-store");
+
+  // A cancelled sign-in also returns to the window, and the native macOS session keeps its own link.
+  const cancelled = startLoopback({ clientId: CLIENT_ID, launch: () => {}, timeoutMs: 5000, returnUrl: "srava://auth/return" });
+  await cancelled.ready;
+  const denied = await fetch(cancelled.redirectUri + "?error=access_denied&state=" + cancelled.state, { redirect: "manual" });
+  assert.equal(denied.status, 303);
+  assert.equal(denied.headers.get("location"), "srava://auth/return");
+  await assert.rejects(cancelled.result, /cancelled/);
+  const native = startLoopback({ clientId: CLIENT_ID, launch: () => {}, nativeLaunch: () => {}, timeoutMs: 5000, returnUrl: "srava://auth/return" });
+  await native.ready;
+  t.after(() => native.cancel());
+  const finished = await fetch(native.redirectUri + "?code=real&state=" + native.state, { redirect: "manual" });
+  assert.equal(finished.headers.get("location"), "srava-google-auth://finished");
+  assert.deepEqual(await native.result, { code: "real" });
+});
+
 test("Google: cancelled, timed out and unavailable", async (t) => {
   const denied = await setup(t, { answer: (p) => ({ error: "access_denied", state: p.get("state") }) });
   await assert.rejects(denied.account.google(true), /cancelled/);
@@ -171,4 +201,29 @@ test("config reports an unreachable account service", async (t) => {
   });
   assert.deepEqual(await account.config(), { google: false, vault: true, online: false });
   await assert.rejects(account.signIn(email, password, true), /internet|reach/i);
+});
+
+test("a remembered desktop session opens offline until grace expires", async (t) => {
+  const { cloud, account, dir } = await setup(t);
+  account.releaseSessions = true;
+  await account.signUpStart(email);
+  await account.signUpFinish(email, cloud.lastCode(email), password, true);
+  const local = readFileSync(join(dir, "account.json"), "utf8");
+  assert.equal(JSON.parse(local).v, 3);
+  assert(!local.includes(account.refreshToken));
+  assert.equal(JSON.parse(local).pass, undefined);
+  const options = {
+    dir, cloud: account.cloud, passKey: cloud.publicKey, releaseSessions: true,
+    fetch: async () => { throw Error("offline"); },
+  };
+  const offline = new Account(options);
+  assert.equal(offline.signedIn, true);
+  assert.equal(offline.token, undefined);
+  assert.equal((await offline.refresh()).entitled, true);
+  const expired = new Account({ ...options, now: () => offline.status().offlineUntil + 1000 });
+  assert.equal(expired.signedIn, true);
+  assert.deepEqual(expired.status().features, []);
+  assert.equal(expired.status().entitled, false);
+  expired.signOutLocal();
+  assert.equal(new Account(options).signedIn, false);
 });

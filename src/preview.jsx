@@ -1,32 +1,55 @@
 import { SelectMenu } from "./select-menu";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, memo } from "react";
 import {
   Square,
+  Magnet,
+  Minus,
+  Plus,
+  Repeat,
+  Link2,
+  Unlink,
   RotateCcw,
   LoaderCircle,
   ChevronRight,
   BookmarkCheck,
 } from "lucide-react";
 import { Play, Pause } from "./brand/icons";
-import { Button, Modal, Track, useApp, KeyTag, time } from "./common";
-import { match, clamp } from "./music.mjs";
-import { transitionPlan, dropTarget } from "./grid.mjs";
+import { api, Button, Modal, Track, useApp, KeyTag, time } from "./common";
+import { match } from "./music.mjs";
+import { transitionPlan, previewTrack, supported } from "./grid.mjs";
 
-import { WaveBars, lightWaveform } from "./waveform";
+import { PreviewLane, JumpBank } from "./preview-wave";
+import { usePreviewAudio } from "./preview-audio";
+import {
+  previewBeats,
+  loopRegion,
+  latch,
+  previewClock,
+} from "./preview-controls.mjs";
+import { laneData } from "./deck-draw.mjs";
+import "./preview.css";
+import { WaveBars, readWave } from "./waveform";
 import { assignSlots, cueLabel } from "./cue-standards.mjs";
 
-function Tape({ levels, plan, position, seek, error }) {
+const Overview = memo(WaveBars);
+function Tape({
+  levels,
+  plan,
+  position,
+  seek,
+  error,
+  marks,
+  snap,
+  loop,
+  children,
+}) {
   const { look } = useApp();
   const { lead, duration, total, barA, dropAt, drop, skip } = plan;
   const at = (x) => (100 * x) / Math.max(total, 0.001) + "%";
   const target = dropAt === null ? null : lead + dropAt;
   return (
     <div className="mix-tape">
-      <div className="mix-legend">
-        <span>A solo · {lead.toFixed(1)} s</span>
-        <span>Crossfade · {duration.toFixed(1)} s</span>
-        <span>B solo · {plan.tail.toFixed(1)} s</span>
-      </div>
+      {children}
       <div
         className="mix-wave"
         style={{ "--bar": at(barA), "--lead": at(lead) }}
@@ -45,8 +68,14 @@ function Tape({ levels, plan, position, seek, error }) {
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <WaveBars colors={levels?.colors?.[k]} levels={levels?.peaks?.[k]}
-              width={960} height={60} light={lightWaveform(look.style)} mode={look.waveform} />
+            <Overview
+              colors={levels?.colors?.[k]}
+              levels={levels?.peaks?.[k]}
+              width={960}
+              height={60}
+              light={false}
+              mode={look.waveform}
+            />
           </svg>
         ))}
         {target !== null && target >= lead && target < total && (
@@ -63,15 +92,47 @@ function Tape({ levels, plan, position, seek, error }) {
             aria-hidden="true"
           />
         )}
+        {loop && (
+          <div
+            className="loop-span"
+            style={{ left: at(loop.start), width: at(loop.end - loop.start) }}
+          />
+        )}
         <div className="needle" style={{ left: at(position) }} />
         <input
           type="range"
           aria-label="Seek transition"
           min="0"
           max={total}
-          step=".01"
+          step=".001"
           value={position}
-          onChange={(e) => seek(+e.target.value)}
+          onPointerDown={(e) => {
+            e.currentTarget.dataset.latch = snap && !e.altKey ? "yes" : "no";
+          }}
+          onKeyDown={(e) => {
+            e.currentTarget.dataset.latch = "no";
+            if (
+              !snap ||
+              e.altKey ||
+              !marks.length ||
+              !["ArrowLeft", "ArrowRight"].includes(e.key)
+            )
+              return;
+            e.preventDefault();
+            seek(
+              e.key === "ArrowLeft"
+                ? (marks.findLast((t) => t < position - 0.001) ?? 0)
+                : (marks.find((t) => t > position + 0.001) ?? total),
+            );
+          }}
+          onChange={(e) => {
+            const raw = +e.target.value;
+            seek(
+              e.target.dataset.latch === "yes" && raw > 0 && raw < total - 0.01
+                ? latch(marks, raw, plan.beat)
+                : raw,
+            );
+          }}
         />
       </div>
       {skip && (
@@ -82,11 +143,12 @@ function Tape({ levels, plan, position, seek, error }) {
       )}
       <progress aria-label="Transition progress" max={total} value={position} />
       <div className="mix-legend">
-        <b>{time(position)}</b>
+        <b>{previewClock(position)}</b>
+        <span>{duration.toFixed(1)} s fade</span>
         {drop ? (
           target >= lead && target < total ? (
             <span>
-              {drop.label} · {time(target)}
+              {drop.label} · {previewClock(target)}
             </span>
           ) : (
             <span>Target outside preview</span>
@@ -94,40 +156,71 @@ function Tape({ levels, plan, position, seek, error }) {
         ) : (
           <span>No drop target</span>
         )}
-        <b>{time(total)}</b>
+        <b>{previewClock(total)}</b>
       </div>
     </div>
   );
 }
-function peaks(encoded) {
-  const data = atob(encoded || "");
-  return [0, 320].map(start => btoa(
-    Array.from(data.slice(start, start + 320),
-      char => String.fromCharCode(Math.round(100 * Math.sqrt(char.charCodeAt(0) / 255))))
-      .join("")
-  ));
+async function loadDeck(track, signal) {
+  const { detail, analysis } = await api(
+    "transition-deck",
+    { id: track.id },
+    signal,
+  );
+  const lane = laneData(
+    {
+      detail: detail && { rate: detail.rate, bytes: readWave(detail.data) },
+      rgb: readWave(track.rgbOverview),
+      wave: readWave(track.overview),
+    },
+    track.duration,
+  );
+  return { ...previewTrack(track, analysis), lane };
 }
-export function Preview({ a, b, audition }) {
-  const { audio, library, saveMix } = useApp();
+
+export function Preview({ a: first, b: second, audition }) {
+  const { audio, library, saveMix, look } = useApp();
+  const [decks, setDecks] = useState(null);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([first, second].map((t) => loadDeck(t, controller.signal)))
+      .then((result) => {
+        if (!controller.signal.aborted) setDecks(result);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setProblem(e.message);
+      });
+    return () => controller.abort();
+  }, [first.id, second.id]);
+  const [a, b] = decks ?? [first, second];
+  const [snap, setSnap] = useState(true);
+  const [align, setAlign] = useState(false);
+  const [span, setSpan] = useState(16);
   const saved = library.mixes?.[JSON.stringify([a.id, b.id])];
   const defaults = {
     bars: 8,
-    tail: dropTarget(b) ? 8 : 16,
+    tail: 8,
+    exactCues: true,
     sync: true,
     bass: true,
     nudge: 0,
   };
   const [options, setOptions] = useState(saved || defaults);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const same = !!saved && JSON.stringify(saved) === JSON.stringify(options);
   async function save() {
     setSaving(true);
+    setSaveError("");
     try {
       await saveMix({ from: a.id, to: b.id, options: same ? null : options });
       if (same) {
-        stop();
+        invalidate(false);
         setOptions(defaults);
       }
+    } catch (error) {
+      setSaveError(error.message);
     } finally {
       setSaving(false);
     }
@@ -146,158 +239,58 @@ export function Preview({ a, b, audition }) {
     lead,
     dropAt,
   } = plan;
-  const [state, setState] = useState(""),
-    [position, setPosition] = useState(0),
-    [levels, setLevels] = useState(null),
-    [error, setError] = useState("");
-  const ctx = useRef(),
-    source = useRef(),
-    envelope = useRef(),
-    buffer = useRef(),
-    request = useRef(),
-    timer = useRef(),
-    clock = useRef(0),
-    intent = useRef(null);
-  const isPlaying = state === "playing";
-  const loading = state === "loading";
-  const suggested = dropTarget(b);
-  const info = match(a, b);
-  function clear() {
-    cancelAnimationFrame(timer.current);
-    intent.current = null;
-    const node = source.current;
-    if (node) {
-      const gain = envelope.current.gain;
-      const now = ctx.current.currentTime;
-      // A short release avoids a click when seeking or pausing at a loud sample.
-      gain.cancelScheduledValues(now);
-      gain.setValueAtTime(gain.value, now);
-      gain.linearRampToValueAtTime(0, now + 0.009);
-      node.onended = () => node.disconnect();
-      node.stop(now + 0.01);
-      source.current = null;
-    }
+  const marks = useMemo(() => previewBeats(a, b, plan), [a, b, plan]);
+  const {
+    position,
+    loop,
+    levels,
+    error,
+    isPlaying,
+    loading,
+    start,
+    stop,
+    seek,
+    scrub,
+    repeat,
+    invalidate,
+  } = usePreviewAudio({
+    audio,
+    plan,
+    marks,
+    a,
+    b,
+    options,
+    ready: !!decks,
+    audition,
+  });
+  const suggested = plan.suggested;
+  const info = useMemo(() => match(a, b), [a, b]);
+  function change(patch, keep = false) {
+    invalidate(keep);
+    setSaveError("");
+    setOptions((old) => ({ ...old, ...patch }));
   }
-  function stop(value = 0) {
-    clear();
-    setPosition(value);
-    setState("");
+  function cue(deck, value) {
+    change({ [deck ? "startB" : "startA"]: value, exactCues: true }, true);
   }
-  function play(offset) {
-    const context = ctx.current;
-    if (!context || !buffer.current) return;
-    clear();
-    const node = context.createBufferSource(),
-      volume = context.createGain();
-    node.buffer = buffer.current;
-    const start = context.currentTime + 0.02;
-    volume.gain.setValueAtTime(0, start);
-    volume.gain.linearRampToValueAtTime(audio.current.volume, start + 0.008);
-    node.connect(volume).connect(context.destination);
-    source.current = node;
-    envelope.current = volume;
-    const from = offset >= total - 0.01 ? 0 : offset;
-    clock.current = start - from;
-    node.onended = () => {
-      if (source.current === node) {
-        node.disconnect();
-        source.current = null;
-        stop(total);
-      }
-    };
-    node.start(start, from);
-    setState("playing");
-    const update = () => {
-      setPosition(clamp(context.currentTime - clock.current, 0, total));
-      timer.current = requestAnimationFrame(update);
-    };
-    update();
-  }
-  function prepare(params) {
-    request.current?.abort();
-    const control = new AbortController();
-    request.current = control;
-    setError("");
-    setLevels(null);
-    buffer.current = null;
-    if (transitionPlan(a, b, params).duration < 0.25) {
-      setError("Select an earlier cue.");
-      return;
-    }
-    fetch("/transition", {
-      method: "POST",
-      headers: { "X-Taal": "1" },
-      body: JSON.stringify({ from: a.id, to: b.id, options: params }),
-      signal: control.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw Error((await res.json()).error);
-        const pcm = new Float32Array(await res.arrayBuffer());
-        if (control.signal.aborted) return;
-        const rendered = new AudioBuffer({
-          length: pcm.length / 2,
-          numberOfChannels: 2,
-          sampleRate: Number(res.headers.get("X-Sample-Rate")),
-        });
-        for (let k = 0; k < 2; k++) {
-          const channel = rendered.getChannelData(k);
-          for (let i = 0; i < channel.length; i++) channel[i] = pcm[2 * i + k];
-        }
-        buffer.current = rendered;
-        setLevels({ peaks: peaks(res.headers.get("X-Levels")), colors: res.headers.get("X-Wave-Colors")?.split(",") });
-        if (intent.current !== null) play(intent.current);
-      })
-      .catch((e) => {
-        if (!control.signal.aborted) {
-          stop();
-          setError(e.message);
-        }
-      });
-  }
-  useEffect(() => {
-    audio.current.pause();
-    if (audition) start();
-    return () => {
-      clear();
-      request.current?.abort();
-      ctx.current?.close();
-    };
-  }, []);
-  useEffect(() => {
-    prepare(options);
-  }, [options]);
-  function change(patch) {
-    stop();
-    setOptions({ ...options, ...patch });
-  }
-  function start() {
-    try {
-      ctx.current ??= new AudioContext();
-      ctx.current.resume().catch(() => {
-        stop();
-        setError("Enable audio playback and try again.");
-      });
-      if (buffer.current) play(position);
-      else {
-        intent.current = position;
-        setState("loading");
-        if (error) prepare(options);
-      }
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-  function seek(value) {
-    if (value >= total - 0.01) {
-      stop(total);
-      return;
-    }
-    if (isPlaying) play(value);
-    else {
-      if (loading) intent.current = value;
-      setPosition(value);
-    }
-  }
+  const region = (n) =>
+    loopRegion(marks, loop?.start ?? position, n, plan.beat);
+  if (!decks)
+    return (
+      <Modal wide title="Transition preview">
+        {problem ? (
+          <p role="alert">{problem}</p>
+        ) : (
+          <p
+            role="status"
+            className="rendering"
+            style={{ position: "static", transform: "none" }}
+          >
+            Checking both beat grids…
+          </p>
+        )}
+      </Modal>
+    );
   return (
     <Modal wide title="Transition preview">
       <div className="mix-decks">
@@ -305,14 +298,25 @@ export function Preview({ a, b, audition }) {
           [a, "A", out, ga],
           [b, "B", incoming, gb],
         ].map(([track, id, start, grid]) => (
-          <div key={id} className="mix-deck">
+          <div key={id} className="mix-deck" data-deck={id}>
             <div className="mini">
+              <b className="deck-letter">{id}</b>
               <Track t={track} />
               <KeyTag t={track} />
             </div>
             <div className="mix-caption">
-              <b>{id}</b> {time(start)} · {grid?.bpm || track.bpm || "—"} BPM{" "}
-              <span>{grid?.source || "No grid"}</span>
+              <b>{grid?.bpm || track.bpm || "—"} BPM</b>
+              <span>
+                {!grid
+                  ? "No grid"
+                  : supported(
+                        track,
+                        start,
+                        start + duration * (id === "B" ? speed : 1),
+                      )
+                    ? grid.source + " grid"
+                    : "Weak grid"}
+              </span>
             </div>
           </div>
         ))}
@@ -323,8 +327,115 @@ export function Preview({ a, b, audition }) {
         plan={plan}
         position={position}
         seek={seek}
-      />
-      <div className="fields">
+        marks={marks}
+        snap={snap}
+        loop={loop}
+      >
+        <div className="roll-tools">
+          <button
+            aria-pressed={snap && !!marks.length}
+            disabled={!marks.length}
+            onClick={() => setSnap(!snap)}
+            title="Snap to the nearest beat. Hold Alt to move freely."
+          >
+            <Magnet size={14} />
+            Snap to grid
+          </button>
+          <button
+            aria-pressed={align}
+            onClick={() => setAlign(!align)}
+            title="Move one track at a time"
+          >
+            {align ? <Unlink size={14} /> : <Link2 size={14} />}Move cues
+          </button>
+          <small>
+            {align
+              ? "Drag one waveform to move its cue."
+              : "Drag to scrub · Shift to move a cue · Alt for free movement"}
+          </small>
+          <div className="spacer" />
+          <button
+            aria-label="Zoom out"
+            disabled={span >= 64}
+            onClick={() => setSpan(span * 2)}
+          >
+            <Minus size={15} />
+          </button>
+          <span>{span} beats</span>
+          <button
+            aria-label="Zoom in"
+            disabled={span <= 4}
+            onClick={() => setSpan(span / 2)}
+          >
+            <Plus size={15} />
+          </button>
+        </div>
+        {decks.map((track, deck) => (
+          <PreviewLane
+            key={deck}
+            {...{ track, deck, plan, position, span, align, snap, scrub, loop }}
+            mode={look.waveform}
+            commit={(value) => cue(deck, value)}
+          />
+        ))}
+      </Tape>
+      <div className="pad-console">
+        <JumpBank
+          track={a}
+          start={out}
+          id="A"
+          manual={options.startA !== undefined}
+          reset={() => cue(0, undefined)}
+          commit={(value) => cue(0, value)}
+        />
+        <div className="mix-loop">
+          <strong>
+            <Repeat size={13} /> Mix loop
+            {loop && " · " + loop.size + (loop.size === 1 ? " beat" : " beats")}
+          </strong>
+          <div className="loop-pads">
+            {[1, 2, 4, 8, 16].map((n) => (
+              <button
+                key={n}
+                aria-label={"Loop " + n + (n === 1 ? " beat" : " beats")}
+                disabled={!levels || !region(n)}
+                aria-pressed={loop?.size === n}
+                onClick={() => repeat(loop?.size === n ? null : region(n))}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <div className="loop-edit">
+            <button
+              disabled={!loop || loop.size <= 1}
+              aria-label="Halve loop"
+              onClick={() => repeat(region(loop.size / 2))}
+            >
+              ½
+            </button>
+            <button disabled={!loop} onClick={() => repeat(null)}>
+              Exit loop
+            </button>
+            <button
+              disabled={!loop || loop.size >= 32 || !region(loop.size * 2)}
+              aria-label="Double loop"
+              onClick={() => repeat(region(loop.size * 2))}
+            >
+              2×
+            </button>
+          </div>
+        </div>
+        <JumpBank
+          track={b}
+          start={plan.downbeat}
+          id="B"
+          manual={options.startB !== undefined}
+          reset={() => cue(1, undefined)}
+          commit={(value) => cue(1, value)}
+        />
+      </div>
+      <div className="fields mix-fields">
         {[
           [a, "startA", "Outgoing cue"],
           [b, "startB", "Incoming cue"],
@@ -336,6 +447,7 @@ export function Preview({ a, b, audition }) {
               onValueChange={(value) =>
                 change({
                   [key]: value === "" ? undefined : +value,
+                  exactCues: true,
                 })
               }
             >
@@ -348,7 +460,7 @@ export function Preview({ a, b, audition }) {
                   (c) => c.time === options[key],
                 ) && (
                   <option value={options[key]}>
-                    Saved · {time(options[key])}
+                    Custom · {time(options[key])}
                   </option>
                 )}
               {[
@@ -382,27 +494,36 @@ export function Preview({ a, b, audition }) {
             onValueChange={(value) =>
               change({
                 target:
-                  value === "intro"
-                    ? null
-                    : value === ""
-                      ? undefined
-                      : +value,
+                  value === "intro" ? null : value === "" ? undefined : +value,
                 startB: undefined,
               })
             }
           >
             <option value="">
               {suggested
-                ? suggested.label + " · " + time(suggested.time)
+                ? suggested.label + " · " + previewClock(suggested.time)
                 : "Auto · Intro"}
             </option>
             <option value="intro">Intro</option>
             {typeof options.target === "number" &&
               !b.cues.some((c) => c.time === options.target) && (
                 <option value={options.target}>
-                  Manual · {time(options.target)}
+                  Target · {previewClock(options.target)}
                 </option>
               )}
+            {[b.analysis?.drop, ...(b.analysis?.alternatives || [])]
+              .filter(
+                (t) =>
+                  t &&
+                  t !== suggested?.time &&
+                  t !== options.target &&
+                  !b.cues.some((c) => c.time === t),
+              )
+              .map((t) => (
+                <option key={t} value={t}>
+                  Bass rise · {previewClock(t)}
+                </option>
+              ))}
             {assignSlots(b.cues).map((c, i) => (
               <option key={i} value={c.time}>
                 {cueLabel(c)} · {time(c.time)}
@@ -412,16 +533,31 @@ export function Preview({ a, b, audition }) {
         </label>
         <div className="fields">
           {[
-            ["bars", "Fade", [4, 8, 16]],
-            ["tail", "Play on", [4, 8, 16, 32]],
-          ].map(([key, label, choices]) => (
+            ["bars", "fadeSeconds", "Fade", [4, 8, 16]],
+            ["tail", "tailSeconds", "Play on", [4, 8, 16, 32]],
+          ].map(([key, secondsKey, label, choices]) => (
             <label key={key}>
               {label}
               <SelectMenu
                 aria-label={key === "bars" ? "Transition duration" : "Play on"}
-                value={options[key]}
-                onValueChange={(value) => change({ [key]: +value })}
+                value={
+                  options[secondsKey] === undefined
+                    ? options[key]
+                    : "saved-seconds"
+                }
+                onValueChange={(value) => {
+                  if (value !== "saved-seconds")
+                    change({ [key]: +value, [secondsKey]: undefined });
+                }}
               >
+                {options[secondsKey] !== undefined && (
+                  <option value="saved-seconds">
+                    {options[secondsKey]} seconds
+                  </option>
+                )}
+                {!choices.includes(options[key]) && (
+                  <option value={options[key]}>{options[key]} bars</option>
+                )}
                 {choices.map((n) => (
                   <option key={n} value={n}>
                     {n} bars
@@ -510,7 +646,7 @@ export function Preview({ a, b, audition }) {
           </form>
         </div>
       </details>
-      {error && <small role="alert">{error}</small>}
+      {(saveError || error) && <small role="alert">{saveError || error}</small>}
       <div className="actions">
         <Button
           icon={BookmarkCheck}

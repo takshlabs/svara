@@ -448,7 +448,7 @@ main.exploring .inspector {
   outline: none;
 }
 :is(button, summary, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid #ffce9f;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 :is(
@@ -459,7 +459,7 @@ main.exploring .inspector {
   .set-pick,
   .set-record
 ):has(:focus-visible) {
-  outline: 1px solid #ffce9f90;
+  outline: 1px solid color-mix(in srgb, var(--accent) 56%, transparent);
   outline-offset: -1px;
 }
 @media (hover: hover) {

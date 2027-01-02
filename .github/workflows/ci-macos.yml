@@ -6,6 +6,7 @@ on:
       - 'desktop/*.swift'
       - 'desktop/audio/**'
       - 'desktop/build.sh'
+      - 'desktop/package-mac.sh'
       - 'desktop/trial-mac*.sh'
       - 'desktop/stage.mjs'
       - 'desktop/gate.mjs'
@@ -27,6 +28,7 @@ on:
       - 'desktop/*.swift'
       - 'desktop/audio/**'
       - 'desktop/build.sh'
+      - 'desktop/package-mac.sh'
       - 'desktop/trial-mac*.sh'
       - 'desktop/stage.mjs'
       - 'desktop/gate.mjs'
@@ -64,9 +66,9 @@ jobs:
           node-version: '24.24.0'
           cache: npm
       - run: npm ci
-      - name: Build and verify the ad hoc app
+      - name: Build and verify the test disk image
         run: |
           npm run mac
-          codesign --verify --deep --strict 'Srāva.app'
+          bash desktop/package-mac.sh
       - name: Check the pilot Swift shell
         run: swiftc -typecheck -D TAAL_TRIAL desktop/main.swift desktop/audio/MacTransport.swift desktop/audio/MacPCMSource.swift

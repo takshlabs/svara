@@ -1,3 +1,4 @@
+import { modeOf } from "./billing/razorpay.mjs";
 import { entitlement, DAY, GRACE_DAYS } from "./entitlement.mjs";
 
 export async function getSubscription(DB, userId) {
@@ -7,7 +8,9 @@ export async function getSubscription(DB, userId) {
 }
 
 export async function accountEntitlement(env, user, now) {
-  return entitlement(user, await getSubscription(env.DB, user.id), now);
+  const sub = await getSubscription(env.DB, user.id);
+  const compatible = !sub?.billing_mode || sub.billing_mode === modeOf(env);
+  return entitlement(user, compatible ? sub : null, now);
 }
 
 // If an event is present, guard the update and record its ID in the same D1 batch.

@@ -23,7 +23,8 @@ export const CODE_TTL = 10 * 60_000;
 export const CODE_ATTEMPTS = 5;
 export const FAIL_BUDGET = 20;
 export const MAX_DEVICES = 3;
-export const SESSION_IDLE = 180;
+import { newDesktopTokens, SESSION_IDLE } from "./session-tokens.mjs";
+export { SESSION_IDLE };
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -49,7 +50,7 @@ function expired() {
 }
 
 // `purpose` (signin, signup or reset) only changes the wording of the email.
-export async function startSignIn(env, { email, ip, purpose }, now) {
+export async function startSignIn(env, { email, ip, purpose }, now, defer) {
   const address = normalizeEmail(email);
   if (!address) throw badEmail();
   const { DB } = env;
@@ -60,23 +61,33 @@ export async function startSignIn(env, { email, ip, purpose }, now) {
   if (!allowed)
     throw new HttpError(429, "Wait a minute, then ask for a new code.", "rate");
 
-  const code = sixDigits();
-  await DB.prepare(
-    "INSERT OR REPLACE INTO codes (email, digest, created, expires, attempts) VALUES (?, ?, ?, ?, 0)",
-  )
-    .bind(
-      address,
-      await hmacHex(env.AUTH_SECRET, address + ":" + code),
-      now,
-      now + CODE_TTL,
+  const send = async () => {
+    if (purpose === "reset" && !(await DB.prepare("SELECT 1 FROM users WHERE email=?").bind(address).first()))
+      return;
+    const code = sixDigits();
+    await DB.prepare(
+      "INSERT OR REPLACE INTO codes (email, digest, created, expires, attempts, purpose) VALUES (?, ?, ?, ?, 0, ?)",
     )
-    .run();
-  await sendCode(
-    env,
-    address,
-    code,
-    SIGN_IN_PURPOSES.includes(purpose) ? purpose : "signin",
-  );
+      .bind(
+        address,
+        await hmacHex(env.AUTH_SECRET, address + ":" + code),
+        now,
+        now + CODE_TTL,
+        SIGN_IN_PURPOSES.includes(purpose) ? purpose : null,
+      )
+      .run();
+    await sendCode(
+      env,
+      address,
+      code,
+      SIGN_IN_PURPOSES.includes(purpose) ? purpose : "signin",
+    );
+  };
+  if (purpose === "reset" && defer) {
+    defer(send().catch(() => console.warn("Could not send the password reset email.")));
+  } else {
+    await send();
+  }
   return { ok: true };
 }
 
@@ -126,13 +137,13 @@ export async function findOrCreateUser(env, address, now) {
   };
   await DB.batch([
     DB.prepare(
-      "INSERT INTO users (id, email, created, trial_end) VALUES (?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO users (id, email, created, trial_end) VALUES (?, ?, ?, ?)",
     ).bind(created.id, created.email, created.created, created.trial_end),
     DB.prepare(
       "INSERT OR IGNORE INTO trials (email_digest, at) VALUES (?, ?)",
     ).bind(emailDigest, now),
   ]);
-  return created;
+  return DB.prepare("SELECT id, email, created, trial_end FROM users WHERE email=?").bind(address).first();
 }
 
 // A new session for `user`. With a device id it is an app session: the device cap applies and
@@ -140,7 +151,7 @@ export async function findOrCreateUser(env, address, now) {
 export async function createSession(
   env,
   user,
-  { device, name, platform, persistent } = {},
+  { device, name, platform, persistent, sessionVersion } = {},
   now,
 ) {
   const { DB } = env;
@@ -163,9 +174,10 @@ export async function createSession(
       );
   }
 
-  const token = randomToken(32);
+  const tokens = app && sessionVersion === 2 ? await newDesktopTokens(now) : null;
+  const token = tokens?.token ?? randomToken(32);
   const session = {
-    id: await sha256Hex(token),
+    id: tokens ? crypto.randomUUID() : await sha256Hex(token),
     user: user.id,
     device: app ? device : null,
     name: label(name),
@@ -177,7 +189,7 @@ export async function createSession(
     persistent: persistent === false ? 0 : 1,
   };
   const insert = DB.prepare(
-    "INSERT INTO sessions (id, user, device, name, platform, kind, created, last_seen, revoked, persistent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+    "INSERT INTO sessions (id, user, device, name, platform, kind, created, last_seen, revoked, persistent, access_digest, access_until, refresh_digest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
   ).bind(
     session.id,
     session.user,
@@ -188,6 +200,7 @@ export async function createSession(
     session.created,
     session.last_seen,
     session.persistent,
+    tokens?.access ?? null, tokens?.expiresAt ?? null, tokens?.refresh ?? null,
   );
   await DB.batch(
     app
@@ -199,14 +212,14 @@ export async function createSession(
         ]
       : [insert],
   );
-  return { token, user, session };
+  return { token, user, session, ...(tokens ? { refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt } : {}) };
 }
 
 // With `password`, a verified code also sets the password (sign-up) or replaces it (reset).
 // A reset signs out every other session of the user.
 export async function verifySignIn(
   env,
-  { email, code, password, device, name, platform, persistent },
+  { email, code, password, device, name, platform, persistent, sessionVersion },
   now,
 ) {
   const address = normalizeEmail(email);
@@ -230,7 +243,7 @@ export async function verifySignIn(
   // The attempt is spent in the same statement that reads the code, so parallel
   // guesses cannot get more than CODE_ATTEMPTS tries between them.
   const stored = await DB.prepare(
-    "UPDATE codes SET attempts = attempts + 1 WHERE email = ? AND expires > ? AND attempts < ? RETURNING digest",
+    "UPDATE codes SET attempts = attempts + 1 WHERE email = ? AND expires > ? AND attempts < ? RETURNING digest, purpose",
   )
     .bind(address, now, CODE_ATTEMPTS)
     .first();
@@ -262,6 +275,8 @@ export async function verifySignIn(
   if (device !== undefined && device !== null && !isDevice(device))
     throw badDevice();
 
+  if (stored.purpose === "reset" && !(await DB.prepare("SELECT 1 FROM users WHERE email=?").bind(address).first()))
+    throw expired();
   const user = await findOrCreateUser(env, address, now);
 
   if (password !== undefined && password !== null) {
@@ -287,7 +302,7 @@ export async function verifySignIn(
     );
   }
 
-  return createSession(env, user, { device, name, platform, persistent }, now);
+  return createSession(env, user, { device, name, platform, persistent, sessionVersion }, now);
 }
 
 function isDevice(device) {
@@ -298,7 +313,7 @@ function isDevice(device) {
 // take the same time: each runs one Argon2id check.
 export async function passwordSignIn(
   env,
-  { email, password, ip, device, name, platform, persistent },
+  { email, password, ip, device, name, platform, persistent, sessionVersion },
   now,
 ) {
   const address = normalizeEmail(email);
@@ -351,7 +366,7 @@ export async function passwordSignIn(
       .run();
 
   const { hash: _hash, ...user } = row;
-  return createSession(env, user, { device, name, platform, persistent }, now);
+  return createSession(env, user, { device, name, platform, persistent, sessionVersion }, now);
 }
 
 export async function authenticate(env, request, now) {
@@ -362,10 +377,11 @@ export async function authenticate(env, request, now) {
   if (!token) return null;
 
   const { DB } = env;
+  const digest = await sha256Hex(token);
   const session = await DB.prepare(
-    "SELECT id, user, device, name, platform, kind, created, last_seen, revoked FROM sessions WHERE id = ? AND revoked = 0 AND last_seen > ?",
+    "SELECT id, user, device, name, platform, kind, created, last_seen, revoked, access_until FROM sessions WHERE revoked = 0 AND last_seen > ? AND ((access_digest IS NULL AND id = ?) OR (access_digest = ? AND access_until > ?))",
   )
-    .bind(await sha256Hex(token), now - SESSION_IDLE * DAY)
+    .bind(now - SESSION_IDLE * DAY, digest, digest, now)
     .first();
   if (!session) return null;
   const user = await DB.prepare(

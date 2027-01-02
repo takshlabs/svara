@@ -134,6 +134,20 @@ test("One unreadable row or setting does not hide the rest of the library", () =
   lib.db.close();
 });
 
+test("Hidden track columns stay with the library and accept only optional columns", () => {
+  const dir = home();
+  const lib = new Library(dir);
+  assert.deepEqual(lib.library().hiddenTrackColumns, []);
+  lib.mutate({ action: "track-columns", value: ["bitrate", "genre", "bitrate"] });
+  assert.deepEqual(lib.library().hiddenTrackColumns, ["bitrate", "genre"]);
+  assert.throws(() => lib.mutate({ action: "track-columns", value: ["title"] }), /Invalid track columns/);
+  assert.throws(() => lib.mutate({ action: "track-columns", value: "genre" }), /Invalid track columns/);
+  lib.db.close();
+  const reopened = new Library(dir);
+  assert.deepEqual(reopened.library().hiddenTrackColumns, ["bitrate", "genre"]);
+  reopened.db.close();
+});
+
 test("The cached library follows every change", () => {
   const lib = new Library(home());
   for (const track of demo().tracks.slice(0, 2)) lib.save({ ...track, demo: false });

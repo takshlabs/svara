@@ -145,8 +145,8 @@ try {
       assert.deepEqual(await page.locator(".set-connector").evaluate(colors), [
         "rgb(147, 197, 253)", "rgba(15, 23, 42, 0.9)",
       ]);
-      await button("Auto-Arrange").waitFor();
-      await button("Export Set").waitFor();
+      await button("Auto-arrange").waitFor();
+      await button("Export set").waitFor();
       assert.equal(await page.locator(".heading .smart").count(), 0);
       const bridge = button("Insert before " + special[1]);
       await bridge.waitFor();
@@ -261,7 +261,7 @@ try {
       .getByRole("button", { name: "Edit track", exact: true })
       .waitFor();
     await button("Actions for Crate Track 00").click();
-    await page.getByRole("menuitem", { name: "Add to Set" }).click();
+    await page.getByRole("menuitem", { name: "Add to set" }).click();
     await dialog
       .getByRole("searchbox", { name: "Find a set, playlist or chapter" })
       .fill("discovery playlist");

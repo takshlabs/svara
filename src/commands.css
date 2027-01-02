@@ -78,7 +78,7 @@
 .shell
   :is(.studio-menu, .batch-bar)
   button:is(:hover, :focus-visible, [aria-selected="true"]) {
-  background: #3573d84d;
+  background: var(--neutral-active, #3573d84d);
   color: white;
 }
 .shell .batch-bar form {
@@ -93,7 +93,7 @@
   border-radius: 16px;
 }
 .shell [data-checked="true"] {
-  outline: 2px solid #60a5fa;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .shell
@@ -104,7 +104,7 @@
     .graph-node,
     .explore-track-row
   ):focus-visible {
-  outline: 2px solid #60a5fa;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 @media (min-width: 980px) {

@@ -155,10 +155,7 @@ try {
   await btn("Pause");
   await btn("Crate Table");
   await page.waitForSelector(".table.list .trackrow");
-  assert.equal(
-    await page.locator(".trackrow .col-cues").first().textContent(),
-    "4",
-  );
+  await page.locator(".trackrow .col-duration").first().getByText(/\d+:\d{2}/).waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(temp, "screen.png") });
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -201,7 +198,7 @@ try {
   await modal.locator("input[name=notes]").fill("Start on beat one");
   await btn("Save changes");
   await page.getByText("Start on beat one").waitFor();
-  await btn("Smart Sort");
+  await btn("Smart sort");
   await btn("Rise, peak and release");
   await btn("Reset order");
   await page.getByText("Auto Groups", { exact: true }).first().click();
@@ -285,7 +282,7 @@ try {
     await page.locator(".graph-anchor-name strong").innerText(),
     oldAnchor,
   );
-  await btn("Previous anchor");
+  await btn("Back to previous anchor");
   assert.equal(
     await page.locator(".graph-anchor-name strong").innerText(),
     oldAnchor,
@@ -345,7 +342,7 @@ try {
   await btn("Reset saved mix");
   await modal.getByText("Save mix").waitFor();
   await btn("Close");
-  await btn("Smart Sort");
+  await btn("Smart sort");
   await btn("Tempo · slow to fast");
   await btn("Undo");
   await btn("New chapter");

@@ -6,24 +6,9 @@ import { join } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createCloud } from "./helpers/cloud.mjs";
-import { seedSampleFixture } from "./sample-fixture.mjs";
+import { albumBlocker, importReferenceLibrary } from "./helpers/reference-library.mjs";
 import { Library } from "../server/library.mjs";
-import { access, changeAllowed } from "../server/policy.mjs";
-test("read-only policy rejects new routes by default", () => {
-  for (const path of [
-    "/new",
-    "/edit",
-    "/transition",
-    "/learn",
-    "/review",
-    "/audio",
-    "/save-mix",
-  ])
-    assert.equal(access("POST", path), "blocked");
-  assert.equal(access("POST", "/change"), "change");
-  assert(changeAllowed("appearance") && !changeAllowed("basket"));
-});
-test("staged app enforces account policy from sign-in through expiry and backup", async (t) => {
+test("staged app preserves local playback and backup after plan expiry", { skip: process.env.CI ? albumBlocker : false }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "svara-stage-")),
     home = join(dir, "library");
   const cloud = await createCloud();
@@ -58,9 +43,8 @@ test("staged app enforces account policy from sign-in through expiry and backup"
   assert(
     !readFileSync(join(dir, "dist/index.html"), "utf8").includes("trial.js"),
   );
-  seedSampleFixture(home);
+  await importReferenceLibrary(home, { finishSetup: true });
   const lib = new Library(home);
-  lib.setting("setupPending", false);
   const id = lib.library().tracks[0].id;
   lib.db.close();
   const app = spawn(process.execPath, [join(dir, "server/main.mjs")], {
@@ -88,10 +72,8 @@ test("staged app enforces account policy from sign-in through expiry and backup"
       await res.arrayBuffer();
       return res.status;
     };
-    assert.equal(await audio(), 402);
-    assert.equal((await fetch(url + "/preview?id=" + id)).status, 402);
+    assert.equal(await audio(), 206);
     assert.equal((await post("library")).status, 200);
-    assert.equal((await post("waveform-colors", { id })).status, 402);
     assert.equal(
       (await post("change", { action: "layout", value: "grid" })).status,
       200,
@@ -99,9 +81,9 @@ test("staged app enforces account policy from sign-in through expiry and backup"
     assert.equal(
       (await post("change", { action: "basket", value: "add", ids: [id] }))
         .status,
-      402,
+      200,
     );
-    assert.equal((await post("edit")).status, 402);
+    assert.equal((await post("edit", { ids: [id], patch: { notes: "Local edit" } })).status, 200);
     const email = "test@example.org";
     await post("account/start", { email });
     const session = await (
@@ -121,8 +103,9 @@ test("staged app enforces account policy from sign-in through expiry and backup"
       (await (await post("account/refresh")).json()).entitlement.state,
       "lapsed",
     );
-    assert.equal((await post("edit")).status, 402);
-    assert.equal(await audio(), 402);
+    assert.equal((await post("edit", { ids: [id], patch: { notes: "Local edit" } })).status, 200);
+    assert.equal(await audio(), 206);
+    assert.equal((await post("account/sync")).status, 400);
     assert.equal((await post("backup")).status, 200);
     assert.equal(
       (await post("export", { ids: [id], name: "Test", type: "csv" })).status,

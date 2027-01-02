@@ -16,8 +16,6 @@ export const THREE_BAND = Object.freeze({
   light: Object.freeze({ low: "rgb(20,80,220)", mid: "rgb(214,128,20)", high: "rgb(40,40,52)" }),
 });
 
-export const WAVEFORM_MODES = Object.freeze(["rgb", "3band"]);
-
 const THREE_BAND_RGB = Object.freeze({
   dark: [
     [32, 110, 255],

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -8,13 +7,21 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace Svara;
 
-internal sealed class TrialWindow : Form
+internal sealed partial class TrialWindow : Form
 {
     private static readonly Size LicenseSize = new(500, 405);
+    // These requests open the browser or File Explorer from a service process. Windows lets that
+    // window come to the front only if the foreground app allows it, as Finder and Safari do on macOS.
+    private static readonly HashSet<string> ForegroundRequests = new(StringComparer.Ordinal)
+    {
+        "/reveal", "/account/google", "/account/google/reopen", "/account/google/link", "/account/open",
+        "/account/billing/checkout", "/account/billing/retry", "/account/billing/receipt",
+    };
+    private static readonly HashSet<string> TextCommands = new(StringComparer.Ordinal) { "cut", "copy", "paste", "selectAll" };
     private readonly DesktopService service = new();
     private readonly CancellationTokenSource closing = new();
     private readonly WebView2 view = new() { Dock = DockStyle.Fill, Visible = false };
-    private readonly Label startup = new()
+    private readonly Label startup = new StartupLabel
     {
         Dock = DockStyle.Fill,
         TextAlign = ContentAlignment.MiddleCenter,
@@ -24,6 +31,22 @@ internal sealed class TrialWindow : Form
     private bool showingLicense = DesktopService.Pilot;
     private bool light;
     private bool pickerOpen;
+    private bool billingReturnPending;
+    private bool loaded;
+
+    internal void BillingReturn()
+    {
+        billingReturnPending = true;
+        ComeToFront();
+        DeliverBillingReturn();
+    }
+
+    private void DeliverBillingReturn()
+    {
+        if (!billingReturnPending || !loaded || closing.IsCancellationRequested) return;
+        billingReturnPending = false;
+        _ = view.CoreWebView2.ExecuteScriptAsync("window.sravaBillingReturn = true; window.dispatchEvent(new Event('srava:billing-return'))");
+    }
 
     internal TrialWindow()
     {
@@ -48,6 +71,20 @@ internal sealed class TrialWindow : Form
         if (icon != null) Icon = icon;
         Controls.Add(startup);
         Controls.Add(view);
+        service.Stopped += details =>
+        {
+            if (closing.IsCancellationRequested || !IsHandleCreated) return;
+            try { BeginInvoke(() => Fail("The local library service stopped. Srāva will close." + details)); }
+            catch (InvalidOperationException) { }
+        };
+    }
+
+    // The same error as the macOS app, then the window closes.
+    private void Fail(string reason)
+    {
+        if (closing.IsCancellationRequested) return;
+        MessageBox.Show(this, reason, DesktopService.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        Close();
     }
 
     protected override async void OnShown(EventArgs e)
@@ -56,13 +93,22 @@ internal sealed class TrialWindow : Form
         try
         {
             await EnsureRuntimeAsync();
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(DesktopService.Home, "WebView2"));
+            // The macOS app plays audio without a click first. Do the same in WebView2.
+            var options = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required" };
+            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(DesktopService.Home, "WebView2"), options);
             if (closing.IsCancellationRequested) return;
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false;
+            // The menu stays on for text fields only. ContextMenuRequested removes the other commands.
+            core.Settings.AreDefaultContextMenusEnabled = true;
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsPinchZoomEnabled = false;
+            core.Settings.IsSwipeNavigationEnabled = false;
+            // The header uses app-region: drag, as the macOS window bar does.
+            core.Settings.IsNonClientRegionSupportEnabled = true;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(ChromeScript);
             core.NavigationStarting += (_, args) =>
             {
                 if (IsAppPage(args.Uri)) return;
@@ -79,8 +125,10 @@ internal sealed class TrialWindow : Form
                 args.Handled = true;
                 if (args.IsUserInitiated) OpenCatalog(args.Uri);
             };
+            core.ContextMenuRequested += TextMenu;
             core.ProcessFailed += RendererFailed;
             core.WebMessageReceived += PageMessage;
+            core.DOMContentLoaded += (_, _) => SendWindowState();
             core.NavigationCompleted += PageLoaded;
             core.DownloadStarting += SaveDownload;
             core.AddWebResourceRequestedFilter("https://svara.invalid/*", CoreWebView2WebResourceContext.All,
@@ -98,6 +146,22 @@ internal sealed class TrialWindow : Form
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
     }
 
+    // Text fields keep Cut, Copy, Paste and Select All, as the macOS Edit menu does. Other parts of the page get no menu.
+    private static void TextMenu(object? sender, CoreWebView2ContextMenuRequestedEventArgs args)
+    {
+        if (!args.ContextMenuTarget.IsEditable)
+        {
+            args.Handled = true;
+            return;
+        }
+        var items = args.MenuItems;
+        for (var index = items.Count - 1; index >= 0; index--)
+        {
+            if (!TextCommands.Contains(items[index].Name)) items.RemoveAt(index);
+        }
+        if (items.Count == 0) args.Handled = true;
+    }
+
     private readonly Queue<DateTime> reloads = new();
 
     // A crashed or hung page renderer leaves a blank window. Reload it, but stop after
@@ -107,16 +171,18 @@ internal sealed class TrialWindow : Form
         if (closing.IsCancellationRequested) return;
         if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
         {
-            MessageBox.Show(this, "The Windows display runtime stopped. Open Srāva again.", "Srāva",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-            Close();
+            Fail("The Windows display runtime stopped. Open Srāva again.");
             return;
         }
         if (args.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.RenderProcessExited
             or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)) return;
         var now = DateTime.UtcNow;
         while (reloads.Count > 0 && now - reloads.Peek() > TimeSpan.FromMinutes(1)) reloads.Dequeue();
-        if (reloads.Count >= 3) return;
+        if (reloads.Count >= 3)
+        {
+            Fail("The display service stopped. Open Srāva again.");
+            return;
+        }
         reloads.Enqueue(now);
         view.CoreWebView2?.Reload();
     }
@@ -168,8 +234,11 @@ internal sealed class TrialWindow : Form
                 startup.Text = "Srāva could not load. Close the window and try again.";
             return;
         }
+        loaded = true;
+        DeliverBillingReturn();
         view.Visible = true;
         view.BringToFront();
+        SendWindowState();
         bool locked;
         try
         {
@@ -180,7 +249,8 @@ internal sealed class TrialWindow : Form
         showingLicense = locked;
         var workArea = Screen.FromControl(this).WorkingArea;
         MinimumSize = locked ? new Size(355, 340) : new Size(Math.Min(940, workArea.Width), Math.Min(620, workArea.Height));
-        ClientSize = locked ? LicenseSize : new Size(workArea.Width - 40, workArea.Height - 65);
+        // The same sizes as the first window above and the macOS app.
+        ClientSize = locked ? LicenseSize : new Size(workArea.Width - 36, workArea.Height - 64);
         CenterToScreen();
     }
 
@@ -188,8 +258,15 @@ internal sealed class TrialWindow : Form
     {
         if (mode is "folder" or "music-folder")
         {
-            using var dialog = new FolderBrowserDialog { Description = "Select a music folder" };
-            return dialog.ShowDialog(this) == DialogResult.OK ? [dialog.SelectedPath] : [];
+            // Import accepts more than one folder, as on macOS. The music folder setting takes one.
+            var several = mode == "folder";
+            using var dialog = new FolderBrowserDialog
+            {
+                Description = several ? "Select one or more music folders" : "Select a music folder",
+                UseDescriptionForTitle = true,
+                Multiselect = several,
+            };
+            return dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPaths : [];
         }
         var xml = mode == "rekordbox-xml";
         var backup = mode == "library-backup";
@@ -209,9 +286,7 @@ internal sealed class TrialWindow : Form
         try
         {
             if (!IsAppPage(args.Request.Uri)) return;
-            // The service starts Explorer for Show in File Explorer. Windows lets it come to the
-            // front only if the foreground app allows it, as Finder does on macOS.
-            if (new Uri(args.Request.Uri).AbsolutePath == "/reveal") AllowSetForegroundWindow(-1);
+            if (ForegroundRequests.Contains(new Uri(args.Request.Uri).AbsolutePath)) AllowSetForegroundWindow(-1);
             response = await service.ForwardAsync(args.Request, closing.Token);
             if (response.Headers.TryGetValues("X-Taal-Picker", out var picker))
             {
@@ -263,7 +338,7 @@ internal sealed class TrialWindow : Form
         finally { if (!closing.IsCancellationRequested) deferral.Complete(); }
     }
 
-    // The page reports its layout and polarity, as it does to the macOS shell.
+    // The page reports its layout and polarity, as it does to the macOS shell, and sends the window buttons.
     private void PageMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
         if (!IsAppPage(args.Source)) return;
@@ -271,36 +346,24 @@ internal sealed class TrialWindow : Form
         {
             using var message = JsonDocument.Parse(args.WebMessageAsJson);
             var root = message.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                !root.TryGetProperty("type", out var type) || type.GetString() != "shellPreferences" ||
-                !root.TryGetProperty("mode", out var mode) || mode.GetString() is not ("linear" or "legacy") ||
-                !root.TryGetProperty("light", out var polarity) ||
-                polarity.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                return;
-            light = polarity.GetBoolean();
-            ApplyTitleBar();
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type)) return;
+            switch (type.GetString())
+            {
+                case "window" when root.TryGetProperty("action", out var action) &&
+                    action.GetString() is "minimize" or "maximize" or "close" or "resize":
+                    WindowCommand(action.GetString()!);
+                    break;
+                case "shellPreferences" when root.TryGetProperty("mode", out var mode) &&
+                    mode.GetString() is "linear" or "legacy" &&
+                    root.TryGetProperty("light", out var polarity) &&
+                    polarity.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    headerHeight = mode.GetString() == "linear" ? 40 : 44;
+                    light = polarity.GetBoolean();
+                    ApplyTitleBar();
+                    break;
+            }
         }
         catch (JsonException) { }
-    }
-
-    [DllImport("user32.dll")]
-    private static extern bool AllowSetForegroundWindow(int processId);
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
-
-    // DWMWA_USE_IMMERSIVE_DARK_MODE. Older Windows 10 builds ignore it and keep the light frame.
-    private void ApplyTitleBar()
-    {
-        if (!IsHandleCreated) return;
-        var dark = light ? 0 : 1;
-        _ = DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-    }
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        ApplyTitleBar();
     }
 
     private static string FramePath => Path.Combine(DesktopService.Home, "window.json");

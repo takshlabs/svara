@@ -59,7 +59,10 @@ export async function api(path, data = {}, signal) {
 // Reading computed style forces a style pass, so the palette is cached until the root's theme attributes change.
 let palette = null;
 if (typeof MutationObserver !== "undefined")
-  new MutationObserver(() => (palette = null)).observe(document.documentElement, { attributes: true });
+  new MutationObserver(() => (palette = null)).observe(document.documentElement, {
+    // Skip data-drag, which changes on every drag and does not affect colours.
+    attributeFilter: ["data-style", "data-font", "data-polarity", "data-ui-shell", "style"],
+  });
 matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => (palette = null));
 export function canvasPalette() {
   return (palette ??= readPalette());
@@ -121,56 +124,178 @@ export function Fav({ t }) {
     />
   );
 }
-// The ids being dragged are held here, not only in the drag data: some WebKit
-// builds drop custom drag types.
-let dragging = [];
-const endDrag = () => (dragging = []);
-window.addEventListener("dragstart", endDrag, true);
-window.addEventListener("dragend", endDrag);
-window.addEventListener("drop", endDrag);
-// Drag focus: while tracks move, <html data-drag="tracks"> lets the places that take them stand out (ux.css),
-// and a "srava-drag" event tells the app when a drag starts and ends, and where the tracks went.
-let drag = null;
+// Keep the local payload available even when WebKit hides custom data types.
+let trackDrag = null;
+let dropTarget = null;
+function markInsertion(row, edge) {
+  if (!row) return;
+  if (edge) row.setAttribute("data-drop-edge", edge);
+  else row.removeAttribute("data-drop-edge");
+}
+function highlightDrop(target, edge) {
+  if (target === dropTarget) return;
+  dropTarget?.removeAttribute("data-track-drop-active");
+  markInsertion(dropTarget, null);
+  dropTarget = target;
+  dropTarget?.setAttribute("data-track-drop-active", "");
+  markInsertion(target, edge);
+}
 function endTrackDrag() {
-  if (!drag) return;
-  const { zone } = drag;
-  drag.ended = true;
-  drag = null;
-  if (document.documentElement.dataset.drag !== "tracks") return;
+  if (!trackDrag) return;
+  const { zone } = trackDrag;
+  trackDrag = null;
+  highlightDrop(null);
   delete document.documentElement.dataset.drag;
   window.dispatchEvent(new CustomEvent("srava-drag", { detail: { active: false, zone } }));
 }
-if (typeof window !== "undefined") {
-  window.addEventListener("dragend", endTrackDrag, true);
-  // After the drop handlers, in case the dragged row left the page during the drag and gets no dragend.
-  window.addEventListener("drop", () => setTimeout(endTrackDrag), true);
-  window.addEventListener("mousemove", (e) => e.buttons || endTrackDrag(), true);
-}
-export function dragTracks(e, ids) {
-  dragging = ids;
-  e.dataTransfer.setData("track", ids[0]);
-  const current = { ids, zone: null, ended: false };
-  drag = current;
-  // After the browser takes the drag image, so the image keeps its full color.
+window.addEventListener("dragstart", endTrackDrag, true);
+window.addEventListener("dragend", endTrackDrag, true);
+window.addEventListener("dragover", (event) => {
+  if (!trackDrag) return;
+  const zone = event.defaultPrevented ? event.target.closest?.("[data-drop-zone]") : null;
+  if (!zone) { highlightDrop(null); return; }
+  const sequence = trackDrag.sequence;
+  const row = event.target.closest?.("[data-reorder-index]");
+  if (!sequence || !row || zone.dataset.reorderList !== sequence.scope) { highlightDrop(zone); return; }
+  if (!sequence.ids.includes(row.dataset.trackId))
+    highlightDrop(row, Number(row.dataset.reorderIndex) > sequence.index ? "after" : "before");
+  else highlightDrop(null);
+});
+window.addEventListener("drop", () => {
+  const current = trackDrag;
+  if (current) setTimeout(() => { if (trackDrag === current) endTrackDrag(); });
+}, true);
+window.addEventListener("mousemove", (event) => { if (!event.buttons) endTrackDrag(); }, true);
+window.addEventListener("blur", endTrackDrag);
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && trackDrag) {
+    event.preventDefault();
+    endTrackDrag();
+  }
+}, true);
+document.addEventListener("visibilitychange", () => { if (document.hidden) endTrackDrag(); });
+
+export function dragTracks(event, ids, sequence = null) {
+  if (!ids.length || event.target !== event.currentTarget && event.target.closest?.("button, a, input, select, textarea")) {
+    event.preventDefault();
+    return;
+  }
+  event.dataTransfer.setData("track", ids[0]);
+  event.dataTransfer.effectAllowed = sequence ? "copyMove" : "copy";
+  if (ids.length > 1 && event.dataTransfer.setDragImage) {
+    const ghost = document.createElement("div");
+    ghost.className = "batch-drag-image";
+    ghost.textContent = ids.length + " tracks";
+    document.body.append(ghost);
+    event.dataTransfer.setDragImage(ghost, 16, 16);
+    setTimeout(() => ghost.remove());
+  }
+  const from = sequence ? "sequence" : event.target.closest?.("[data-drop-zone]")?.dataset.dropZone;
+  const current = { ids: [...ids], zone: null, sequence };
+  trackDrag = current;
+  // Keep the native drag image clear while the app highlights valid destinations.
   requestAnimationFrame(() => {
-    if (current.ended) return;
+    if (trackDrag !== current) return;
     document.documentElement.dataset.drag = "tracks";
-    window.dispatchEvent(
-      new CustomEvent("srava-drag", {
-        detail: { active: true, ids, from: e.target?.closest?.("[data-drop-zone]")?.dataset.dropZone },
-      }),
-    );
+    window.dispatchEvent(new CustomEvent("srava-drag", { detail: { active: true, ids: current.ids, from } }));
   });
 }
-// A drop target names itself, so the app knows where the tracks went.
 export function noteDrop(zone) {
-  if (drag) drag.zone = zone;
+  if (trackDrag) trackDrag.zone = zone;
 }
-export const droppedTracks = (e) =>
-  e.dataTransfer.types.includes("Files") ? [] : dragging;
-export const hasTracks = (e) => droppedTracks(e).length > 0;
+export const droppedTracks = (event) =>
+  event.dataTransfer.types.includes("Files") ? [] : trackDrag?.ids ?? [];
+export const hasTracks = (event) => droppedTracks(event).length > 0;
+export const sequenceFrom = (list, chapter) => {
+  const source = trackDrag?.sequence;
+  return source?.list === list && source.chapter === chapter ? source : null;
+};
+
+// Native HTML drag is for mouse and trackpad. A touch grip limits pointer capture
+// to the grip, so a finger can still scroll the rest of the list.
+export function useTouchReorder(move) {
+  const gesture = useRef(null);
+  const target = (event, current) => {
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-reorder-index]");
+    return row?.closest("[data-reorder-list]") === current.list ? row : null;
+  };
+  const clear = () => {
+    gesture.current?.over?.removeAttribute("data-track-drop-active");
+    markInsertion(gesture.current?.over, null);
+    gesture.current = null;
+  };
+  useLayoutEffect(() => clear, []);
+  return {
+    onPointerDown(event) {
+      if (!event.isPrimary || event.pointerType === "mouse") return;
+      const row = event.currentTarget.closest("[data-reorder-index]");
+      gesture.current = {
+        id: event.pointerId,
+        from: Number(row.dataset.reorderIndex),
+        list: row.closest("[data-reorder-list]"),
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    onPointerMove(event) {
+      const current = gesture.current;
+      if (current?.id !== event.pointerId) return;
+      const over = target(event, current);
+      if (over !== current.over) {
+        current.over?.removeAttribute("data-track-drop-active");
+        markInsertion(current.over, null);
+        current.over = over;
+        over?.setAttribute("data-track-drop-active", "");
+        markInsertion(over, Number(over?.dataset.reorderIndex) > current.from ? "after" : "before");
+      }
+    },
+    onPointerUp(event) {
+      const current = gesture.current;
+      if (current?.id !== event.pointerId) return;
+      const over = target(event, current);
+      clear();
+      if (over) move(current.from, Number(over.dataset.reorderIndex));
+    },
+    onLostPointerCapture: clear,
+    onPointerCancel: clear,
+  };
+}
+export function FilterPills() {
+  const { filters, setFilters, finder } = useApp();
+  return (
+    <div className={finder ? "finder-filters" : "pills"}>
+      {Object.entries(filters).map(([name, value]) => {
+        const label = {
+          minBpm: "Min BPM",
+          maxBpm: "Max BPM",
+          minEnergy: "Min energy",
+          maxEnergy: "Max energy",
+          minDance: "Min dance",
+          bpmSource: "Tempo source",
+          noGrid: "No beat grid",
+          compatible: "Compatible keys",
+        }[name] || name;
+        const text = label + (value === "on" ? "" : " " + value);
+        return (
+          <button
+            key={name}
+            title={"Remove " + name}
+            aria-label={"Remove " + text}
+            onClick={() => setFilters(old => {
+              const next = { ...old };
+              delete next[name];
+              if (name === "key") delete next.compatible;
+              return next;
+            })}
+          >
+            <span>{text}</span> <X size={12} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 export function BasketButton({ t, size }) {
-  const { basketIds, addToBasket, removeFromBasket } = useApp();
+  const { basketIds, addToBasket, removeFromBasket, notify, finder } = useApp();
   const inside = basketIds.has(t.id);
   return (
     <Button
@@ -182,6 +307,12 @@ export function BasketButton({ t, size }) {
       onClick={(e) => {
         e.stopPropagation();
         (inside ? removeFromBasket : addToBasket)([t.id]);
+        if (inside && finder) {
+          notify("Removed from basket.", {
+            label: "Undo",
+            run: () => { addToBasket([t.id]); notify("Restored to basket."); },
+          });
+        }
       }}
     />
   );
@@ -193,13 +324,13 @@ export function KeyTag({ t }) {
     </span>
   );
 }
-export function Track({ t, children, truncationTooltip = false }) {
+export function Track({ t, children, truncationTooltip = false, showArtwork = true, artist = t.artist }) {
   return (
     <>
-      <Art t={t} />
+      {showArtwork && <Art t={t} />}
       <div className="names">
         <strong dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.title}>{t.title}</strong>
-        <small dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : t.artist}>{t.away && "Not on this device · "}{t.artist}</small>
+        <small dir="auto" data-truncate={truncationTooltip || undefined} title={truncationTooltip ? undefined : artist}>{t.offline ? "Audio offline · " : t.away && "Not on this device · "}{artist}</small>
       </div>
       {children}
     </>

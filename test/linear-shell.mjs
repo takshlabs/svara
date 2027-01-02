@@ -46,7 +46,7 @@ try {
   if (production) assert.equal(await page.locator(".shell-tools").count(), 0);
   await btn("Settings").click();
   assert.equal(await page.getByRole("combobox", { name: "Window layout" }).count(), 0);
-  await btn("Back to app").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Close", exact: true }).click();
   assert.equal(await mode(), "linear");
   const checkHeader = async () => {
     for (const [sel, h] of [
@@ -143,7 +143,7 @@ try {
   }
   await el(".table").evaluate((e) => (e.scrollTop = 196));
   await btn("Settings").click();
-  await btn("Back to app").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Close", exact: true }).click();
   assert.equal(await el(".table").evaluate((e) => e.scrollTop), 196);
   await btn("Favorites").click();
   await page.evaluate(() =>
@@ -182,7 +182,7 @@ try {
   }
   await btn("Settings").click();
   await page.getByText("Srāva Light", { exact: true }).first().click();
-  await btn("Back to app").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Close", exact: true }).click();
   await el("html[data-style=srava-light]").waitFor();
   await checkHeader();
   await shot("light");
@@ -223,7 +223,7 @@ try {
   await btn("Focus view").click();
   await el(".set-board.expanded").waitFor();
   await key("Meta+Comma");
-  await btn("Back to app").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Close", exact: true }).click();
   await el(".set-board.expanded").waitFor();
   await shot("focus");
   const board = await el(".set-board.expanded").boundingBox();

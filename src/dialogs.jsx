@@ -6,7 +6,6 @@ import { CueDialog } from "./cue-panel";
 import { useRef, useState } from "react";
 import {
   FileMusic,
-  Music2,
   Upload,
   FileAudio,
   Pencil,
@@ -15,11 +14,10 @@ import {
   Download,
   GitFork,
   Layers,
-  ChevronRight,
   ArrowRight,
 } from "lucide-react";
-import { ListMusic, Waypoints, FolderOpen, Plus, Heart, Check, Search, X } from "./brand/icons";
-import { useApp, Button, Modal, Track, api } from "./common";
+import { ListMusic, Waypoints, FolderOpen, Plus, Check, Search, X } from "./brand/icons";
+import { useApp, Button, Modal, Track } from "./common";
 import { addToFlow, chain, withFlow } from "./flow.mjs";
 import { exportedAt, useRekordboxExports } from "./library-setup";
 import { keys, note, arrange } from "./music.mjs";
@@ -78,7 +76,7 @@ function Import() {
     const from = reviewPage * pageSize;
     const reviewRows = r.lists.length + r.entries.length;
     const selection = r.entries.flatMap((t, i) =>
-      t.missing || skip.has(i) ? [] : [i],
+      t.missing || t.unstable || skip.has(i) ? [] : [i],
     );
     async function confirmImport() {
       if (submitting.current) return;
@@ -102,9 +100,9 @@ function Import() {
     return (
       <Drawer title="Review import" data-drawer="import">
         <p>
-          {r.entries.filter((t) => !t.old && !t.missing).length} new ·{" "}
-          {r.entries.filter((t) => t.old).length} in library ·{" "}
-          {r.entries.filter((t) => t.missing).length} missing
+          +{r.entries.filter((t) => !t.old && !t.missing).length} added ·{" "}
+          {r.entries.filter((t) => t.moved).length} moved ·{" "}
+          {r.entries.filter((t) => t.missing).length} offline
         </p>
         {r.relinked > 0 && (
           <p>{r.relinked} Rekordbox paths linked by file name and size.</p>
@@ -133,13 +131,13 @@ function Import() {
             <label key={i}>
               <input
                 type="checkbox"
-                disabled={t.missing}
-                checked={!t.missing && !skip.has(i)}
+                disabled={t.missing || t.unstable}
+                checked={!t.missing && !t.unstable && !skip.has(i)}
                 onChange={() => flip(skip, setSkip, i)}
               />
               <div>
                 {t.name}
-                {t.missing ? " · Missing" : t.old ? " · Already imported" : ""}
+                {t.missing ? " · Offline" : t.moved ? " · New location" : t.unstable ? " · File is changing" : t.old ? " · Already imported" : ""}
                 <small>{t.path}</small>
               </div>
             </label>
@@ -389,6 +387,7 @@ export function Dialogs() {
     notify,
     filters,
     setFilters,
+    clearFilters,
     doExport,
     byId,
     rows,
@@ -798,7 +797,7 @@ export function Dialogs() {
               <button
                 type="button"
                 onClick={() => {
-                  setFilters({});
+                  clearFilters();
                   close();
                 }}
               >
@@ -811,7 +810,7 @@ export function Dialogs() {
       );
     case "sort":
       return (
-        <Modal title={list?.canvas ? "Auto-Arrange" : "Smart sort"}>
+        <Modal title={list?.canvas ? "Auto-arrange" : "Smart sort"}>
           {list && <p>Sort each chapter separately.</p>}
           {Object.entries({
             smooth: "Smooth transitions",

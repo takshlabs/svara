@@ -72,168 +72,143 @@ export function PlaylistTree({ lists, active }) {
 }
 
 export function Collection({ search = "" }) {
-  const { library, refresh, job, focusFolder, setModal, setSearch, theme } = useApp();
+  const {
+    library, refresh, job, focusFolder, setModal, setSearch, rekordbox, change: changeLibrary,
+    setSourceSync, reviewSource, reviewRekordbox, review, busy,
+  } = useApp();
   const [showAll, setShowAll] = useState(false);
+  const [change, setChange] = useState(null);
+  async function toggleSync(id, enabled) {
+    setChange({ id, enabled });
+    try {
+      await setSourceSync(id, enabled);
+    } finally {
+      setChange(null);
+    }
+  }
   const c = library.collection;
+  const sources = library.sourceSync ?? { folders: [] };
+  const locked = job.busy || job.paused || !!busy;
   const folders = useMemo(() => {
     const counts = new Map();
     for (const { folder } of library.tracks) {
       if (folder) counts.set(folder, (counts.get(folder) || 0) + 1);
     }
-    return [...counts].sort(([a], [b]) =>
-      a.localeCompare(b, undefined, { numeric: true }),
-    );
+    return [...counts].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
   }, [library.tracks]);
   const filter = search.trim().toLowerCase();
   const visibleFolders = filter
     ? folders.filter(([name]) => name.toLowerCase().includes(filter))
-    : showAll
-      ? folders
-      : folders.slice(0, 8);
-  if (!c)
-    return (
-      <div className="scroll content source-view">
-        <div className="source-card">
-          <FolderOpen size={22} />
-          <h2>Local music</h2>
+    : showAll ? folders : folders.slice(0, 8);
+  const errors = [...(c?.issues || []), ...(c?.errors || []), ...(c?.warnings || [])];
+  const status = rekordbox?.missing ? "Export missing"
+    : rekordbox?.changed ? "Update ready" : rekordbox ? "Up to date" : "No export linked";
+  const checked = (value) => value && new Date(value).toLocaleString(undefined, {
+    dateStyle: "medium", timeStyle: "short",
+  });
 
-          <Button
-            icon={FolderOpen}
-            onClick={() => setModal({ type: "import" })}
-          >
-            Import Music
-          </Button>
-        </div>
-        <div className="source-tools-grid">
-        </div>
-      </div>
-    );
-  const updated = new Date(c.date).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-  const errors = [
-    ...(c.issues || []),
-    ...(c.errors || []),
-    ...(c.warnings || []),
-  ];
-  const matchRate = c.total > 0 ? c.matched / c.total : 0;
-  const matchPercent = matchRate.toLocaleString(undefined, {
-    style: "percent",
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
   return (
     <div className="scroll content source-view">
-      <div className={"source-summary" + (c.xml ? " has-snapshot" : "")}>
-        <section className="source-card">
+      <section className="source-console" aria-label="Source activity">
+        <div>
+          <h2>Import and sync</h2>
+          <p>Srāva reads source folders and exports without changing them.</p>
+          <p role="status">
+            {job.paused ? "Import paused"
+              : job.busy ? (job.total ? `Importing ${job.done} of ${job.total}` : "Checking sources…")
+              : sources.checked ? "Last automatic check " + checked(sources.checked)
+              : "Automatic sync only runs for sources you enable."}
+          </p>
+          {sources.error && <p className="source-warning">{sources.error}</p>}
+          {!!sources.offline?.length && <p className="source-warning">{sources.offline.length} {sources.offline.length === 1 ? "track" : "tracks"} offline. Track edits and set positions are kept.</p>}
+          {!!sources.waiting && <p>{sources.waiting} files are still changing. Srāva will check again.</p>}
+        </div>
+        <Button icon={FolderOpen} disabled={locked} onClick={() => setModal({ type: "import" })}>
+          Import music
+        </Button>
+      </section>
+
+      <div className="source-summary has-snapshot source-modules">
+        <section className="source-card" aria-label="Local music folders">
           <div className="source-head">
-            <div className="source-icon">
-              <Disc3 size={22} />
-            </div>
-            <div>
-              <h2>{c.root.split(/[\\/]/).filter(Boolean).at(-1)}</h2>
-              <small>Last checked {updated}</small>
-            </div>
-            {!theme.linear && <Button
-              icon={RefreshCw}
-              disabled={job.busy || job.paused}
-              onClick={refresh}
-            >
-              {job.refresh && job.busy ? "Checking…" : "Rescan folder"}
-            </Button>}
+            <div className="source-icon"><Folder size={20} /></div>
+            <div><h2>Local music</h2><small>{sources.folders.length} linked {sources.folders.length === 1 ? "folder" : "folders"}</small></div>
           </div>
-          <p className="path">{c.root}</p>
-          <div className="source-stats">
-            <div>
-              <strong>{c.total.toLocaleString()}</strong>
-              <span>Audio files</span>
-            </div>
-            <div>
-              <strong>{c.matched.toLocaleString()}</strong>
-              <span>Rekordbox matches</span>
-            </div>
-            <div>
-              <strong>{c.lists}</strong>
-              <span>Playlists</span>
-            </div>
-          </div>
-          {c.xml && (
-            <div className="source-health">
-              <span id="source-match-rate">
-                {c.matched.toLocaleString()} / {c.total.toLocaleString()}{" "}
-                matched · {matchPercent}
-              </span>
-              <meter
-                min="0"
-                max={Math.max(1, c.total)}
-                value={c.matched}
-                aria-labelledby="source-match-rate"
-              />
-            </div>
-          )}
+          {sources.folders.length ? (
+            <ul className="linked-sources">
+              {sources.folders.map(({ id, path, auto, checked: last }) => (
+                <li key={id}>
+                  <div className="linked-source-name">
+                    <strong>{path.split(/[\\/]/).filter(Boolean).at(-1) || path}</strong>
+                    <details className="source-location">
+                      <summary>Folder location</summary>
+                      <p className="path" title={path}>{path}</p>
+                    </details>
+                    {last && <small>Last imported {checked(last)}</small>}
+                  </div>
+                  <div className="linked-source-actions">
+                    <label><input type="checkbox" checked={change?.id === id ? change.enabled : auto} disabled={!!change}
+                      aria-label={"Auto-import new tracks from " + (path.split(/[\\/]/).filter(Boolean).at(-1) || path)}
+                      onChange={(event) => toggleSync(id, event.target.checked)} />
+                      Auto-import
+                    </label>
+                    <Button icon={RefreshCw} disabled={locked} onClick={() => reviewSource(id)}>Review folder</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <p>Import a folder to keep it linked. Use Auto-import to add new files while Srāva is open.</p>}
+          {!!c?.root && <Button icon={RefreshCw} disabled={locked} onClick={refresh}>Rescan linked collection</Button>}
         </section>
-        {c.xml && (
-          <section className="source-card">
-            <div className="source-head">
-              <div className="source-icon">
-                <FileMusic size={22} />
-              </div>
-              <div>
-                <h2>Rekordbox snapshot</h2>
-                <small>{c.xml.split(/[\\/]/).at(-1)}</small>
-              </div>
+
+        <section className="source-card" aria-label="Rekordbox export">
+          <div className="source-head">
+            <div className="source-icon"><Disc3 size={20} /></div>
+            <div><h2>Rekordbox</h2><small>{status}</small></div>
+          </div>
+          {rekordbox ? <>
+            <p className="path" title={rekordbox.path}>{rekordbox.name}</p>
+            <p>Export Collection in xml format in Rekordbox. Save over the linked file to send an update to Srāva.</p>
+            <div className="linked-source-actions">
+              <label><input type="checkbox" checked={change?.id === "rekordbox" ? change.enabled : sources.autoXml} disabled={!!change}
+                onChange={(event) => toggleSync("rekordbox", event.target.checked)} />
+                Apply export updates automatically
+              </label>
+              <Button icon={FileMusic} disabled={locked || rekordbox.missing} onClick={() => reviewRekordbox()}>
+                Review export
+              </Button>
+              {rekordbox.changed && <Button disabled={locked} onClick={() =>
+                changeLibrary({ action: "dismiss-rekordbox" })}>Ignore this export update</Button>}
             </div>
+          </> : c?.xml ? <>
+            <p className="path">{c.xml.split(/[\\/]/).at(-1)}</p>
+            <p>Import this XML again to link it for update checks.</p>
+          </> : <>
+            <p>Link an XML export to check for updates.</p>
+            <Button icon={FileMusic} disabled={locked} onClick={() => library.picker
+              ? review("rekordbox-xml") : setModal({ type: "import" })}>
+              Link Rekordbox export
+            </Button>
+          </>}
+          {!!c?.xml && <details className="guide">
+            <summary><ChevronRight size={14} /> Collection details</summary>
             <dl className="audit">
-              <dt>Paths linked by filename and size</dt>
-              <dd>{c.relinked}</dd>
-              <dt>Relinked records with different cues</dt>
-              <dd>{c.aliasCueDifferences}</dd>
-              <dt>Records outside this folder</dt>
-              <dd>{c.external}</dd>
-              <dt>Missing paths in this folder</dt>
-              <dd>{c.issues?.length ?? 0}</dd>
+              <dt>Audio files</dt><dd>{c.total}</dd>
+              <dt>Matched tracks</dt><dd>{c.matched}</dd>
+              <dt>Playlists</dt><dd>{c.lists}</dd>
+              <dt>Relinked paths</dt><dd>{c.relinked}</dd>
+              <dt>Relinked records with different cues</dt><dd>{c.aliasCueDifferences}</dd>
+              <dt>External tracks</dt><dd>{c.external}</dd>
+              <dt>Missing paths</dt><dd>{c.missing?.length ?? 0}</dd>
             </dl>
-            {!!c.aliasCueDifferences && (
-              <p>
-                When two records refer to one file, Srāva uses the cues from the
-                current path. The XML snapshot keeps both records.
-              </p>
-            )}
-            <details className="guide">
-              <summary>
-                <ChevronRight size={14} /> Update the snapshot
-              </summary>
-              <p>
-                In Rekordbox, select{" "}
-                <b>File → Export Collection in xml format</b>. Save over the
-                snapshot at the path below. Then select <b>Rescan folder</b>{" "}
-                above.
-              </p>
-              <p className="path">{c.xml}</p>
-            </details>
-            {!!errors.length && (
-              <details className="guide">
-                <summary>
-                  <ChevronRight size={14} /> Review {errors.length} import
-                  notices
-                </summary>
-                {errors.map((error, i) => (
-                  <p className="path" key={i}>
-                    {error}
-                  </p>
-                ))}
-              </details>
-            )}
-            {!!c.missing?.length && (
-              <p>
-                {c.missing.length} existing tracks need a valid file location.
-              </p>
-            )}
-          </section>
-        )}
+          </details>}
+        </section>
       </div>
-      <section className="source-folders">
+      {!!errors.length && <details className="source-card guide">
+        <summary><ChevronRight size={14} /> Import notices ({errors.length})</summary>
+        {errors.map((error, index) => <p className="path" key={index}>{error}</p>)}
+      </details>}
+      {!!folders.length && <section className="source-folders">
         <header>
           <h3>
             Browse folders <small>({folders.length.toLocaleString()})</small>
@@ -283,7 +258,7 @@ export function Collection({ search = "" }) {
             </button>
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

@@ -167,7 +167,7 @@
 .cover-tile .cover-meta > span {
   white-space: nowrap;
 }
-.cover-meta :is(.cover-cues, .cover-matches) {
+.cover-meta .cover-matches {
   overflow: hidden;
   text-overflow: ellipsis;
 }

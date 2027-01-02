@@ -112,9 +112,9 @@ try {
     );
     assert.deepEqual(overflow, [], width + " overflow");
     if (width === 2560)
-      assert.ok(await page.locator(".thead .col-db").isVisible());
+      assert.ok(await page.locator(".thead .col-bitrate").isVisible());
     if (width === 1920)
-      assert.ok(await page.locator(".thead .col-dance").isVisible());
+      assert.ok(await page.locator(".thead .col-rating").isVisible());
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await button("Compact list").click();

@@ -13,47 +13,33 @@
   overflow: hidden;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 60%),
-    radial-gradient(90% 80% at 90% 100%, color-mix(in srgb, var(--secondary) 26%, transparent), transparent 65%),
-    var(--deck);
-  border-right: 1px solid var(--line);
+  background: radial-gradient(ellipse at 40% 40%, #010554, #0b0c10 78%);
+  border-right: 1px solid #25313d;
 }
 .start-art::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--base) 85%, transparent));
+  top: 30px;
+  left: 34px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff6b47;
 }
-.start-symbol {
-  width: min(46vh, 70%);
-  aspect-ratio: 1;
-  background: linear-gradient(140deg, var(--accent), var(--secondary));
-  mask: url("./brand/symbol.svg") center / contain no-repeat;
-  opacity: 0.9;
-  animation: start-turn 90s linear infinite;
-  will-change: transform;
-}
-@keyframes start-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.start-tagline {
+.start-contours {
   position: absolute;
-  z-index: 1;
-  left: 40px;
-  bottom: 36px;
-  display: grid;
-  gap: 10px;
+  inset: -20%;
+  background: url("./brand/night-lines.svg") center / cover no-repeat;
+  opacity: .22;
+  animation: start-resonance 12s ease-in-out infinite alternate;
 }
-.start-tagline .brand-mark {
-  width: 120px;
+@keyframes start-resonance {
+  to { opacity: .34; transform: scale(1.045); }
 }
-.start-tagline p {
-  margin: 0;
-  font: 500 26px / 1.2 var(--title-font);
-  letter-spacing: -0.01em;
+.start-wordmark {
+  position: relative;
+  width: min(44%, 320px);
+  filter: drop-shadow(0 3px 24px #010554);
 }
 .start-panel {
   display: grid;
@@ -67,13 +53,6 @@
   max-width: 400px;
   display: grid;
   gap: 16px;
-  animation: start-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes start-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 .start-card h1 {
   margin: 0;
@@ -238,12 +217,37 @@
   animation: spin 1.2s linear infinite;
 }
 .start-foot {
-  margin: 0;
-  max-width: 400px;
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  background: transparent;
+  font: 12px "Geist Mono", monospace;
   color: var(--muted);
-  text-align: center;
 }
+.start-foot button, .start-local {
+  background: transparent;
+  border: 0;
+  color: #c2f2fa;
+  cursor: pointer;
+  padding: 4px;
+}
+.start-foot button:hover, .start-local:hover { text-decoration: underline; }
+.start-screen {
+  --base: #0b0c10;
+  --white: #f4f6ff;
+  --muted: #a9b5c3;
+  --outline: #3b4452;
+  --line: #2e3744;
+  --accent: #c2f2fa;
+  --deck: #151821;
+  --error: #ff9279;
+}
+.start-return { gap: 21px; }
+.start-card .start-submit.primary { background: #c2f2fa; color: #0b0c10; border-color: #c2f2fa; }
+.start-user { display: flex; gap: 10px; align-items: center; }
+.start-status { font: 12px "Geist Mono", monospace; color: var(--muted); margin: 0; }
+.start-status i { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #ff6b47; }
 @media (max-width: 900px) {
   .start-screen {
     grid-template-columns: 1fr;
@@ -254,25 +258,15 @@
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .start-symbol {
-    position: absolute;
-    right: -40px;
-    width: 220px;
-  }
-  .start-tagline {
-    left: 28px;
-    bottom: 22px;
-  }
-  .start-tagline p {
-    font-size: 20px;
-  }
+  .start-wordmark { width: 156px; }
+  .start-contours { inset: -95% -15%; }
   .start-panel {
     align-content: start;
     padding: 32px 24px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .start-symbol,
+  .start-contours,
   .start-card {
     animation: none;
   }

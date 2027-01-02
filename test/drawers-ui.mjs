@@ -61,7 +61,7 @@ try {
   await rows.nth(2).dragTo(page.locator(".queue-current"));
   await queue.first().locator("[draggable=true]").dragTo(queue.nth(1));
   assert.equal(await title(queue.first()), next);
-  await button("Save Queue as DJ Set").click();
+  await button("Save queue as DJ set").click();
   await page
     .getByRole("heading", { name: "New DJ set", exact: true })
     .waitFor();

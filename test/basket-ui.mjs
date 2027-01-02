@@ -60,7 +60,7 @@ try {
   await toggle.getByText("1", { exact: true }).waitFor();
   await rows.nth(1).click({ button: "right" });
   await page
-    .getByRole("menuitem", { name: "Stage in Crate", exact: true })
+    .getByRole("menuitem", { name: "Add to basket", exact: true })
     .click();
   await toggle.click();
   await items.nth(1).waitFor();

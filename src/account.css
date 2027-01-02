@@ -54,3 +54,122 @@
 .settings-sections {
   flex-wrap: wrap;
 }
+
+.account-control { position: relative; display: grid; flex: 0 0 auto; }
+.account-trigger {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 1px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.account-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #c2f2fa;
+  color: #0b0c10;
+  font: 650 11px "Geist Mono", monospace;
+  flex: 0 0 28px;
+}
+.account-avatar[data-preset="mint"] { background: #79e6bf; }
+.account-avatar[data-preset="orchid"] { background: #d7cbff; }
+.account-avatar[data-preset="cue"] { background: #ff997d; }
+.account-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--deck);
+  background: #8999af;
+}
+.account-dot[data-state="PRO"] { background: #79e6bf; }
+.account-dot[data-state="PAST DUE"] { background: #ffc568; }
+.account-badge {
+  display: inline-block;
+  width: fit-content;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  padding: 4px 6px;
+  color: var(--white);
+  font: 600 10px "Geist Mono", monospace;
+  white-space: nowrap;
+}
+.account-popover {
+  position: absolute;
+  z-index: 120;
+  right: 0;
+  top: calc(100% + 9px);
+  display: grid;
+  width: 292px;
+  padding: 6px;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: var(--deck);
+  color: var(--white);
+  box-shadow: 0 16px 44px #0006;
+}
+.account-popover header {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 5px;
+}
+.account-popover header div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.account-popover small { display: block; margin-top: 3px; color: var(--muted); }
+.account-popover > button, .account-tabs button {
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--white);
+  text-align: left;
+  padding: 8px;
+  cursor: pointer;
+}
+.account-popover > button:hover, .account-tabs button:hover, .account-tabs [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--white) 12%, var(--deck));
+}
+.account-confirm { padding: 8px; }
+.account-confirm p { margin: 0 0 8px; }
+.account-workspace { display: grid; gap: 12px; min-width: min(670px, 69vw); }
+.account-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+.account-section {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-block: 13px;
+}
+.account-section :is(h3, p) { margin: 0; }
+.account-section p, .account-section small { color: var(--muted); }
+.account-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.account-row label { display: flex; align-items: center; gap: 6px; }
+.account-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.account-fields label { display: grid; gap: 5px; }
+.account-workspace :is(input:not([type="checkbox"]), select) {
+  min-width: 0;
+  background: var(--base);
+  border: 1px solid var(--outline);
+  border-radius: 5px;
+  padding: 8px;
+  color: var(--white);
+}
+.account-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; }
+.account-plans article { display: grid; justify-items: start; align-content: start; gap: 9px; border: 1px solid var(--outline); border-radius: 8px; padding: 12px; }
+.account-money, .account-invoices { font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; }
+.account-invoices { width: 100%; font-size: 11px; text-align: left; border-collapse: collapse; }
+.account-invoices :is(th, td) { border-bottom: 1px solid var(--line); padding: 8px 4px; }
+.account-danger h3 { color: #ff9279; }
+.account-check { display: flex; gap: 8px; align-items: center; }
+
+.setup-account { position: fixed; top: 14px; right: 18px; z-index: 10; }

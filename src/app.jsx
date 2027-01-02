@@ -14,18 +14,12 @@ import {
   Rows4,
   LayoutGrid,
   Layers3,
-  Settings2,
   Upload,
   Download,
   Sparkles,
   LoaderCircle,
   Pencil,
   Trash2,
-  Command,
-  ChevronRight,
-  Music2,
-  Menu,
-  ChevronDown,
   RefreshCw,
   Layers,
   ListEnd,
@@ -44,13 +38,13 @@ import {
   SlidersHorizontal,
   PanelRight,
   X,
-  FolderOpen,
   Disc3,
 } from "./brand/icons";
 import {
   Context,
   api,
   Button,
+  FilterPills,
   total,
   Empty,
   modKey,
@@ -67,11 +61,11 @@ import { Inspector, Player } from "./deck";
 import { Collection, PlaylistTree } from "./collection";
 import { Dialogs, Drawers } from "./dialogs";
 import { FileDrop } from "./drawers";
-import { PlanBar } from "./account";
-import { planBar } from "./account.mjs";
+import { PlanBar, UserButton } from "./account";
 import { LibrarySetup } from "./library-setup";
-import { StartScreen } from "./start-screen";
+import { StartScreen, WelcomeBack } from "./start-screen";
 import { harmony } from "./music.mjs";
+import { beatGrid } from "./beatgrid.mjs";
 import { songGroups } from "./copies.mjs";
 import { indexTrack, searchTerms, matchesText } from "./track-search.mjs";
 import "./style.css";
@@ -106,6 +100,10 @@ import "./deck.css";
 import "./cues.css";
 import "./ux.css";
 import "./brand/theme.css";
+import "./track-table.css";
+import "./native-win.css";
+import { useSetSearch } from "./set-search";
+import "./set-search.css";
 import { appearance } from "./appearance.mjs";
 import { loadPoint } from "./cue-standards.mjs";
 const nav = [
@@ -127,6 +125,9 @@ const colors = [
 // The status region stays mounted so screen readers announce each message. As a manual popover it is
 // shown in the top layer, above any open modal dialog, so background errors stay visible.
 const popovers = "showPopover" in HTMLElement.prototype;
+// Sort: numeric fields compare as numbers; text uses one shared collator ("Track 2" before "Track 10").
+const numericSortKeys = new Set(["bpm", "energy", "duration", "rating", "bitrate"]);
+const textOrder = new Intl.Collator(undefined, { numeric: true });
 function Toast({ notice }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -174,6 +175,9 @@ function App() {
     return () => window.removeEventListener("resize", resize);
   }, []);
   const [undo, setUndo] = useState(null);
+  const workspaceHistory = useRef([]);
+  const editOrder = useRef(0);
+  const restoringEdit = useRef(false);
   const [graphSeed, setGraphSeed] = useState(null);
   const [explorePanel, setExplorePanel] = useState(false);
   const [library, setLibrary] = useState({ tracks: [], lists: [], recent: [] }),
@@ -189,9 +193,10 @@ function App() {
     [modal, setDialog] = useState(null),
     [drawerState, setDrawerState] = useState(null),
     [queueIds, setQueueIds] = useState(null),
-    [search, setSearch] = useState(""),
-    [filters, setFilters] = useState({}),
+    [viewSearch, setViewSearch] = useState(""),
+    [viewFilters, setViewFilters] = useState({}),
     [sorting, setSorting] = useState({}),
+    [hiddenTrackColumns, setTrackColumns] = useState([]),
     [order, setManual] = useState(null),
     [checks, setChecks] = useState([]),
     [active, setActive] = useState(null),
@@ -243,7 +248,9 @@ function App() {
   }, []);
   // `loading` holds the first paint until the app knows whether this build needs a sign-in.
   const [account, setAccount] = useState({ enabled: false, loading: true });
-  const readOnly = account.enabled && !account.entitlement?.entitled;
+  const [startupOpen, setStartupOpen] = useState(false);
+  const startupOpening = useRef(false);
+  const initialLaunch = useRef(true);
   // Drag focus: the basket opens while tracks move and closes again unless they went into it.
   const autoBasket = useRef(false);
   const [dragCount, setDragCount] = useState(0);
@@ -251,7 +258,7 @@ function App() {
     const onDrag = ({ detail }) => {
       setDragCount(detail.active ? detail.ids.length : 0);
       if (detail.active) {
-        if (!basketOpen && detail.from !== "basket" && !readOnly) {
+        if (!basketOpen && !["basket", "sequence"].includes(detail.from)) {
           autoBasket.current = true;
           setBasketOpen(true);
         }
@@ -262,11 +269,11 @@ function App() {
     };
     window.addEventListener("srava-drag", onDrag);
     return () => window.removeEventListener("srava-drag", onDrag);
-  }, [basketOpen, readOnly]);
+  }, [basketOpen]);
   const waveformQueue = useRef(Promise.resolve());
   const requestedWaveforms = useRef(new Map());
   const requestWaveform = useCallback((track) => {
-    if (readOnly || job.busy || !track?.path || track.away || track.rgbOverview) return;
+    if (job.busy || !track?.path || track.away || track.rgbOverview) return;
     const previous = requestedWaveforms.current.get(track.id);
     if (previous && Date.now() - previous < 30000) return;
     requestedWaveforms.current.set(track.id, Date.now());
@@ -278,28 +285,42 @@ function App() {
           ? { ...t, rgbOverview: data.overview } : t),
       }));
     }).catch(() => {});
-  }, [readOnly, job.busy]);
+  }, [job.busy]);
 
   const refreshAccount = () =>
     api("account")
-      .then(setAccount)
+      .then(status => { setAccount(status); return status; })
       .catch(() => setAccount((a) => (a.loading ? { enabled: false } : a)));
   useEffect(() => {
     refreshAccount();
     const timer = setInterval(refreshAccount, 30000);
-    window.addEventListener("focus", refreshAccount);
+    const onFocus = () => refreshAccount().then(status => {
+      if (status?.signedIn && status.offline)
+        return api("account/refresh").then(setAccount).catch(() => {});
+    });
+    window.addEventListener("focus", onFocus);
     window.addEventListener("svara:plan", refreshAccount);
+    const billingReturn = () => {
+      window.sravaBillingReturn = false;
+      return api("account/billing/sync").then(refreshAccount).catch(() => {});
+    };
+    window.addEventListener("srava:billing-return", billingReturn);
+    if (window.sravaBillingReturn) void billingReturn();
+    const googleCancelled = () => api("account/google/cancel").catch(() => {});
+    window.addEventListener("srava:oauth-cancel", googleCancelled);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", refreshAccount);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("svara:plan", refreshAccount);
+      window.removeEventListener("srava:billing-return", billingReturn);
+      window.removeEventListener("srava:oauth-cancel", googleCancelled);
     };
   }, []);
   useEffect(() => {
     if (account.sync?.last) void reload();
   }, [account.sync?.last]);
   function denied(t) {
-    if (readOnly) notify(planBar(account)?.text || "Srāva is read-only.");
+    if (t?.offline) notify("Audio file offline. Reconnect the drive or locate the file.");
     else if (t?.away) notify("This track is not on this computer. Add the file to play it.");
     else return false;
     return true;
@@ -318,10 +339,10 @@ function App() {
   async function openLibrary() {
     setStartupError(false);
     try {
-      await refreshAccount();
       const lib = await reload();
       setLook(lib.appearance);
       setLayout(lib.layout);
+      setTrackColumns(lib.hiddenTrackColumns ?? []);
       setJob(lib.job);
       if (lib.recovery) {
         const message = lib.recovery.backup
@@ -333,21 +354,56 @@ function App() {
       setStartupError(true);
     }
   }
-  // Notice when Rekordbox writes the linked collection export again.
+  // Check a linked XML even when automatic updates are off. An automatic job
+  // shares the normal import queue and never changes the current library view.
+  const autoSources = library.sourceSync?.autoXml || library.sourceSync?.folders?.some((folder) => folder.auto);
   useEffect(() => {
-    const check = () => {
-      if (!document.hidden)
-        api("rekordbox-status").then(setRekordbox, () => {});
+    if (!loaded || (account.enabled && !startupOpen)) return;
+    let active = true, checking = false;
+    const check = async () => {
+      if (document.hidden || checking || reviewPending.current) return;
+      checking = true;
+      try {
+        if (!autoSources) {
+          const result = await api("rekordbox-status");
+          if (active) setRekordbox(result);
+          return;
+        }
+        const { job: next, sourceSync, rekordbox: status } = await api("source-scan");
+        if (!active) return;
+        setLibrary((current) => {
+          const offline = new Set(sourceSync.offline);
+          const changed = current.tracks.some((track) => !!track.offline !== offline.has(track.id));
+          const tracks = changed ? current.tracks.map((track) =>
+            !!track.offline === offline.has(track.id) ? track : { ...track, offline: offline.has(track.id) }) : current.tracks;
+          return { ...current, sourceSync, tracks };
+        });
+        setRekordbox(status);
+        if (next) setJob(next);
+      } catch {
+        // The next scheduled check retries if the library service is restarting.
+      } finally {
+        checking = false;
+      }
     };
+    void check();
     window.addEventListener("focus", check);
-    const poll = setInterval(check, 60000);
+    const poll = setInterval(check, 60_000);
     return () => {
+      active = false;
       window.removeEventListener("focus", check);
       clearInterval(poll);
     };
-  }, []);
+  }, [account.enabled, autoSources, loaded, startupOpen]);
+  async function setSourceSync(id, enabled) {
+    try {
+      const sourceSync = await api("source-sync", { id, enabled });
+      setLibrary((current) => ({ ...current, sourceSync }));
+    } catch (error) {
+      notify(error.message);
+    }
+  }
   async function readImport(message, work) {
-    if (readOnly) return denied();
     if (reviewPending.current) return;
     if (job.busy || job.paused) {
       notify(job.paused
@@ -383,10 +439,40 @@ function App() {
       e.preventDefault();
     };
     window.addEventListener("unhandledrejection", error);
-    void openLibrary();
     return () => window.removeEventListener("unhandledrejection", error);
   }, []);
+  useEffect(() => {
+    if (account.loading) return;
+    if (!startupOpen && account.enabled) {
+      if (initialLaunch.current && account.signedIn && account.persistent && account.autoOpen)
+        setStartupOpen(true);
+      initialLaunch.current = false;
+      return;
+    }
+    if (loaded || startupOpening.current) return;
+    startupOpening.current = true;
+    void openLibrary().finally(() => { startupOpening.current = false; });
+  }, [account.loading, account.enabled, account.signedIn, account.persistent, account.autoOpen, startupOpen, loaded]);
   const { tracks, lists, recent } = library;
+  useEffect(() => {
+    if (!loaded || !tracks.some((track) => track.path && !track.demo && !track.offline &&
+      !(track.bitrate > 0) && track.duration > 0)) return;
+    const directory = library.dir;
+    void api("track-bitrates").then((values) => {
+      if (!values.length) return;
+      const byTrack = new Map(values.map(({ id, ...value }) => [id, value]));
+      setLibrary((current) => current.dir !== directory ? current : {
+        ...current,
+        tracks: current.tracks.map((track) => {
+          const value = byTrack.get(track.id);
+          return value && value.path === track.path && !(track.bitrate > 0) ? { ...track, ...value } : track;
+        }),
+      });
+    }).catch(() => {
+      // Missing source files can be checked again when the library changes.
+    });
+  }, [loaded, library.dir, tracks.length, library.sourceSync?.offline?.length]);
+
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   // Copies of one song share a number, so lists of suggestions show each song once.
   const songOf = useMemo(() => {
@@ -401,17 +487,42 @@ function App() {
   const canvas = list?.kind === "set" && (list.canvas || !!flow);
   const collapsed = manualNav ?? (narrow || exploring || list?.kind === "set");
   const usesPicker = list && !list.origin;
+  const finder = useSetSearch(usesPicker && !canvas && list.kind === "set" ? list : null);
+  const search = finder?.search ?? viewSearch;
+  const filters = finder?.filters ?? viewFilters;
+  const setSearch = finder ? value => finder.visit({ search: value }) : setViewSearch;
+  const setFilters = finder
+    ? value => finder.visit({ filters: typeof value === "function" ? value(filters) : value })
+    : setViewFilters;
+  function openFinder() {
+    if (finder) {
+      setPanel(false);
+      setPickerOpen(true);
+      if (finder.saved) finder.toggleBasket();
+    }
+    requestAnimationFrame(() => pickerField.current?.focus());
+  }
   const trackIndex = useMemo(
     () => new Map(tracks.map((t) => [t.id, indexTrack(t)])),
     [tracks],
   );
   const smart = useMemo(() => parseQuery(search.startsWith(">") ? "" : search), [search]);
   const terms = useMemo(() => searchTerms(smart.text), [smart]);
-  const details = (!linear && drawer === "queue") || (canvas && panel !== true)
+  const details = (!linear && drawer === "queue") || ((canvas || finder) && panel !== true)
     ? false
     : exploring
       ? explorePanel
       : (panel ?? (!narrow && page !== "collection"));
+  function showDetails(value) {
+    if (value) {
+      if (drawer === "queue") setDrawer(null);
+      if (narrow) {
+        setPeek(false);
+        setCollapsed(true);
+      }
+    }
+    (exploring ? setExplorePanel : setPanel)(value);
+  }
   const query = useCallback(
     (t) => {
       const f = filters;
@@ -431,7 +542,8 @@ function App() {
         (!f.mood || t.mood === f.mood) &&
         (!f.tag || t.tags.includes(f.tag) || t.ml?.tags?.includes(f.tag)) &&
         (!f.folder || t.folder === f.folder) &&
-        (!f.bpmSource || t.bpmSource === f.bpmSource)
+        (!f.bpmSource || t.bpmSource === f.bpmSource) &&
+        (!f.noGrid || !beatGrid(t))
       );
     },
     [filters, trackIndex, terms, smart],
@@ -466,15 +578,11 @@ function App() {
     }
     if (sorting.k) {
       const k = sorting.k;
-      items.sort(
-        (a, b) =>
-          (sorting.desc ? -1 : 1) *
-          (["bpm", "energy", "duration", "dance", "db"].includes(k)
-            ? (a[k] ?? 0) - (b[k] ?? 0)
-            : String(a[k] ?? "").localeCompare(String(b[k] ?? ""), undefined, {
-                numeric: true,
-              })),
-      );
+      const sign = sorting.desc ? -1 : 1;
+      // Pick the comparator once: a collator is much faster than localeCompare with options.
+      items.sort(numericSortKeys.has(k)
+        ? (a, b) => sign * ((a[k] ?? 0) - (b[k] ?? 0))
+        : (a, b) => sign * textOrder.compare(String(a[k] ?? ""), String(b[k] ?? "")));
     }
     return items;
   }, [page, list, tracks, byId, recent, query, order, sorting, library.localOnly]);
@@ -486,6 +594,7 @@ function App() {
       : q.indexOf(selected);
   }
   const navigate = (id) => {
+    if (finder && id === page) return;
     const first = lists
       .find((list) => list.id === id)
       ?.chapters.flatMap((c) => c.ids)
@@ -502,9 +611,9 @@ function App() {
     setPage(id);
     if (!narrow && (canvas || lists.find(l=>l.id===id)?.kind==="set")) setPanel(null);
     setPickerOpen(true);
-    setSearch("");
+    setViewSearch("");
     setChecks([]);
-    setFilters({});
+    setViewFilters({});
     setManual(null);
     setSorting({});
     setTab("Overview");
@@ -530,8 +639,8 @@ function App() {
       layout,
     },
     restore: (saved) => {
-      setSearch(saved.search);
-      setFilters(saved.filters);
+      setViewSearch(saved.search);
+      setViewFilters(saved.filters);
       setSorting(saved.sorting);
       setManual(saved.order);
       setPanel(saved.panel);
@@ -564,22 +673,20 @@ function App() {
     setSorting({});
   };
   const edit = async (ids, patch) => {
-    if (readOnly) return denied();
     const updated = new Map(
       (await api("edit", { ids, patch })).map((t) => [t.id, t]),
     );
     setLibrary((l) => ({
       ...l,
-      tracks: l.tracks.map((t) => updated.get(t.id) || t),
+      tracks: l.tracks.map((t) => updated.has(t.id) ? { ...updated.get(t.id), ...(t.offline && { offline: true }) } : t),
     }));
   };
   // Cue and beat grid changes go through here: saved at once, kept for undo, shown with an Undo action.
   const trackHistory = useRef([]);
   async function changeTrack(t, patch, label) {
-    if (readOnly) return denied();
     const before = Object.fromEntries(Object.keys(patch).map((k) => [k, t[k] ?? null]));
     await edit([t.id], patch);
-    trackHistory.current = [...trackHistory.current.slice(-49), { id: t.id, before, label }];
+    trackHistory.current = [...trackHistory.current.slice(-49), { id: t.id, before, label, order: ++editOrder.current }];
     notify(label, { label: "Undo", run: undoTrackEdit });
     return true;
   }
@@ -594,10 +701,16 @@ function App() {
     }
     return true;
   }
+  // Column choices stay with the library, as the layout does.
+  function setHiddenTrackColumns(columns) {
+    setTrackColumns(columns);
+    api("change", { action: "track-columns", value: columns }).catch((error) => notify(error.message));
+  }
   const change = async (payload) => {
-    if (readOnly && !["appearance", "layout"].includes(payload.action)) throw Error(planBar(account)?.text || "Srāva is read-only.");
     await pendingSaves.current;
+    const removed = payload.action === "delete" ? lists.find((item) => item.id === payload.id) : null;
     await api("change", payload);
+    if (removed) recordWorkspaceEdit(() => change({ action: "restore-deleted-list", id: removed.id }), "List deleted");
     await reload();
     if (!exploring || payload.action === "remove") setChecks([]);
   };
@@ -615,7 +728,6 @@ function App() {
       });
   }
   function changeBasket(value, ids, update) {
-    if (readOnly) return denied();
     setLibrary((lib) => ({ ...lib, basket: update(lib.basket ?? []) }));
     queueSave(
       { action: "basket", value, ids },
@@ -623,7 +735,6 @@ function App() {
     );
   }
   function saveFlow(list, flow) {
-    if (readOnly) return denied();
     const next = withFlow(list, flow);
     setLibrary((lib) => ({
       ...lib,
@@ -638,13 +749,55 @@ function App() {
     changeBasket("add", ids, (old) => [...new Set([...old, ...ids])]);
   const removeFromBasket = (ids) =>
     changeBasket("remove", ids, (old) => old.filter((id) => !ids.includes(id)));
+  function recordWorkspaceEdit(run, label, id) {
+    const entry = { run, label, id, order: ++editOrder.current };
+    workspaceHistory.current = [...workspaceHistory.current.slice(-19), entry];
+    if (id) setUndo(entry);
+    notify(label, { label: "Undo", run: () => undoWorkspaceEdit(entry) });
+  }
+  async function undoWorkspaceEdit(entry = workspaceHistory.current.at(-1)) {
+    if (!entry || restoringEdit.current || !workspaceHistory.current.includes(entry)) return;
+    restoringEdit.current = true;
+    try {
+      await entry.run();
+      workspaceHistory.current = workspaceHistory.current.filter((item) => item !== entry);
+      setUndo(workspaceHistory.current.findLast((item) => item.id === list?.id) ?? null);
+      notify("Change undone.");
+    } catch (error) {
+      notify(error.message, { label: "Undo", run: () => undoWorkspaceEdit(entry) });
+    } finally {
+      restoringEdit.current = false;
+    }
+  }
+  function clearFilters() {
+    if (finder) return finder.visit({ filters: {}, favorites: false, scope: "all" });
+    const before = { search, filters };
+    if (!search && !Object.keys(filters).length) return;
+    setSearch("");
+    setFilters({});
+    recordWorkspaceEdit(() => { setSearch(before.search); setFilters(before.filters); }, "Filters cleared");
+  }
   const saveList = async (next) => {
-    await change({ action: "save", list: next });
-    setUndo(list && list.id === next.id ? list : null);
+    const before = lists.find((item) => item.id === next.id);
+    setLibrary((lib) => ({
+      ...lib,
+      lists: lib.lists.some((item) => item.id === next.id)
+        ? lib.lists.map((item) => item.id === next.id ? next : item)
+        : [...lib.lists, next],
+    }));
+    const write = pendingSaves.current.then(() => api("change", { action: "save", list: next }));
+    const queued = pendingSaves.current = write.catch(() => {});
+    try {
+      await write;
+      if (before) recordWorkspaceEdit(() => change({ action: "save", list: before }), "List updated", before.id);
+      if (!exploring) setChecks([]);
+    } finally {
+      if (pendingSaves.current === queued) await reload();
+    }
   };
   function load(t) {
     const a = audio.current;
-    if (readOnly || t?.away) {
+    if (t?.offline || t?.away) {
       if (!a.paused && a.dataset.id === t?.id && account.signedIn) return;
       a.pause();
       setPlaying(false);
@@ -655,10 +808,11 @@ function App() {
       a.load();
       return;
     }
-    if (a.dataset.id === t?.id) return;
+    if (a.dataset.id === t?.id && a.dataset.file === (t?.path ?? "")) return;
     a.pause();
     setPlaying(false);
     a.dataset.id = t?.id || "";
+    a.dataset.file = t?.path ?? "";
     a.dataset.auto = "false";
     pendingSeek.current = null;
     if (t) {
@@ -682,12 +836,12 @@ function App() {
     if (nativeFallback.current && !macTransport) {
       const { id, seconds, resume } = nativeFallback.current;
       nativeFallback.current = null;
-      if (!readOnly && selected?.id === id && !selected.away) {
+      if (selected?.id === id && !selected.away && !selected.offline) {
         positionAudio(seconds);
         if (resume) play(selected);
       }
     }
-  }, [selected?.id, selected?.away, library.setupPending, setupImport, readOnly, account.signedIn, account.loading, macTransport]);
+  }, [selected?.id, selected?.away, selected?.offline, selected?.path, library.setupPending, setupImport, startupOpen, account.signedIn, account.loading, macTransport]);
   const play = (t) => {
     if (denied(t)) return;
     const a = audio.current;
@@ -704,7 +858,7 @@ function App() {
   function playFallback() {
     const a = audio.current;
     const track = byId.get(a.dataset.id);
-    if (!a.src || readOnly || !track || track.away) return;
+    if (!a.src || !track || track.away) return;
     if (new URL(a.src).pathname === "/preview") {
       notify("Cannot play this file. Check its location and format.");
       return;
@@ -763,10 +917,19 @@ function App() {
     };
   });
   function queueNext(ids) {
-    const next = [...new Set(ids)].filter(id => byId.has(id));
-    if (!next.length) return;
+    const next = [...new Set(ids)].filter((id) => {
+      const track = byId.get(id);
+      return track && !track.offline && !track.away;
+    });
+    if (!next.length) {
+      if (ids.length) notify("The selected audio is unavailable.");
+      return;
+    }
     const added = new Set(next);
-    setQueueIds(current => [...next, ...(current || []).filter(id => !added.has(id))]);
+    setQueueIds((current) => [
+      ...next,
+      ...(current ?? queueTracks.map((track) => track.id)).filter((id) => !added.has(id)),
+    ]);
     if (drawer !== "queue") notify(next.length === 1
       ? "Up next · " + byId.get(next[0]).title : next.length + " tracks queued");
   }
@@ -778,10 +941,21 @@ function App() {
     select(track, auto, queueIds === null ? queuePosition + 1 + index : undefined);
   }
   function step(dir, auto = true, followQueue = true) {
-    if (followQueue && dir > 0 && queueIds !== null && queueTracks.length) return playQueued(0, auto);
+    if (followQueue && dir > 0 && queueIds !== null && queueTracks.length) {
+      const next = auto ? queueTracks.findIndex((track) => !track.offline && !track.away) : 0;
+      return playQueued(next, auto);
+    }
     const q = rows.length ? rows : tracks;
     const i = position(q);
-    const j = i < 0 ? 0 : (i + dir + q.length) % q.length;
+    let j = i < 0 ? 0 : (i + dir + q.length) % q.length;
+    if (auto) {
+      let remaining = q.length;
+      while (remaining && (q[j].offline || q[j].away)) {
+        j = (j + dir + q.length) % q.length;
+        remaining--;
+      }
+      if (!remaining) return;
+    }
     if (q[j] === selected && selected) positionAudio(0);
     select(q[j], auto, j);
   }
@@ -849,7 +1023,7 @@ function App() {
           }
           // Show the new imports, unless that would stop the track that is playing.
           const idle = !audio.current || audio.current.paused;
-          if (j.added && !j.setup && idle) {
+          if (j.added && !j.setup && !j.automatic && idle) {
             go("recent");
             setActive(l.recent[0]);
           }
@@ -866,7 +1040,7 @@ function App() {
             notify(j.errors[0]);
             setModal((current) => current ?? { type: "report", title, msg: j.errors });
           }
-          else notify(title);
+          else if (!j.automatic || j.added || j.updated) notify(title);
         }
         setJob(j);
       } catch {
@@ -908,8 +1082,9 @@ function App() {
   }
   const store = {
     bitmap, setBitmap, openTrackMenu, theme,
-    account, setAccount, refreshAccount, readOnly, reloadLibrary: reload, requestWaveform, macTransport,
-    openSettings: section => setModal({ type: "settings", section }),
+    account, setAccount, refreshAccount, reloadLibrary: reload, requestWaveform, macTransport,
+    showWelcome: () => { setModal(null); setStartupOpen(false); },
+    openSettings: (section, accountTab) => setModal({ type: "settings", section, accountTab }),
     // Leaves Get started after an import made from it (the server already cleared setupPending).
     finishSetup: async () => {
       await change({ action: "complete-setup" });
@@ -919,6 +1094,7 @@ function App() {
       const restored = await reload();
       setLook(restored.appearance);
       setLayout(restored.layout);
+      setTrackColumns(restored.hiddenTrackColumns ?? []);
       setJob(restored.job);
       if (missing) {
         setModal({
@@ -985,10 +1161,7 @@ function App() {
     toggle,
     seek,
     panel: details,
-    setPanel: value => {
-      if(value && drawer === "queue")setDrawer(null);
-      (exploring ? setExplorePanel : setPanel)(value);
-    },
+    setPanel: showDetails,
     openGraph,
     graphSeed,
     tab,
@@ -1007,6 +1180,18 @@ function App() {
     changeCues: (t, cues, label) => changeTrack(t, { cues }, label),
     changeGrid: (t, beatGrid, label) => changeTrack(t, { beatGrid }, label),
     undoTrackEdit,
+    undoWorkspaceEdit,
+    canUndoWorkspaceEdit: () => (workspaceHistory.current.at(-1)?.order ?? 0) > (trackHistory.current.at(-1)?.order ?? 0),
+    clearFilters,
+    relocateTrack: async (track) => {
+      try {
+        const file = await api("pick", { mode: "files" });
+        if (!file?.token) return;
+        await api("relocate", { id: track.id, token: file.token });
+        await reload();
+        notify("Audio file reconnected.");
+      } catch (error) { notify(error.message); }
+    },
     canUndoTrackEdit: () => trackHistory.current.length > 0,
     gridOpen,
     setGridOpen,
@@ -1028,15 +1213,27 @@ function App() {
     search,
     setSearch,
     pickerField,
+    finder,
+    openFinder,
+    filterLibrary: criteria => {
+      go("all");
+      setViewSearch("");
+      setViewFilters(criteria);
+    },
     filters,
     setFilters,
     sorting,
     sortBy,
+    hiddenTrackColumns,
+    setHiddenTrackColumns,
     setOrder,
     checks,
     setChecks,
     review,
     reviewRekordbox,
+    rekordbox,
+    setSourceSync,
+    reviewSource: (id) => readImport("Checking folder…", () => api("source-review", { id })),
     busy,
     upload,
     startJob,
@@ -1059,7 +1256,7 @@ function App() {
     return count ? Math.round(100 * score / count) + "%" : "—";
   }, [list, rows]);
   const tempo = useMemo(() => {
-    if (!table) return "";
+    if (!table && !exploring) return "";
     let low = Infinity;
     let high = 0;
 
@@ -1070,11 +1267,9 @@ function App() {
       }
     }
     return high ? (low === high ? low : `${low}–${high}`) + " BPM" : "";
-  }, [rows, table]);
+  }, [rows, table, exploring]);
   // Drop tracks on Favorites to make them favorites.
-  const favoriteDrop = readOnly
-    ? {}
-    : {
+  const favoriteDrop = {
         "data-drop-zone": "favorites",
         onDragOver: (e) => {
           if (hasTracks(e)) e.preventDefault();
@@ -1120,17 +1315,78 @@ function App() {
       {!linear && tempo && <span>{tempo}</span>}
       {(canvas || (linear && list?.kind === "set")) && (
         <span title="Average key compatibility for consecutive tracks with known keys on the main path">
-          {linear ? "Flow Score" : "Harmonic flow"} {harmonicFlow}
+          {linear ? "Flow score" : "Harmonic flow"} {harmonicFlow}
         </span>
       )}
     </>
   );
+  const trackLabel = (count) => count.toLocaleString() + (count === 1 ? " track" : " tracks");
+  const trackStatus = useMemo(() => {
+    // Every track table shows the same status strip.
+    if (!table) return null;
+    const formats = new Map();
+    let noGrid = 0;
+    let low = Infinity;
+    let high = 0;
+    for (const track of rows) {
+      const format = track.path?.match(/\.([a-z0-9]+)$/i)?.[1]?.toUpperCase() || track.codec?.toUpperCase();
+      if (format) {
+        const label = format === "AIF" ? "AIFF" : format;
+        formats.set(label, (formats.get(label) || 0) + 1);
+      }
+      if (!beatGrid(track)) noGrid++;
+      if (track.bpm > 0) {
+        low = Math.min(low, track.bpm);
+        high = Math.max(high, track.bpm);
+      }
+    }
+    const bins = Array(10).fill(0);
+    for (const { bpm } of rows) {
+      if (bpm > 0) bins[high === low ? 4 : Math.min(9, Math.floor(10 * (bpm - low) / (high - low)))]++;
+    }
+    const peak = Math.max(1, ...bins);
+    const leading = [...formats].sort(([, a], [, b]) => b - a);
+    const fileCount = leading.reduce((sum, [, count]) => sum + count, 0);
+    const summary = leading.slice(0, 3);
+    if (leading.length > 3) summary.push(["Other", leading.slice(3).reduce((sum, [, count]) => sum + count, 0)]);
+    return {
+      noGrid, bins: bins.map((count) => count / peak),
+      formats: summary.map(([name, count]) => name + " " + Math.round(100 * count / fileCount) + "%"),
+    };
+  }, [table, rows]);
+  const sourceStatus = library.sourceSync;
+  let statusModules = [
+    [title, trackLabel(trackCount)],
+    ["Duration", total(rows)],
+  ];
+  if (list) {
+    statusModules[0][0] = list.kind === "set" ? "Set" : "Playlist";
+    if (flow) statusModules.push(["Main path", trackLabel(rows.length)]);
+    if (list.kind === "set" && harmonicFlow !== "—")
+      statusModules.push(["Flow score", harmonicFlow]);
+    else if (list.origin === "rekordbox") statusModules.push(["Source", "Rekordbox"]);
+  } else if (exploring) {
+    statusModules = [
+      ["Track pool", trackLabel(rows.length)],
+      ["Tempo", tempo || trackLabel(rows.filter((track) => track.bpm > 0).length) + " with BPM"],
+    ];
+  } else if (page === "collection") {
+    const folders = sourceStatus?.folders.length ?? 0;
+    statusModules = [
+      ["Sources", folders + (folders === 1 ? " folder" : " folders")],
+      ["Rekordbox", rekordbox?.missing ? "Export missing" : rekordbox?.changed ? "Update ready" : rekordbox ? "Linked" : "Unlinked"],
+    ];
+    if (job.busy || job.paused) statusModules.push(["Import", job.paused ? "Paused" : "In progress"]);
+  } else if (page === "groups") {
+    statusModules = [["Group pool", trackLabel(rows.length)], ["Duration", total(rows)]];
+  } else if (tempo) statusModules.push(["Tempo", tempo]);
+  if (checks.length && page !== "collection" && !exploring)
+    statusModules.push(["Selection", trackLabel(checks.length)]);
   const localOnly = page === "all" && tracks.some((t) => t.away) && (
     <label>
       <input
         type="checkbox"
         checked={!!library.localOnly}
-        disabled={readOnly}
         onChange={(e) => change({ action: "local-only", value: e.target.checked })}
       />
       On this computer
@@ -1154,23 +1410,6 @@ function App() {
           <div className="library-summary">{collectionTotals}{localOnly}</div>
         )}
       </div>
-      {linear && page === "collection" && (
-        <div className="controls">
-          {library.collection ? (
-            <Button
-              icon={RefreshCw}
-              disabled={job.busy || job.paused}
-              onClick={store.refresh}
-            >
-              Rescan
-            </Button>
-          ) : (
-            <Button icon={Upload} onClick={() => setDrawer("import")}>
-              Import
-            </Button>
-          )}
-        </div>
-      )}
       {page !== "collection" && (
         <div className="controls">
           {checks.length === 1 && !exploring ? (
@@ -1206,7 +1445,7 @@ function App() {
                   split={details && layout === "list"}
                   choose={(mode) => {
                     const id = mode === "split" ? "list" : mode;
-                    setPanel(mode === "split");
+                    showDetails(mode === "split");
                     setLayout(id);
                     api("change", { action: "layout", value: id });
                   }}
@@ -1238,10 +1477,7 @@ function App() {
               )}
               {undo && list && !flow && undo.id === list.id && (
                 <Button
-                  onClick={async () => {
-                    await change({ action: "save", list: undo });
-                    setUndo(null);
-                  }}
+                  onClick={() => undoWorkspaceEdit(undo)}
                 >
                   Undo
                 </Button>
@@ -1270,7 +1506,7 @@ function App() {
               )}
               {canvas || (linear && list?.kind === "set") ? (
                 <Button
-                  label="Auto-Arrange"
+                  label="Auto-arrange"
                   icon={Sparkles}
                   disabled={(flow?.nodes ?? rows).length < 2}
                   onClick={() =>
@@ -1279,12 +1515,12 @@ function App() {
                       : setModal({ type: "sort", list })
                   }
                 >
-                  <span>Auto-Arrange</span>
+                  <span>Auto-arrange</span>
                 </Button>
               ) : (
                 (!linear || !usesPicker) && (
                   <Button
-                    label="Filters"
+                    label={numFilters ? "Filters (" + numFilters + ")" : "Filters"}
                     icon={linear ? ListFilter : SlidersHorizontal}
                     className={numFilters ? "on" : ""}
                     onClick={(e) => setModal({ type: "filters", anchor: e.currentTarget })}
@@ -1297,11 +1533,12 @@ function App() {
               {linear && table && (
                 <SelectMenu
                   aria-label="Display and sort"
-                  value="sort"
+                  value={page === "all" ? sorting.k || "sort" : "sort"}
+                  notifyOnReselect={page === "all"}
                   onValueChange={(key) => {
                     if (key === "smart") setModal({ type: "sort", list });
                     else if (key === "reset") setOrder(null);
-                    else sortBy(key);
+                    else if (key !== "sort") sortBy(key);
                   }}
                 >
                   <option value="sort">Sort</option>
@@ -1309,9 +1546,12 @@ function App() {
                   <option value="artist">Artist</option>
                   <option value="bpm">BPM</option>
                   <option value="energy">Energy</option>
+                  <option value="rating">Rating</option>
+                  <option value="bitrate">Bitrate</option>
                   <option value="key">Key</option>
                   <option value="duration">Duration</option>
-                  <option value="smart">Smart Sort</option>
+                  {page === "all" && <option value="genre">Genre</option>}
+                  <option value="smart">Smart sort</option>
                   <option value="reset">Reset order</option>
                 </SelectMenu>
               )}
@@ -1319,13 +1559,13 @@ function App() {
                 !canvas &&
                 !(linear && (table || list?.kind === "set")) && (
                   <Button
-                    label="Smart Sort"
+                    label="Smart sort"
                     icon={Sparkles}
                     className="smart"
                     disabled={rows.length < 2}
                     onClick={() => setModal({ type: "sort", list })}
                   >
-                    <span>Smart Sort</span>
+                    <span>Smart sort</span>
                   </Button>
                 )}
             </>
@@ -1333,8 +1573,8 @@ function App() {
           {usesPicker && !canvas && (
             <Button
               icon={Plus}
-              label="Find tracks to add"
-              onClick={() => pickerField.current?.focus()}
+              label="Add tracks"
+              onClick={openFinder}
             >
               <span>Add tracks</span>
             </Button>
@@ -1345,12 +1585,12 @@ function App() {
               className="outline"
               label={
                 canvas || (linear && list?.kind === "set")
-                  ? "Export Set"
+                  ? "Export set"
                   : "Export"
               }
               children={
                 canvas || linear ? (
-                  <span>{list?.kind === "set" ? "Export Set" : "Export"}</span>
+                  <span>{list?.kind === "set" ? "Export set" : "Export"}</span>
                 ) : undefined
               }
               disabled={!rows.length}
@@ -1370,7 +1610,7 @@ function App() {
               label="Show details"
               ref={detailsButton}
               onClick={(event) => {
-                (exploring ? setExplorePanel : setPanel)(true);
+                showDetails(true);
                 if (event.detail === 0)
                   requestAnimationFrame(() =>
                     document
@@ -1385,20 +1625,17 @@ function App() {
     </div>
   );
   if (account.loading) return <div className="shell-boot" aria-busy="true" />;
-  if (account.enabled && !account.signedIn)
-    return (
-      <StartScreen
-        account={account}
-        onDone={(result) => {
-          setAccount(result);
-          void reload();
-        }}
-      />
-    );
+  if (account.enabled && !startupOpen) {
+    const enter = () => setStartupOpen(true);
+    if (account.signedIn)
+      return <WelcomeBack account={account} onOpen={enter} onChange={setAccount} />;
+    return <StartScreen account={account} onDone={setAccount} onOpen={enter} />;
+  }
   // Get started stays up after its import so the last step (first set) can be offered.
-  if (library.setupPending || (setupImport && !readOnly))
+  if (library.setupPending || (setupImport))
     return (
       <Context.Provider value={store}>
+        {account.enabled && <div className="setup-account"><UserButton /></div>}
         <LibrarySetup />
         <FileDrop />
         <Drawers />
@@ -1425,7 +1662,11 @@ function App() {
               label="Toggle sidebar"
               aria-expanded={!collapsed || peeking}
               aria-controls="library-nav"
-              onClick={() => { setPeek(false); setCollapsed(!collapsed); }}
+              onClick={() => {
+                setPeek(false);
+                if (narrow && collapsed && details) showDetails(false);
+                setCollapsed(!collapsed);
+              }}
             />
             {linear && <HistoryButtons navigation={navigation}/>}
             <button
@@ -1437,7 +1678,11 @@ function App() {
             </button>
           </div>
           {linear && <TabStrip navigation={navigation}/>}
-          <div className="search" data-no-drag onClick={e=>{if(!e.target.closest("button"))field.current?.focus()}}>
+          {finder ? (
+            <button type="button" className="search" data-no-drag aria-label="Search" onClick={openFinder}>
+              <Find size={14} /><kbd>{shortcut("K")}</kbd>
+            </button>
+          ) : <div className="search" data-no-drag onClick={e=>{if(!e.target.closest("button"))field.current?.focus()}}>
             {linear ? <Find size={14}/> : <Search size={14}/> }
             <input
               ref={field}
@@ -1466,7 +1711,7 @@ function App() {
             ) : (
               <kbd>{modKey === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
             )}
-          </div>
+          </div>}
           <div className="top-right">
             {job.busy ? (
               <span className="status" title={job.name} role="status" data-no-drag>
@@ -1529,6 +1774,7 @@ function App() {
             >
               <span>{linear ? "Import" : "Import Music"}</span>
             </Button>
+            {account.enabled && <UserButton />}
           </div>
         </header>
         {narrow && !collapsed && (
@@ -1567,10 +1813,15 @@ function App() {
                       title={l.name} aria-label={l.name}
                       className={page === l.id ? "active" : ""}
                       onClick={() => go(l.id)}
-                      onDragOver={(e) => e.preventDefault()}
+                      onDragOver={(event) => {
+                        if (!hasTracks(event)) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "copy";
+                      }}
                       onDrop={(e) => {
                         const dropped = droppedTracks(e);
                         if (!dropped.length) return;
+                        e.preventDefault();
                         noteDrop("list");
                         const ids = dropped.filter(
                           (id) =>
@@ -1629,34 +1880,8 @@ function App() {
           <div key="workspace" className="workspace">
             <PlanBar />
             {!linear && viewHeader}
-            {numFilters > 0 && page !== "collection" && (
-              <div className="pills">
-                {Object.entries(filters).map(([name, value]) => (
-                  <button
-                    key={name}
-                    title={"Remove " + name}
-                    onClick={() =>
-                      setFilters((old) => {
-                        const next = { ...old };
-                        delete next[name];
-                        if (name === "key") delete next.compatible;
-                        return next;
-                      })
-                    }
-                  >
-                    {{
-                      minBpm: "Min BPM",
-                      maxBpm: "Max BPM",
-                      minEnergy: "Min energy",
-                      maxEnergy: "Max energy",
-                      minDance: "Min dance",
-                      bpmSource: "BPM source",
-                      compatible: "Compatible keys",
-                    }[name] || name}{" "}
-                    {value === "on" ? "" : value} <X size={12} />
-                  </button>
-                ))}
-              </div>
+            {!finder && numFilters > 0 && page !== "collection" && (
+              <FilterPills />
             )}
             {page === "collection" ? (
               <Collection search={search} />
@@ -1676,7 +1901,7 @@ function App() {
                 setOpen={setPickerOpen}
               />
             ) : list && !list.origin ? (
-              <SetView key={page} list={list} />
+              <SetView key={page} list={list} open={pickerOpen && !details} setOpen={setPickerOpen} />
             ) : page === "map" && tracks.length ? (
               <ScatterMap rows={rows} />
             ) : page === "graph" && tracks.length ? (
@@ -1700,10 +1925,7 @@ function App() {
                   : "No matching tracks."}
                 {tracks.length && (search || numFilters) ? (
                   <Button
-                    onClick={() => {
-                      setSearch("");
-                      setFilters({});
-                    }}
+                    onClick={clearFilters}
                   >
                     Clear filters
                   </Button>
@@ -1729,9 +1951,36 @@ function App() {
               </>
             )}
             {basketOpen && <BasketTray close={() => setBasketOpen(false)} />}
-            {linear && loaded && !startupError && page !== "collection" && (
+            {linear && loaded && !startupError && (
               <div className="collection-status">
-                <p className="library-summary" role="status">{collectionTotals}</p>
+                {trackStatus ? (
+                  <div className="track-status" aria-label="View status" role="region">
+                    <div className="track-status-summary" role="status">
+                      <span><b>{trackLabel(trackCount)}</b> · {total(rows)}</span>
+                      {tempo && <span>{tempo}<i className="status-tempo-bars" aria-hidden="true">
+                        {trackStatus.bins.map((level, index) => <i key={index} style={{ "--level": level }} />)}
+                      </i></span>}
+                      {!!trackStatus.formats.length && <span>{trackStatus.formats.join(" / ")}</span>}
+                      {list?.origin === "rekordbox" && <span>Linked to Rekordbox</span>}
+                      {!!checks.length && <span>{trackLabel(checks.length)} selected</span>}
+                    </div>
+                    {!!trackStatus.noGrid && <button type="button" aria-pressed={!!filters.noGrid}
+                      onClick={() => setFilters((before) => {
+                        const next = { ...before };
+                        if (next.noGrid) delete next.noGrid;
+                        else next.noGrid = "on";
+                        return next;
+                      })}>
+                      {trackStatus.noGrid.toLocaleString()} no grid · {filters.noGrid ? "Show all" : "Inspect"}
+                    </button>}
+                  </div>
+                ) : (
+                  <div className="workspace-meters library-summary" role="status" aria-label="View status">
+                    {statusModules.map(([label, value]) => <div key={label} className="workspace-meter">
+                      <span>{label}</span><strong>{value}</strong>
+                    </div>)}
+                  </div>
+                )}
                 {localOnly}
               </div>
             )}

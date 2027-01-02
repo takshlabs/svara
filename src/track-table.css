@@ -1,0 +1,531 @@
+/*
+ * Track table. One stylesheet owns every track list: All Tracks, Favorites, Recently Added and
+ * linked lists. Themes supply colors through tokens only; do not add table rules elsewhere.
+ * Spec and rationale: docs/TRACK-TABLE.md.
+ *
+ * The scope adds one class over the strongest theme selector, so the table looks the same in every
+ * style, and this file loads last.
+ */
+:root body #root > .shell .workspace > .table.all-tracks.track-library-table {
+  /* Color tokens. Every value derives from the active style. */
+  --tt-ink: var(--ink-primary, var(--white));
+  --tt-muted: var(--ink-muted, var(--muted));
+  --tt-faint: color-mix(in srgb, var(--tt-ink) 34%, transparent);
+  --tt-surface: var(--surface-canvas, var(--ground, var(--base)));
+  --tt-raised: var(--surface-elevated, var(--panel, var(--side)));
+  --tt-line: color-mix(in srgb, var(--tt-ink) 6%, transparent);
+  --tt-line-strong: color-mix(in srgb, var(--tt-ink) 11%, transparent);
+  --tt-hover: color-mix(in srgb, var(--tt-ink) 4%, transparent);
+  --tt-active: color-mix(in srgb, var(--tt-ink) 7.5%, transparent);
+  --tt-active-hover: color-mix(in srgb, var(--tt-ink) 9.5%, transparent);
+  --tt-accent: var(--accent);
+  --tt-checked: color-mix(in srgb, var(--tt-accent) 12%, transparent);
+  --tt-checked-hover: color-mix(in srgb, var(--tt-accent) 16%, transparent);
+  --tt-chip: color-mix(in srgb, var(--tt-ink) 7%, transparent);
+  --tt-fav: var(--cue-ink, var(--accent));
+  --tt-warning: var(--warning, #f5b83d);
+  /* Geometry tokens. views.jsx (trackTable) uses the same index, actions, gap and edge values. */
+  --tt-index: 32px;
+  --tt-actions: 76px;
+  --tt-gap: 12px;
+  --tt-edge: 12px;
+  --tt-head: 36px;
+  --tt-art: 36px;
+  --tt-radius: min(var(--radius-badge, 4px), 4px);
+  /* Type tokens. UI text uses the interface face; measured values use the data face. */
+  --tt-ui: var(--ui-font, var(--face, system-ui, sans-serif));
+  --tt-data: var(--data-font, var(--mono-font, ui-monospace, monospace));
+
+  container: track-table / inline-size;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tt-surface);
+  backdrop-filter: none;
+  color: var(--tt-ink);
+  font-family: var(--tt-ui);
+  scrollbar-gutter: auto;
+
+  & :is(.thead, .track-table-body) { min-width: 0; }
+
+  /* Rows and the header share one grid, so every label sits over its values. */
+  & .row {
+    display: grid;
+    grid-template-columns: var(--track-columns);
+    column-gap: var(--tt-gap);
+    align-items: center;
+    width: 100%;
+    margin: 0;
+    padding: 0 var(--tt-edge);
+    border: 0;
+    border-bottom: 1px solid var(--tt-line);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font: 400 12px/16px var(--tt-ui);
+    letter-spacing: 0;
+    color: var(--tt-ink);
+  }
+  & .row > * {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Header */
+  & .thead {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: var(--tt-head);
+    border-top: 0;
+    border-bottom: 1px solid var(--tt-line-strong);
+    background: var(--tt-surface);
+    color: var(--tt-muted);
+    font: 500 12px/16px var(--tt-ui);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  & .thead > :is(button, span) {
+    gap: 4px;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    white-space: nowrap;
+    justify-content: flex-start;
+  }
+  & .thead > button { cursor: pointer; }
+  & .thead > button { position: relative; }
+  & .thead > button > span { overflow: hidden; text-overflow: ellipsis; }
+  & .thead > button:hover,
+  & .thead > button[data-sorted] { color: var(--tt-ink); }
+  & .thead > button:focus-visible {
+    outline: 2px solid var(--tt-accent);
+    outline-offset: -2px;
+    border-radius: var(--tt-radius);
+  }
+  & .thead > button svg {
+    position: static;
+    flex: none;
+    width: 10px;
+    height: 10px;
+  }
+  /* End-aligned labels put the arrow in the column gap, so short columns keep the full label. */
+  & .thead > :is(.col-bpm, .col-duration, .col-bitrate) svg {
+    position: absolute;
+    inset-inline-start: calc(-1 * var(--tt-gap) + 1px);
+    top: calc(50% - 5px);
+  }
+  & .thead > button .sort-hint { opacity: 0; }
+  & .thead > button:is(:hover, :focus-visible) .sort-hint { opacity: .5; }
+  & .thead > .col-index {
+    justify-content: center;
+    width: 100%;
+    font-family: var(--tt-data);
+  }
+  & .thead > .col-actions { justify-content: flex-end; overflow: visible; }
+
+  /* Alignment: numbers end-aligned, chips centred, text start-aligned. Labels follow their values.
+     The sort arrow of an end-aligned label sits on the inner side, so the label edge stays on the value edge. */
+  & .row > :is(.col-bpm, .col-duration, .col-bitrate) {
+    justify-content: flex-end;
+    text-align: end;
+  }
+  & .row > .col-key { justify-content: center; }
+  /* A start-aligned column after an end-aligned one needs a wider gutter to read as separate. */
+  & .row > .col-genre { padding-inline-start: 8px; }
+
+  /* Rows */
+  & .trackrow {
+    cursor: default;
+    color: var(--tt-ink);
+    transition: background-color 80ms linear;
+  }
+  & .trackrow::before { content: none; }
+  & .trackrow:hover { background: var(--tt-hover); }
+  & .row.trackrow.selected {
+    background: var(--tt-active);
+    color: var(--tt-ink);
+    box-shadow: none;
+    border-left: 0;
+    padding-inline: var(--tt-edge);
+  }
+  & .row.trackrow.selected:hover { background: var(--tt-active-hover); }
+  & .row.trackrow.checked { background: var(--tt-checked); padding-inline: var(--tt-edge); border-left: 0; }
+  & .row.trackrow.checked:hover { background: var(--tt-checked-hover); }
+  & .trackrow:is(:focus, :has(:focus-visible)) { outline: none; }
+  & .trackrow:focus-visible {
+    outline: 2px solid var(--tt-accent);
+    outline-offset: -2px;
+  }
+  & .trackrow.offline :is(.names, .col-wave, .col-bpm, .col-key, .col-duration, .col-genre, .col-energy, .col-bitrate) {
+    opacity: .45;
+  }
+
+  /* Index: number, equalizer for the loaded track, checkbox on hover or when rows are checked. */
+  & .num.track-select {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: var(--tt-index);
+    height: 100%;
+    color: var(--tt-muted);
+    font: 500 11px/1 var(--tt-data);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  & .track-select > span { grid-area: 1 / 1; pointer-events: none; }
+  & .track-select input,
+  & .track-column-options input {
+    position: absolute;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & .track-select input { inset: 0; width: 100%; height: 100%; }
+  & .track-index { display: grid; place-items: center; min-width: 0; }
+  & .track-checkbox {
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid var(--tt-faint);
+    border-radius: 3px;
+    color: var(--accent-ink, var(--tt-surface));
+    background: transparent;
+  }
+  & .track-checkbox svg { visibility: hidden; width: 10px; height: 10px; stroke-width: 3; }
+  & input:checked + .track-checkbox { border-color: var(--tt-accent); background: var(--tt-accent); }
+  & input:checked + .track-checkbox svg { visibility: visible; }
+  & input:focus-visible + .track-checkbox { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
+  & .track-select .track-checkbox { visibility: hidden; }
+  & .trackrow:is(:hover, .checked, :has(:focus-visible)) .track-checkbox,
+  &:has(.trackrow.checked) .track-checkbox { visibility: visible; }
+  & .trackrow:is(:hover, .checked, :has(:focus-visible)) .track-index,
+  &:has(.trackrow.checked) .track-index { visibility: hidden; }
+  & .row-equalizer { width: 12px; height: 12px; gap: 2px; }
+  & .row-equalizer i { width: 2px; background: var(--tt-accent); }
+
+  /* Title: artwork, then title over artist. */
+  & .trackcell.col-title {
+    gap: 12px;
+    position: static;
+    padding: 0;
+  }
+  & .track-art {
+    display: block;
+    position: relative;
+    flex: none;
+    width: var(--tt-art);
+    height: var(--tt-art);
+  }
+  & .track-art .art {
+    width: 100%;
+    height: 100%;
+    border-radius: var(--tt-radius);
+    object-fit: cover;
+  }
+  & .track-art::after {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--tt-radius);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-ink) 10%, transparent);
+    content: "";
+    pointer-events: none;
+  }
+  & .track-play {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 0;
+    border: 0;
+    border-radius: var(--tt-radius);
+    background: rgb(0 0 0 / .5);
+    color: #fff;
+    opacity: 0;
+    cursor: pointer;
+    transition: opacity 100ms linear;
+  }
+  & .track-play svg { width: 16px; height: 16px; }
+  & .track-art:hover .track-play,
+  & .track-play:focus-visible { opacity: 1; }
+  & .names {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  & .names :is(strong, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .names strong {
+    color: var(--tt-ink);
+    font: 500 13px/16px var(--tt-ui);
+    letter-spacing: -0.005em;
+  }
+  & .names small {
+    color: var(--tt-muted);
+    font: 400 12px/16px var(--tt-ui);
+  }
+  & .trackrow.selected .names strong { color: var(--tt-accent); }
+
+  /* Waveform */
+  & .track-wave-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+  }
+  & .track-wave-cell .col-signal {
+    display: flex;
+    position: relative;
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--tt-muted);
+    cursor: pointer;
+  }
+  & .track-wave-cell .col-signal svg { width: 100%; height: 24px; margin-block: auto; }
+  & .track-wave-cell .signal-center { stroke: var(--tt-line-strong); vector-effect: non-scaling-stroke; }
+  & .track-wave-cell [data-waveform] { filter: saturate(.7); opacity: .85; transition: opacity 100ms linear; }
+  & .trackrow:is(:hover, .selected) .track-wave-cell [data-waveform] { filter: none; opacity: 1; }
+  & .track-wave-cell .signal-playhead { stroke: var(--tt-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  & .track-grid-warning {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tt-warning);
+  }
+  & .track-wave-hover {
+    visibility: hidden;
+    position: absolute;
+    inset: 2px 0;
+    pointer-events: none;
+    font: 500 10px/1 var(--tt-data);
+    font-variant-numeric: tabular-nums;
+  }
+  & .col-signal:hover .track-wave-hover { visibility: visible; }
+  & .track-wave-hover::before {
+    position: absolute;
+    inset: 0 auto 0 var(--hover-position);
+    width: 1px;
+    background: var(--tt-ink);
+    content: "";
+  }
+  & .track-wave-hover span:not(:empty) {
+    position: absolute;
+    inset: -2px auto auto clamp(18px, var(--hover-position), 100% - 18px);
+    transform: translateX(-50%);
+    padding: 2px 4px;
+    border-radius: 3px;
+    color: var(--tt-ink);
+    background: var(--tt-raised);
+    box-shadow: 0 0 0 1px var(--tt-line-strong);
+  }
+
+  /* Measured values */
+  & .trackrow :is(.col-bpm, .col-duration, .col-bitrate, .energy-code) {
+    font: 500 12px/16px var(--tt-data);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  & .trackrow .col-bpm { color: var(--tt-ink); }
+  & .trackrow :is(.col-duration, .col-bitrate) { color: var(--tt-muted); }
+  & .trackrow .col-key .key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    height: 20px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--tt-radius);
+    background: var(--tt-chip);
+    box-shadow: none;
+    color: var(--tt-ink);
+    font: 500 11px/1 var(--tt-data);
+    font-variant-numeric: tabular-nums;
+  }
+  & .trackrow .col-genre {
+    display: block;
+    overflow: hidden;
+    color: var(--tt-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .trackrow .col-energy { gap: 6px; }
+  & .trackrow .energy-code {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--tt-muted);
+  }
+
+  /* Rating: filled stars only. Empty stars show on hover or focus as the way to rate. */
+  & .track-rating {
+    display: flex;
+    gap: 2px;
+    height: 100%;
+    color: var(--tt-faint);
+    cursor: pointer;
+  }
+  & .track-rating > span {
+    display: grid;
+    place-items: center;
+    width: 12px;
+    min-height: 0;
+    height: 100%;
+  }
+  & .track-rating svg { width: 12px; height: 12px; }
+  & .track-rating [data-filled] { color: var(--tt-ink); }
+  & .track-rating [data-filled] svg { fill: currentColor; }
+  & .track-rating > span:not([data-filled]) svg { opacity: 0; }
+  & .trackrow:is(:hover, :focus-within) .track-rating > span:not([data-filled]) svg { opacity: .55; }
+  & .track-rating:not([aria-readonly="true"]) > span:hover { color: var(--tt-ink); }
+  & .track-rating:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; border-radius: 2px; }
+  & .track-rating[aria-readonly="true"] { cursor: default; }
+
+  /* Row actions hold their column, so nothing moves on hover. */
+  & .row-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+  & .row-actions .icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--tt-radius);
+    background: none;
+    color: var(--tt-muted);
+    opacity: 0;
+    transition: opacity 80ms linear;
+  }
+  & .row-actions .icon svg { width: 14px; height: 14px; }
+  & .row-actions .icon:hover { background: var(--tt-hover); color: var(--tt-ink); }
+  & .row-actions .icon:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: -2px; opacity: 1; }
+  & .trackrow:is(:hover, .selected, :focus-visible, :has(:focus-visible)) .row-actions .icon { opacity: 1; }
+  & .row-actions .icon.fav { opacity: 1; color: var(--tt-fav); }
+  & .row-actions .icon.fav path { fill: currentColor; }
+
+  /* Columns menu: the last header cell. Right-click on the header also opens it. */
+  & .track-columns { display: flex; position: relative; }
+  & .track-columns summary {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--tt-radius);
+    color: var(--tt-muted);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    list-style: none;
+    cursor: pointer;
+  }
+  & .track-columns summary::-webkit-details-marker { display: none; }
+  & .track-columns summary:hover,
+  & .track-columns[open] summary { background: var(--tt-hover); color: var(--tt-ink); }
+  & .track-columns summary:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: -2px; }
+  & .track-column-options {
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto auto;
+    z-index: 5;
+    display: grid;
+    min-width: 168px;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--tt-line-strong);
+    border-radius: 6px;
+    background: var(--tt-raised);
+    box-shadow: 0 12px 32px rgb(0 0 0 / .28);
+    color: var(--tt-ink);
+    font: 400 13px/16px var(--tt-ui);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  & .track-column-options legend {
+    float: left;
+    width: 100%;
+    padding: 6px 8px 4px;
+    color: var(--tt-muted);
+    font: 500 11px/16px var(--tt-ui);
+  }
+  & .track-column-options label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    position: relative;
+    padding: 6px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  & .track-column-options label:hover { background: var(--tt-hover); }
+  & .track-column-options label:has(:focus-visible) { outline: 2px solid var(--tt-accent); outline-offset: -2px; }
+  & .track-column-options .track-checkbox { visibility: visible; }
+  & .track-column-options small { margin-left: auto; color: var(--tt-muted); font-size: 11px; }
+
+  /* Compact list: 36 px rows, one line per track. */
+  &.dense {
+    --tt-art: 24px;
+    & .names { flex-direction: row; align-items: baseline; gap: 8px; }
+    & .names strong { flex: 0 1 auto; }
+    & .names small { flex: 1 1 0; }
+    & .track-wave-cell .col-signal { height: 22px; }
+    & .track-wave-cell .col-signal svg { height: 18px; }
+    & .track-play svg { width: 12px; height: 12px; }
+  }
+
+  @media (hover: none) {
+    & .track-select .track-checkbox { visibility: visible; }
+    & .track-select .track-index { visibility: hidden; }
+    & .track-wave-hover { display: none; }
+    & .row-actions .icon { opacity: 1; }
+    & .thead > button .sort-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & :is(.trackrow, .row-actions .icon, .track-play, [data-waveform]) { transition: none; }
+  }
+  @media (forced-colors: active) {
+    & .row.trackrow:is(.selected, .checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+    & .trackrow:focus-visible { outline-color: CanvasText; }
+    & .trackrow .col-key .key { border: 1px solid CanvasText; }
+    & .track-wave-cell { forced-color-adjust: none; }
+  }
+}
+
+/* Truncated text tooltip (rendered in a portal, outside the table). */
+:root body .track-tooltip {
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--ink-primary, var(--white)) 12%, transparent);
+  border-radius: 6px;
+  background: var(--surface-elevated, var(--panel, #15171c));
+  color: var(--ink-primary, var(--white));
+  box-shadow: 0 8px 24px rgb(0 0 0 / .28);
+  font: 400 12px/16px var(--ui-font, var(--face, system-ui));
+}

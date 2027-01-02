@@ -7,6 +7,9 @@ import { Art } from "./art";
 import { BasketButton, Button, KeyTag, dragTracks, useApp } from "./common";
 import { onePerSong } from "./copies.mjs";
 import { describe, match } from "./music.mjs";
+import { inScope, SetSearchHeader } from "./set-search";
+import { useNextOrder } from "./match-rules";
+import { learnedFork } from "./learn.mjs";
 import { relevance } from "./track-search.mjs";
 
 const pageSize = 30;
@@ -29,14 +32,40 @@ function artistCredit(artist) {
   return [...unique.values()].join(", ");
 }
 
+function comparePicks(sort, a, b) {
+  switch (sort) {
+    case "key":
+      return collator.compare(a.track.key || "", b.track.key || "");
+    case "relevance":
+      return b.relevance - a.relevance;
+    case "match":
+      return b.fit - a.fit;
+    case "recent":
+      return (b.track.added || 0) - (a.track.added || 0);
+    case "bpm":
+      return (a.track.bpm || Infinity) - (b.track.bpm || Infinity);
+    case "artist":
+      return collator.compare(a.track.artist || "", b.track.artist || "");
+    default:
+      return 0;
+  }
+}
+
 function PickRow({ track, score, before, adding, add }) {
-  const { playing, selected, toggle, setModal } = useApp();
+  const { playing, selected, toggle, setModal, finder } = useApp();
+  const mark = () => finder?.remember({ marked: track.id });
+  const fit = finder && before && match(before, track);
+  const shift = fit && fit.shift != null
+    ? (fit.shift > 0 ? "+" : "") + +(100 * fit.shift).toFixed(1) + "%"
+    : null;
+  const unavailable = track.offline || track.away;
   const active = playing && selected?.id === track.id;
   const filename = track.path?.split(/[\\/]/).at(-1);
   const artist = artistCredit(track.artist);
   return (
     <div
       className="set-pick" data-track-id={track.id}
+      data-marked={finder?.marked === track.id || undefined}
       draggable
       onDragStart={(e) => dragTracks(e, [track.id])}
     >
@@ -46,8 +75,9 @@ function PickRow({ track, score, before, adding, add }) {
           className="pick-audition"
           icon={active ? Pause : Play}
           size={14}
+          disabled={!!finder && unavailable}
           label={(active ? "Pause " : "Play ") + track.title}
-          onClick={() => toggle(track)}
+          onClick={() => { mark(); toggle(track); }}
         />
       </div>
       <div
@@ -55,21 +85,23 @@ function PickRow({ track, score, before, adding, add }) {
         title={[track.title, artist, filename].filter(Boolean).join("\n")}
       >
         <strong>{track.title}</strong>
-        <small>{artist || "Unknown artist"}</small>
+        <small>{unavailable && "Audio offline · "}{artist || "Unknown artist"}</small>
         <span>
           {track.bpm || "—"} BPM <KeyTag t={track} />
           {score != null && <b title="Transition match out of 100">{score}%</b>}
+          {fit && <span className="match-reason">{fit.why}{shift && " · " + shift}</span>}
         </span>
       </div>
       {before && (
         <Button
           className="pick-transition"
-          icon={GitCommitHorizontal}
+          icon={finder ? Play : GitCommitHorizontal}
           size={15}
+          disabled={!!finder && (unavailable || before.offline || before.away)}
           label={"Preview transition to " + track.title}
-          title={describe(before, track)}
-          onClick={() => setModal({ type: "preview", a: before, b: track })}
-        />
+          title={"Preview transition · " + describe(before, track)}
+          onClick={() => { mark(); setModal({ type: "preview", a: before, b: track }); }}
+        >{finder && <span>Preview</span>}</Button>
       )}
       <BasketButton t={track} size={15} />
       <Button
@@ -77,8 +109,8 @@ function PickRow({ track, score, before, adding, add }) {
         icon={Plus}
         label={"Add " + track.title}
         disabled={adding}
-        onClick={() => add(track.id)}
-      />
+        onClick={event => { if (!finder || event.detail < 2) add(track.id); }}
+      >{finder && <span>Add</span>}</Button>
     </div>
   );
 }
@@ -92,9 +124,13 @@ export function TrackPicker({
   add,
   close,
   contextKey,
+  hideFinder,
 }) {
   const {
     tracks,
+    library,
+    finder,
+    basketIds,
     songOf,
     trackIndex,
     terms,
@@ -107,14 +143,19 @@ export function TrackPicker({
     setModal,
     notify,
   } = useApp();
-  const [favorites, setFavorites] = useState(false);
-  const [sortChoice, setSort] = useState("auto");
-  const [page, setPage] = useState(1);
+  const [localFavorites, setFavorites] = useState(false);
+  const [localSort, setSort] = useState("auto");
+  const [localPage, setPage] = useState(1);
+  const favorites = finder?.favorites ?? localFavorites;
+  const sortChoice = finder?.sort ?? localSort;
+  const page = finder?.page ?? localPage;
+  const scope = finder?.scope;
+  const saved = finder?.saved;
   const [adding, setAdding] = useState(false);
   const pending = useRef(false);
   const results = useRef(null);
   const hasFit = !!(before || after || target);
-  const sort =
+  const sort = saved ? "basket" :
     sortChoice === "auto"
       ? terms.length
         ? "relevance"
@@ -128,10 +169,14 @@ export function TrackPicker({
     const used = new Set(ids);
     return tracks.filter((t) => !used.has(t.id));
   }, [tracks, ids]);
+  const learned = Boolean(finder && sort === "match" && before &&
+    library.matchRules?.fork === "learned" && learnedFork(library.matchRules.learned));
+  const ordered = useNextOrder(before, available, learned);
   const ranked = useMemo(
     () =>
-      available
-        .filter((track) => (!favorites || track.fav) && query(track))
+      ordered
+        .filter(track => saved ? basketIds.has(track.id) :
+          (!favorites || track.fav) && inScope(scope, before, track) && query(track))
         .map((track) => {
           const a = before ? match(before, track).score : null;
           const b = after ? match(track, after).score : null;
@@ -151,26 +196,17 @@ export function TrackPicker({
         })
         .sort(
           (a, b) =>
-            (sort === "relevance"
-              ? b.relevance - a.relevance
-              : sort === "match"
-                ? b.fit - a.fit
-                : sort === "recent"
-                  ? (b.track.added || 0) - (a.track.added || 0)
-                  : sort === "bpm"
-                    ? (a.track.bpm || Infinity) - (b.track.bpm || Infinity)
-                    : sort === "artist"
-                      ? collator.compare(
-                          a.track.artist || "",
-                          b.track.artist || "",
-                        )
-                      : 0) ||
+            learned ? 0 : comparePicks(sort, a, b) ||
             collator.compare(a.track.title, b.track.title) ||
             collator.compare(a.track.artist || "", b.track.artist || "") ||
             a.track.id.localeCompare(b.track.id),
         ),
     [
-      available,
+      ordered,
+      learned,
+      saved,
+      basketIds,
+      scope,
       favorites,
       query,
       before,
@@ -196,9 +232,14 @@ export function TrackPicker({
     [ranked, sort, songOf, ids, before?.id, after?.id],
   );
   useLayoutEffect(() => {
+    if (finder) {
+      results.current.scrollTop = finder.position.current ?? 0;
+      return;
+    }
     setPage(1);
     if (results.current) results.current.scrollTop = 0;
   }, [
+    finder?.position,
     search,
     filters,
     favorites,
@@ -222,7 +263,7 @@ export function TrackPicker({
     setAdding(true);
     try {
       if ((await add(id)) === false) return;
-      if (field === pickerField.current && field?.value === value)
+      if (!finder && field === pickerField.current && field?.value === value)
         clearSearch();
     } catch (error) {
       notify(error.message);
@@ -236,7 +277,10 @@ export function TrackPicker({
       className={"track-picker " + (close ? "set-picks" : "suggestions")}
       aria-label="Track picker"
     >
-      <div className="pick-header">
+      {finder ? (
+        <SetSearchHeader hasFit={hasFit} before={before} count={count} choices={choices.length}
+          clearSearch={clearSearch} close={hideFinder} />
+      ) : <div className="pick-header">
         <div className="pick-title">
           <strong>{title}</strong>
           {close && <Button icon={X} label="Close tracks" onClick={close} />}
@@ -332,8 +376,29 @@ export function TrackPicker({
           Showing {count.toLocaleString()} of {choices.length.toLocaleString()}{" "}
           eligible tracks
         </div>
-      </div>
-      <div className="pick-list" ref={results}>
+      </div>}
+      <div className="pick-list" ref={results}
+        onKeyDown={finder ? event => {
+          if (event.metaKey || event.ctrlKey || event.altKey) return;
+          const row = event.target.closest(".set-pick");
+          if (!row) return;
+          if (event.key === " " && event.target.closest("button")) event.stopPropagation();
+          if (event.code === "KeyA" && !event.shiftKey) {
+            event.stopPropagation();
+            if (!event.repeat) row.querySelector(".pick-add")?.click();
+          }
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const down = event.key === "ArrowDown";
+            const next = down ? row.nextElementSibling : row.previousElementSibling;
+            const action = [...row.querySelectorAll("button")].indexOf(event.target);
+            const target = next?.querySelectorAll("button")[action];
+            if (target && !target.disabled) target.focus();
+            else if (next) (next.querySelector("button:enabled") ?? next).focus();
+            else if (!down) pickerField.current?.focus();
+          }
+        } : undefined}
+        onScroll={finder ? event => { finder.position.current = event.currentTarget.scrollTop; } : undefined}>
         {choices.slice(0, count).map(({ track, score }) => (
           <PickRow
             key={track.id}
@@ -349,13 +414,17 @@ export function TrackPicker({
             <p>
               {!tracks.length
                 ? "Import music to start adding tracks."
+                : saved
+                  ? basketIds.size ? "All basket tracks are in the set." : "Use the basket button on a track to keep it here."
                 : !available.length
                   ? "All library tracks are already in this list."
                   : terms.length
                     ? "No tracks match this search."
                     : "No eligible tracks with these filters."}
             </p>
-            {!!available.length && (favorites || filterCount > 0) && (
+            {finder && !saved && !!available.length && (search || favorites || filterCount || scope !== "all") ? (
+              <Button onClick={finder.reset}>Clear search and filters</Button>
+            ) : !finder && !!available.length && (favorites || filterCount > 0) && (
               <Button
                 onClick={() => {
                   setFavorites(false);
@@ -377,7 +446,8 @@ export function TrackPicker({
             className="pick-more"
             onClick={(event) => {
               const keyboard = event.detail === 0;
-              setPage(page + 1);
+              if (finder) finder.remember({ page: page + 1 });
+              else setPage(page + 1);
               if (keyboard)
                 requestAnimationFrame(() =>
                   results.current

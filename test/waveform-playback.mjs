@@ -338,8 +338,11 @@ try {
   const vinyl = await point(signal(last, "vinyl-signal"), 0.83);
   await startsAt(last, vinyl.fraction * last.duration, "Vinyl waveform on another track", () => page.mouse.click(vinyl.x, vinyl.y));
 
-  const inspector = page.getByRole("button", { name: "Seek track", exact: true });
-  if (!(await inspector.isVisible())) await button("Toggle track details").click();
+  const details = page.getByRole("complementary", { name: "Track details" });
+  if (!(await details.isVisible())) await button("Toggle track details").click();
+  const tools = details.locator(".overview-tools");
+  if (await tools.getAttribute("open") === null) await tools.locator("summary").click();
+  const inspector = details.getByRole("button", { name: "Seek track", exact: true });
   const ribbon = await point(inspector.locator("svg"), 0.58);
   await startsAt(last, ribbon.fraction * last.duration, "Inspector waveform", () => page.mouse.click(ribbon.x, ribbon.y));
 

@@ -44,12 +44,15 @@ export function validateTransition(a, b, options) {
   const valid = (t, value) =>
     value === undefined ||
     (Number.isFinite(value) && value >= 0 && value < t.duration);
+  const validSeconds = (value, max) => value === undefined || Number.isFinite(value) && value >= 0.25 && value <= max;
   if (
     !options ||
     Object.keys(options).some(
       (k) =>
         ![
           "bars",
+          "fadeSeconds",
+          "tailSeconds",
           "sync",
           "tail",
           "target",
@@ -57,19 +60,23 @@ export function validateTransition(a, b, options) {
           "bass",
           "startA",
           "startB",
+          "exactCues",
         ].includes(k),
     ) ||
+    (options.exactCues !== undefined && typeof options.exactCues !== "boolean") ||
     typeof options.sync !== "boolean" ||
     typeof options.bass !== "boolean" ||
     !Number.isFinite(options.nudge ?? 0) ||
     Math.abs(options.nudge ?? 0) > 250 ||
-    ![4, 8, 16].includes(options.bars) ||
-    ![4, 8, 16, 32].includes(options.tail) ||
+    !Number.isInteger(options.bars) || options.bars < 1 || options.bars > 32 ||
+    !Number.isInteger(options.tail) || options.tail < 1 || options.tail > 32 ||
+    !validSeconds(options.fadeSeconds, 80) ||
+    !validSeconds(options.tailSeconds, 120) ||
     !valid(a, options.startA) ||
     !valid(b, options.startB) ||
     (options.target !== null && !valid(b, options.target))
   )
-    throw Error("Check the bar count and cue times.");
+    throw Error("Check the duration and cue times.");
   const plan = transitionPlan(a, b, options);
   if (!(
     plan.duration >= 0.25 &&
@@ -81,9 +88,8 @@ export function validateTransition(a, b, options) {
     throw Error("Select an earlier cue.");
   return plan;
 }
-export async function transition(library, { from, to, options }, res) {
-  const a = library.get(from),
-    b = library.get(to);
+export async function transition(library, { from, to, options }, res, decks) {
+  const [a, b] = decks ?? [library.get(from), library.get(to)];
   const plan = validateTransition(a, b, options);
   const controller = new AbortController();
   let worker;
@@ -128,6 +134,8 @@ export async function transition(library, { from, to, options }, res) {
     });
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("X-Sample-Rate", rate);
+    const { out, incoming, duration, lead, total } = plan;
+    res.setHeader("X-Transition-Timing", JSON.stringify({ out, incoming, duration, speed, lead, total, skip }));
     res.setHeader("X-Levels", Buffer.from(levels).toString("base64"));
     if (colors?.length === 2) res.setHeader("X-Wave-Colors", colors.join(","));
     res.end(Buffer.from(output.buffer));

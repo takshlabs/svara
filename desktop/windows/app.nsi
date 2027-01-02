@@ -11,6 +11,22 @@ SetCompressor /SOLID lzma
 Icon "${APP_ICON}"
 UninstallIcon "${APP_ICON}"
 
+; Version details for the file properties, as in Svara.exe. FILE_VERSION has four numbers, such as 1.0.0.0.
+VIProductVersion "${FILE_VERSION}"
+VIFileVersion "${FILE_VERSION}"
+VIAddVersionKey /LANG=1033 "ProductName" "${NAME}"
+VIAddVersionKey /LANG=1033 "CompanyName" "TakshLabs"
+VIAddVersionKey /LANG=1033 "FileDescription" "${NAME} Setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "© TakshLabs"
+
+; desktop/windows-app.sh sets SIGN when a signing certificate is available.
+!ifdef SIGN
+  !finalize '${SIGN} "%1"' = 0
+  !uninstfinalize '${SIGN} "%1"' = 0
+!endif
+
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KEY}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Svara.exe"
@@ -56,10 +72,20 @@ Section "${NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+!if "${KEY}" == "Srava"
+  WriteRegStr HKCU "Software\Classes\srava" "" "URL:Srava"
+  WriteRegStr HKCU "Software\Classes\srava" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\srava\shell\open\command" "" '$\"$INSTDIR\Svara.exe$\" $\"%1$\"'
+!endif
 SectionEnd
 
 Section "Uninstall"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
+!if "${KEY}" == "Srava"
+  ReadRegStr $0 HKCU "Software\Classes\srava\shell\open\command" ""
+  StrCmp $0 '$\"$INSTDIR\Svara.exe$\" $\"%1$\"' 0 +2
+  DeleteRegKey HKCU "Software\Classes\srava"
+!endif
   RMDir /r "$INSTDIR"
 SectionEnd

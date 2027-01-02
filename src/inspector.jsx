@@ -14,6 +14,9 @@ import {
   Search,
   X,
   ChevronDown,
+  Check,
+  Layers,
+  Link2,
 } from "lucide-react";
 import { Art } from "./art";
 import { useArtworkPalette } from "./artwork-palette";
@@ -21,7 +24,6 @@ import {
   useApp,
   Button,
   Fav,
-  BasketButton,
   dragTracks,
   time,
   Empty,
@@ -31,6 +33,7 @@ import {
 import { note, describe, match } from "./music.mjs";
 import { MatchRulesSwitch, useRankedMatches } from "./match-rules";
 import { tempoChange } from "./grid.mjs";
+import { addToFlow, remove as removeFlowNodes, withFlow } from "./flow.mjs";
 import { matchesText, searchTerms } from "./track-search.mjs";
 import { AudioMeasurements, CatalogCheck } from "./audio-profile";
 import { readWave } from "./waveform";
@@ -294,20 +297,25 @@ function QuickTags({ t }) {
   );
 }
 
-function Hero({ t, colors, onLoad }) {
-  const { setModal, go, setFilters, setSearch } = useApp();
+function Hero({ t, onLoad }) {
+  const { setModal, filterLibrary } = useApp();
   return (
     <section className="track-hero">
-      <div className="hero-grid">
-        <div>
-          <InspectorArtwork track={t} onLoad={onLoad} />
-          <div className="swatches" aria-hidden>
-            {colors.map((color, i) => (
-              <i key={i} style={{ background: color }} />
-            ))}
+      <div className="hero-identity">
+        <InspectorArtwork track={t} onLoad={onLoad} />
+        <div className="hero-copy">
+          <div className="hero-title">
+            <strong title={t.title}>{t.title}</strong>
+            <Button icon={Pencil} size={14} label="Edit track" onClick={() => setModal({ type: "edit", t })} />
+            <Fav t={t} />
           </div>
+          <button className="artist-filter" title={"Show tracks by " + t.artist} onClick={() => {
+            filterLibrary({ artist: t.artist });
+          }}>{t.artist}</button>
+          <QuickTags t={t} />
         </div>
-        <div className="telemetry">
+      </div>
+      <div className="telemetry">
           <div className="metrics">
             <div>
               <small title={t.bpmSource}>BPM</small>
@@ -340,32 +348,11 @@ function Hero({ t, colors, onLoad }) {
               <b>{time(t.duration)}</b>
             </div>
           </div>
+        <div className="hero-meters">
           <Meter t={t} field="energy" label="ENG" />
           <Meter t={t} field="dance" label="DNC" />
         </div>
       </div>
-      <div className="hero-title">
-        <strong title={t.title}>{t.title}</strong>
-        <Button
-          icon={Pencil}
-          size={14}
-          label="Edit track"
-          onClick={() => setModal({ type: "edit", t })}
-        />
-        <Fav t={t} />
-      </div>
-      <button
-        className="artist-filter"
-        title={"Show tracks by " + t.artist}
-        onClick={() => {
-          go("all");
-          setSearch("");
-          setFilters({ artist: t.artist });
-        }}
-      >
-        {t.artist}
-      </button>
-      <QuickTags t={t} />
     </section>
   );
 }
@@ -381,9 +368,17 @@ function neighbors(key) {
   ];
 }
 function Harmonic({ t, filter, setFilter }) {
-  const { go, setFilters, setSearch } = useApp();
+  const { filterLibrary, finder, openFinder, list } = useApp();
   const keys = neighbors(t.key);
-  const toggle = (k) => setFilter(k === filter ? "" : k);
+  function toggle(k) {
+    if (!finder) return setFilter(k === filter ? "" : k);
+    openFinder();
+    const chapter = list.chapters.findIndex(c => c.ids.includes(t.id));
+    const reference = chapter < 0 ? {} : { chapter, afterId: t.id };
+    finder.visit(k === "tempo"
+      ? { ...reference, scope: "tempo" }
+      : { ...reference, scope: "all", filters: { ...finder.filters, key: k } });
+  }
   if (!keys.length && !t.bpm) return null;
   return (
     <section className="harmonic">
@@ -416,9 +411,7 @@ function Harmonic({ t, filter, setFilter }) {
               }
               onClick={(e) => {
                 if (e.shiftKey) {
-                  go("all");
-                  setSearch("");
-                  setFilters({ key });
+                  filterLibrary({ key });
                 } else toggle(key);
               }}
             >
@@ -555,12 +548,13 @@ function Candidate({ t, m, full }) {
   const { score, shift, delta } = match(t, m);
   const rel = neighbors(t.key).indexOf(m.key);
   const why =
-    ["−1 key", "= key", "+1 key", "rel mode"][rel] ??
+    ["−1 key", "Same key", "+1 key", m.key?.endsWith("A") ? "Rel minor" : "Rel major"][rel] ??
     (t.key && m.key ? "key change" : null);
   const pitch =
     shift == null
       ? null
       : (shift > 0 ? "+" : "") + +(100 * shift).toFixed(1) + "%";
+  const unavailable = m.offline || m.away;
   const preview = () => setModal({ type: "preview", a: t, b: m });
   return (
     <div
@@ -570,39 +564,27 @@ function Candidate({ t, m, full }) {
       draggable
       onDragStart={(e) => dragTracks(e, [m.id])}
       title={Number.isFinite(score) ? describe(t, m) : m.title}
+      aria-label={(full ? "Select " : "Preview transition to ") + m.title}
       onClick={() => (full ? select(m) : preview())}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) {
           e.preventDefault();
-          preview();
+          if (full) select(m);
+          else preview();
         }
       }}
     >
-      <button
-        className="audition"
-        aria-label={"Audition " + m.title}
-        onClick={(e) => {
-          e.stopPropagation();
-          toggle(m);
-        }}
-      >
-        <Art t={m} />
-        {playing && selected?.id === m.id ? (
-          <Pause size={14} />
-        ) : (
-          <Play size={14} />
-        )}
-      </button>
+      <Art t={m} />
       <div className="candidate-info">
         <div>
           <strong title={m.title}>{m.title}</strong>
           <b>{m.key}</b>
-          <em title="Classic match score">
-            {Number.isFinite(score) ? score + "%" : "—"}
-          </em>
+          <span className="match-strength" title={Number.isFinite(score) ? "Classic match " + score + "%" : "Match strength unavailable"}>
+            {[1, 2, 3].map((level) => <i key={level} data-lit={score >= level * 25 || undefined} />)}
+          </span>
         </div>
         <div>
-          <span title={m.artist}>{m.artist}</span>
+          <span title={m.artist}>{unavailable ? "Audio unavailable · " : ""}{m.artist}</span>
           <small
             data-tone={
               Math.abs(shift) > 0.03
@@ -621,19 +603,12 @@ function Candidate({ t, m, full }) {
         </div>
       </div>
       <div className="match-actions" onClick={(e) => e.stopPropagation()}>
-        <Button
-          label={"Queue " + m.title + " next"}
-          icon={Plus}
-          size={14}
-          onClick={() => queueNext([m.id])}
-        />
-        {full && <BasketButton t={m} size={14} />}
-        <Button
-          label={(full ? "Preview transition to " : "Hear mix with ") + m.title}
-          icon={Play}
-          size={13}
-          onClick={preview}
-        />
+        <Button label={"Audition " + m.title} icon={playing && selected?.id === m.id ? Pause : Play}
+          disabled={unavailable} size={13} onClick={() => toggle(m)} />
+        <Button label={(full ? "Preview transition to " : "Hear mix with ") + m.title}
+          icon={Link2} size={13} onClick={preview} />
+        <Button label={"Queue " + m.title + " next"} disabled={unavailable}
+          icon={Plus} size={14} onClick={() => queueNext([m.id])} />
       </div>
     </div>
   );
@@ -649,101 +624,142 @@ function MixNext({ t, matches, filter }) {
         : matches,
     [matches, t, filter],
   );
-  const [limit, more] = useState(12);
   return (
-    <section className="next-up quick-match">
-      <div>
+    <section className="next-up quick-match" aria-label="Mix next">
+      <div className="match-section-title">
         <strong>Mix next</strong>
-        <button onClick={() => setTab("Matches")}>
-          All matches <ChevronRight size={12} />
+        <button type="button" onClick={() => setTab("Matches")}>
+          All matches ({items.length})
         </button>
       </div>
-      <div
-        className="mix-list"
-        role="region"
-        aria-label="Mix next tracks"
-        data-more={items.length > 4 ? "" : undefined}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
-          if (end && items.length > limit) more(limit + 12);
-          el.toggleAttribute(
-            "data-more",
-            items.length > 4 && (!end || items.length > limit),
-          );
-        }}
-      >
-        {items.slice(0, limit).map((m) => (
-          <Candidate key={m.id} t={t} m={m} />
-        ))}
-        {!items.length && (
-          <p className="minor">
-            {filter
-              ? "No matches for this filter."
-              : "No other tracks available."}
-          </p>
-        )}
+      <div className="match-results" role="region" aria-label="Mix next tracks">
+        {items.slice(0, 3).map((m) => <Candidate key={m.id} t={t} m={m} />)}
+        {!items.length && <p className="minor">
+          {filter ? "No matches for this filter." : "Import more tracks to find matches."}
+        </p>}
       </div>
     </section>
   );
 }
 function Footer({ t }) {
-  const { library, go, setModal, notify } = useApp();
-  const lists = useMemo(
-    () =>
-      library.lists.filter((l) =>
-        l.flow
-          ? l.flow.nodes.some((n) => n.id === t.id)
-          : l.chapters.some((c) => c.ids.includes(t.id)),
-      ),
-    [library.lists, t.id],
-  );
+  const { library, saveList, notify, relocateTrack, readOnly, go } = useApp();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const addButton = useRef(null);
+  const editor = useRef(null);
+  useEffect(() => {
+    if (open) editor.current?.focus();
+  }, [open]);
+  const lists = library.lists;
+  const hasTrack = (list) => list.flow
+    ? list.flow.nodes.some((node) => node.id === t.id)
+    : list.chapters.some((chapter) => chapter.ids.includes(t.id));
+  const memberships = lists.filter(hasTrack);
+  const close = () => {
+    setOpen(false);
+    addButton.current?.focus();
+  };
+  async function save(next, creating = false) {
+    if (busy || readOnly) return;
+    setBusy(true);
+    setError("");
+    try {
+      await saveList(next);
+      if (creating) setName("");
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function toggle(list, member) {
+    if (list.flow) {
+      const flow = member
+        ? removeFlowNodes(list.flow, list.flow.nodes.filter((node) => node.id === t.id).map((node) => node.key))
+        : addToFlow(list.flow, [t.id]);
+      return save(withFlow(list, flow));
+    }
+    const chapters = list.chapters.map((chapter, index) => ({
+      ...chapter,
+      ids: member ? chapter.ids.filter((id) => id !== t.id)
+        : index === 0 ? [...chapter.ids, t.id] : chapter.ids,
+    }));
+    if (member && list.canvas) {
+      chapters.forEach((chapter, index) => {
+        const before = list.chapters[index];
+        if (Array.isArray(before.slots)) chapter.slots = before.slots.filter((_, position) => before.ids[position] !== t.id);
+      });
+    }
+    return save({ ...list, chapters });
+  }
   return (
-    <div className="inspector-foot">
-      <div>
-        {lists.length > 0 && "In:"}
-        {lists.map((l) => (
-          <button
-            role="link"
-            key={l.id}
-            title={l.name}
-            onClick={() => go(l.id)}
-          >
-            {l.name}
-          </button>
-        ))}
-        <button
-          title="Add to Set"
-          onClick={(e) => setModal({ type: "add", anchor: e.currentTarget, ids: [t.id] })}
-        >
-          {lists.length ? "+" : "+ Add to Set"}
-        </button>
+    <div className="inspector-foot" onKeyDown={(event) => {
+      if (event.key === "Escape" && open) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    }}>
+      {open && <section className="membership-editor" ref={editor} tabIndex={-1} aria-label="Track sets and playlists">
+        <header>
+          <strong title={t.title}>Sets for “{t.title}”</strong>
+          <Button icon={X} label="Close sets" onClick={close} />
+        </header>
+        <div className="membership-options">
+          {lists.map((list) => {
+            const member = hasTrack(list);
+            return <button key={list.id} type="button" aria-pressed={member}
+              title={member ? "Remove from " + list.name : "Add to " + list.name}
+              disabled={busy || readOnly} onClick={() => toggle(list, member)}>
+              <span>{list.name}</span>{member ? <Check size={13} /> : <Plus size={13} />}
+            </button>;
+          })}
+          {!lists.length && <p>No sets or playlists yet.</p>}
+        </div>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (!name.trim()) return;
+          void save({ id: crypto.randomUUID(), name: name.trim(), kind: "set",
+            chapters: [{ name: "Opening", ids: [t.id], target: 0 }] }, true);
+        }}>
+          <input aria-label="New set name" placeholder="New set name…" maxLength={300}
+            value={name} onChange={(event) => setName(event.target.value)} disabled={readOnly || busy} />
+          <button type="submit" className="btn primary" disabled={!name.trim() || busy || readOnly}>Create</button>
+        </form>
+        {error && <p role="alert">{error}</p>}
+      </section>}
+      <div className="membership-summary">
+        <Layers size={12} aria-hidden="true" />
+        <strong>In {memberships.length}</strong>
+        {!!memberships.length && <span className="membership-names" title={memberships.map((list) => list.name).join(" · ")}>
+          {memberships.map((list, index) => <span key={list.id}>
+            {index > 0 && " · "}
+            <button type="button" role="link" onClick={() => { close(); go(list.id); }}>{list.name}</button>
+          </span>)}
+        </span>}
+        <button type="button" aria-label={open ? "Done editing sets" : "Edit sets"} aria-expanded={open}
+          onClick={() => open ? close() : setOpen(true)}>{open ? "Done" : "Edit"}</button>
       </div>
-      <Button
-        label={revealLabel}
-        icon={FolderOpen}
-        size={15}
-        disabled={t.demo || t.away}
-        onClick={() =>
-          api("reveal", { id: t.id }).catch((e) => notify(e.message))
-        }
-      />
-      <a
-        aria-label="Search Beatport"
-        title="Search Beatport"
-        target={window.webkit?.messageHandlers?.save ? undefined : "_blank"}
-        rel="noreferrer"
-        href={
-          "https://www.beatport.com/search?q=" +
-          encodeURIComponent(t.artist + " " + t.title)
-        }
-      >
-        <ExternalLink size={14} />
-      </a>
+      <div className="membership-actions">
+        <button ref={addButton} type="button" className="btn primary membership-add" aria-expanded={open}
+          onClick={() => open ? close() : setOpen(true)}>
+          {open ? "Close sets" : "Add to set"}<span aria-hidden="true">{open ? <Check size={15} /> : <Plus size={15} />}</span>
+        </button>
+        {t.offline && library.picker && <Button icon={FolderOpen} label="Relocate audio file"
+          onClick={() => relocateTrack(t)} />}
+        {!t.demo && !t.away && !t.offline && <Button icon={FolderOpen} label={revealLabel}
+          onClick={() => api("reveal", { id: t.id }).catch((error) => notify(error.message))} />}
+        <a aria-label="Search Beatport" title="Search Beatport"
+          target={window.webkit?.messageHandlers?.save ? undefined : "_blank"} rel="noreferrer"
+          href={"https://www.beatport.com/search?q=" + encodeURIComponent(t.artist + " " + t.title)}>
+          <ExternalLink size={14} />
+        </a>
+      </div>
     </div>
   );
 }
-
 function MatchList({ t, matches }) {
   const { trackIndex } = useApp();
   const [matchSearch, setMatchSearch] = useState("");
@@ -754,7 +770,7 @@ function MatchList({ t, matches }) {
     const terms = searchTerms(matchSearch);
     const items = matches.filter(
       (m) =>
-        (!terms.length || matchesText(trackIndex.get(m.id).text, terms)) &&
+        (!terms.length || matchesText(trackIndex.get(m.id)?.text ?? "", terms)) &&
         (filter === "All" ||
           (filter === "Same Key" && t.key && t.key === m.key) ||
           (filter === "Energy Boost" && m.energy > t.energy) ||
@@ -770,60 +786,45 @@ function MatchList({ t, matches }) {
     return items;
   }, [matches, t, filter, sort, trackIndex, matchSearch]);
   return (
-    <>
-      <div className="pick-search match-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          type="search"
-          aria-label="Search transition matches"
-          placeholder="Track, artist, BPM, key…"
-          value={matchSearch}
-          onChange={(e) => {
-            setMatchSearch(e.target.value);
-            setMatchLimit(12);
-          }}
-        />
-        {matchSearch && (
-          <Button
-            icon={X}
-            size={14}
-            label="Clear match search"
-            onClick={() => {
-              setMatchSearch("");
-              setMatchLimit(12);
-            }}
-          />
-        )}
+    <section className="matches-workspace" aria-label="Transition matches">
+      <div className="match-controls">
+        <div className="match-reference">
+          <Art t={t} />
+          <div>
+            <strong title={t.title}>{t.title}</strong>
+            <small>{[t.bpm > 0 && t.bpm + " BPM", t.key].filter(Boolean).join(" · ")}</small>
+          </div>
+          <MatchRulesSwitch standard />
+        </div>
+        <div className="match-search-row">
+          <div className="pick-search match-search">
+            <Search size={15} aria-hidden="true" />
+            <input type="search" aria-label="Search transition matches" placeholder="Track, key, BPM…"
+              value={matchSearch} onChange={(e) => { setMatchSearch(e.target.value); setMatchLimit(12); }} />
+            {matchSearch && <Button icon={X} size={14} label="Clear match search"
+              onClick={() => { setMatchSearch(""); setMatchLimit(12); }} />}
+          </div>
+          <SelectMenu aria-label="Sort matches" value={sort} onValueChange={setSort}>
+            <option value="rank">Best fit</option>
+            <option value="bpm">BPM</option>
+            <option value="key">Key</option>
+          </SelectMenu>
+        </div>
+        <div className="match-filter-row">
+          <div className="match-filters" role="group" aria-label="Filter matches">
+            {[["All", "All"], ["Same Key", "Key"], ["Energy Boost", "+Energy"], ["Half/Double BPM", "½ / 2×"]].map(([key, label]) => (
+              <button key={key} aria-label={key} aria-pressed={filter === key} onClick={() => {
+                setFilter(key);
+                setMatchLimit(12);
+              }}>{label}</button>
+            ))}
+          </div>
+          <span className="match-count" role="status" title={visibleMatches.length + " matching tracks"}>
+            {Math.min(visibleMatches.length, matchLimit)} shown
+          </span>
+        </div>
       </div>
-      <MatchRulesSwitch />
-      <p className="pick-status" role="status">
-        Showing {Math.min(visibleMatches.length, matchLimit)} of{" "}
-        {visibleMatches.length} matches
-      </p>
-
-      <div className="match-filters">
-        {["All", "Same Key", "Energy Boost", "Half/Double BPM"].map((v) => (
-          <button
-            key={v}
-            aria-pressed={filter === v}
-            onClick={() => {
-              setFilter(v);
-              setMatchLimit(12);
-            }}
-          >
-            {v}
-          </button>
-        ))}
-        <SelectMenu
-          aria-label="Sort matches"
-          value={sort}
-          onValueChange={setSort}
-        >
-          <option value="rank">Best match</option>
-          <option value="bpm">BPM</option>
-          <option value="key">Key</option>
-        </SelectMenu>
-      </div>
+      <div className="match-results">
       {visibleMatches.slice(0, matchLimit).map((m) => (
         <Candidate key={m.id} t={t} m={m} full />
       ))}
@@ -842,7 +843,8 @@ function MatchList({ t, matches }) {
           Show more matches
         </Button>
       )}
-    </>
+      </div>
+    </section>
   );
 }
 function Analysis({ t }) {
@@ -964,7 +966,14 @@ function Analysis({ t }) {
 }
 export function Inspector({ trigger }) {
   const {
+    finder,
+    openFinder,
     selected,
+    checks,
+    setChecks,
+    setModal,
+    queueNext,
+    addToBasket,
     byId,
     tracks,
     rows,
@@ -990,13 +999,28 @@ export function Inspector({ trigger }) {
   const matches = useRankedMatches(
     t,
     tracks,
-    tab === "Overview" || tab === "Matches",
+    !finder && checks.length < 2 && (tab === "Overview" || tab === "Matches"),
   );
   const index = useMemo(
     () => rows.findIndex((row) => row.id === t?.id),
     [rows, t?.id],
   );
   useEffect(() => setFilter(""), [t?.id]);
+  if (checks.length > 1) return (
+    <aside id="track-details" aria-label="Track details" className="inspector" style={{ "--detail": theme.width + "px" }}>
+      <ResizeHandle />
+      <div className="track-utils">
+        <strong>{checks.length} tracks selected</strong>
+        <Button icon={X} label="Close details" onClick={() => setPanel(false)} />
+      </div>
+      <div className="details batch-inspector">
+        <Button onClick={() => queueNext(checks)}>Play next</Button>
+        <Button icon={Plus} onClick={(event) => setModal({ type: "add", anchor: event.currentTarget, ids: checks })}>Add to set</Button>
+        <Button onClick={() => addToBasket(checks)}>Add to basket</Button>
+        <Button onClick={() => setChecks([])}>Clear selection</Button>
+      </div>
+    </aside>
+  );
   if (!t) return null;
   const active = t.id === selected?.id;
   function step(dir) {
@@ -1039,7 +1063,7 @@ export function Inspector({ trigger }) {
           disabled={!rows.length}
           onClick={() => step(1)}
         />
-        <small>
+        <small className="inspector-file">
           {t.demo
             ? "Sample"
             : [
@@ -1049,6 +1073,7 @@ export function Inspector({ trigger }) {
                 .filter(Boolean)
                 .join(" · ")}
         </small>
+        <small className="inspector-tempo">{[t.bpm > 0 && t.bpm + " BPM", t.key].filter(Boolean).join(" · ")}</small>
         <Button
           icon={Pin}
           size={14}
@@ -1072,18 +1097,18 @@ export function Inspector({ trigger }) {
         {tabs.map((x) => (
           <button
             key={x}
-            aria-label={x}
+            aria-label={finder && x === "Matches" ? "Return to track search" : x}
             aria-pressed={tab === x}
-            onClick={() => setTab(x)}
+            onClick={() => finder && x === "Matches" ? openFinder() : setTab(x)}
           >
-            {x}
+            {x === "Analysis" ? "Data" : finder && x === "Matches" ? "Search" : x}
             {x === "Cues" && t.cues.length > 0 && (
               <small>{t.cues.length}</small>
             )}
           </button>
         ))}
       </div>
-      {tab !== "Overview" && (
+      {tab !== "Overview" && tab !== "Matches" && (
         <button
           className="track-compact"
           aria-expanded={!collapsed}
@@ -1100,24 +1125,28 @@ export function Inspector({ trigger }) {
       <div className="details" key={t.id + tab}>
         {tab === "Overview" ? (
           <>
-            <Hero t={t} colors={colors} onLoad={onLoad} />
-            <Harmonic t={t} filter={filter} setFilter={setFilter} />
-            <Ribbon t={t} active={active && !readOnly && !t.away} />
-            <MixNext key={filter} t={t} matches={matches} filter={filter} />
+            <Hero t={t} onLoad={onLoad} />
+            {!finder && <MixNext key={filter} t={t} matches={matches} filter={filter} />}
+            <details className="overview-tools">
+              <summary>Harmonic and cue tools</summary>
+              <Harmonic t={t} filter={filter} setFilter={setFilter} />
+              <Ribbon t={t} active={active && !readOnly && !t.away && !t.offline} />
+            </details>
             {t.notes && <p className="notes">{t.notes}</p>}
             {t.away && <p className="minor">Add the file to play it.</p>}
+            {t.offline && <p className="minor">Audio is offline. Reconnect the drive or locate the file.</p>}
             {t.tempoVariable && <p className="minor">Variable tempo</p>}
             {t.estimatedGenre && <p className="minor">Estimated genre</p>}
           </>
         ) : tab === "Analysis" ? (
           <Analysis t={t} />
         ) : tab === "Cues" ? (
-          <CuePanel t={t} active={active && !readOnly && !t.away} />
+          <CuePanel t={t} active={active && !readOnly && !t.away && !t.offline} />
         ) : (
           <MatchList t={t} matches={matches} />
         )}
       </div>
-      <Footer t={t} />
+      <Footer key={t.id} t={t} />
     </motion.aside>
   );
 }
