@@ -259,8 +259,43 @@ export function useTouchReorder(move) {
     onPointerCancel: clear,
   };
 }
+export function FilterPills() {
+  const { filters, setFilters, finder } = useApp();
+  return (
+    <div className={finder ? "finder-filters" : "pills"}>
+      {Object.entries(filters).map(([name, value]) => {
+        const label = {
+          minBpm: "Min BPM",
+          maxBpm: "Max BPM",
+          minEnergy: "Min energy",
+          maxEnergy: "Max energy",
+          minDance: "Min dance",
+          bpmSource: "Tempo source",
+          noGrid: "No beat grid",
+          compatible: "Compatible keys",
+        }[name] || name;
+        const text = label + (value === "on" ? "" : " " + value);
+        return (
+          <button
+            key={name}
+            title={"Remove " + name}
+            aria-label={"Remove " + text}
+            onClick={() => setFilters(old => {
+              const next = { ...old };
+              delete next[name];
+              if (name === "key") delete next.compatible;
+              return next;
+            })}
+          >
+            <span>{text}</span> <X size={12} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 export function BasketButton({ t, size }) {
-  const { basketIds, addToBasket, removeFromBasket } = useApp();
+  const { basketIds, addToBasket, removeFromBasket, notify, finder } = useApp();
   const inside = basketIds.has(t.id);
   return (
     <Button
@@ -272,6 +307,12 @@ export function BasketButton({ t, size }) {
       onClick={(e) => {
         e.stopPropagation();
         (inside ? removeFromBasket : addToBasket)([t.id]);
+        if (inside && finder) {
+          notify("Removed from basket.", {
+            label: "Undo",
+            run: () => { addToBasket([t.id]); notify("Restored to basket."); },
+          });
+        }
       }}
     />
   );

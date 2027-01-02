@@ -202,7 +202,7 @@ export function drawLane(g, f) {
   const beats =
     f.grid && end > start
       ? beatsBetween(f.grid, Math.max(0, from) - 1e-3, Math.min(duration, to) + 1e-3, 4096).filter(
-          (b) => b.time > -1e-6 && b.time <= duration,
+          (b) => b.time > -1e-6 && b.time <= duration && (!f.showBeat || f.showBeat(b.time)),
         )
       : [];
 

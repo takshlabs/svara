@@ -4,8 +4,17 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 ## [Unreleased]
 
+## [0.9.3] - 2027-01-03
+
+### Added
+
+- In Transition preview, drag either waveform to move through the mix. Use cue jumps, beat loops, and grid snapping to adjust the fade. Select **Save mix** to keep the cues and fade settings. See [Transition preview](docs/TRANSITION-PREVIEW.md).
+
 ### Changed
 
+- In a DJ set with chapters, use **Find tracks** to search and preview a mix. **Insert after** sets the track that Srāva uses for suggestions. Selecting or playing another track keeps this choice.
+- Use the arrows in **Find tracks** to return to an earlier search in the same set. Search history lasts until you close the app. Use the basket to keep tracks for later.
+- Transition preview checks the beat grids across the fade. When it cannot confirm alignment, it plays at the original speeds.
 - All Tracks, Favorites, Recently Added and linked lists use one track table. Labels align with their values in every style. Narrow windows remove optional columns instead of scrolling sideways. See [the track table specification](docs/TRACK-TABLE.md).
 - Click the artwork to play a track. Favorite, Add to set and More keep their own column.
 - The Columns menu is at the end of the header. Right-click the header to open it. Hidden columns stay with the library.
@@ -16,6 +25,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 - Menus, the command palette and view buttons use sentence case. The track menu says "Add to basket".
 - Settings has one Close button.
 - Focus rings and drop targets use the style accent color.
+- Windows uses one title bar and supports import from multiple folders. A second launch opens the existing window.
 
 ### Fixed
 
@@ -25,7 +35,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 - Zooming in Scatter Map on a very large selection no longer fails in WebKit.
 - The Filters button tells screen readers how many filters are on. "Add tracks" and "Back" buttons have names that match their text.
 
-## [1.0.0] - 2027-01-01
+### Other changes since 0.9.0
 
 - Add welcome screens for sign-in and saved sessions. Open the library from the welcome screen or turn on auto-open.
 - Manage your profile, devices, subscription, receipts, and privacy settings from the User Button.
@@ -84,8 +94,8 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [
 
 - Added the resizable track inspector, live cue controls, and compact window layout.
 
-[Unreleased]: https://github.com/takshlabs/svara/compare/v1.0.0...main
-[1.0.0]: https://github.com/takshlabs/svara/compare/v0.9.0...v1.0.0
+[Unreleased]: https://github.com/takshlabs/svara/compare/v0.9.3...main
+[0.9.3]: https://github.com/takshlabs/svara/compare/v0.9.0...v0.9.3
 [0.9.0]: https://github.com/takshlabs/svara/tree/v0.9.0
 [0.8.5]: https://github.com/takshlabs/svara/tree/v0.8.5
 [0.8.1]: https://github.com/takshlabs/svara/tree/0.8.1

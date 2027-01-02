@@ -1,23 +1,43 @@
-export function gridAt(track, seconds) {
-  const grid = track.rekordbox?.tempos;
-  if (grid?.length) {
-    const i = grid.findLastIndex((segment) => segment.time <= seconds);
-    const current = grid[Math.max(i, 0)];
-    const next = grid[Math.max(i, 0) + 1];
-    return { ...current, next: next?.time, source: "Rekordbox" };
-  }
-  if (
-    !track.bpm ||
-    track.tempoVariable ||
-    (track.detectedBpm && Math.abs(track.detectedBpm / track.bpm - 1) > 0.015)
-  )
-    return null;
+import { beatGrid, segmentAt } from "./beatgrid.mjs";
+
+// A checked preview is temporary. Never replace a DJ's grid or write an
+// inferred phase back to the collection.
+export function previewTrack(track, analysis) {
+  const grid = beatGrid(track);
+  const authored = grid && grid.source !== "Estimate";
   return {
-    time: track.phase || 0,
-    bpm: track.bpm,
-    meter: "4/4",
-    beat: 1,
-    source: "Estimate",
+    ...track,
+    analysis,
+    ...(!authored && {
+      tempoVariable: !analysis.pulse,
+      phase: analysis.pulse?.phase ?? track.phase,
+    }),
+  };
+}
+
+export function supported(track, start, end = start) {
+  const pulse = track.analysis?.pulse;
+  if (!pulse) return !!beatGrid(track);
+  const { span, windows } = pulse;
+  const first = Math.floor((start + 0.001) / span);
+  const last = Math.max(first, Math.floor((end - 0.001) / span));
+  for (let i = first; i <= last; i++) {
+    if (!windows[i]) return false;
+  }
+  return true;
+}
+
+export function gridAt(track, seconds) {
+  const grid = beatGrid(track);
+  if (!grid) return null;
+  const s = segmentAt(grid, seconds);
+  return {
+    time: s.time,
+    bpm: s.bpm,
+    meter: s.meterText,
+    beat: s.beatInBar + 1,
+    next: grid.segments[grid.segments.indexOf(s) + 1]?.time,
+    source: track.analysis?.pulse ? "Checked" : grid.source,
   };
 }
 export function positionOnGrid(
@@ -47,13 +67,22 @@ export function positionOnGrid(
   )
     return seconds;
   if (
-    grid.source === "Rekordbox" &&
+    grid.source !== "Estimate" &&
+    grid.source !== "Checked" &&
     result < grid.time &&
-    track.rekordbox.tempos[0] !== undefined &&
-    grid.time !== track.rekordbox.tempos[0].time
+    grid.time !== beatGrid(track).segments[0].time
   )
     return seconds;
   return result;
+}
+function manualCue(track, pattern) {
+  return track.cues.find(
+    (c) =>
+      !c.suggested &&
+      pattern.test(c.name) &&
+      c.time >= 0 &&
+      c.time < track.duration,
+  )?.time;
 }
 export function nearestNamedCue(track, names) {
   const cues = [...track.cues, ...(track.suggested || [])];
@@ -74,7 +103,7 @@ export function tempoChange(from, to) {
   );
 }
 // Prefer a DJ's own drop marker. A measured peak is only an estimate.
-export function dropTarget(track) {
+export function dropTarget(track, fade = 0) {
   const valid = (n) => Number.isFinite(n) && n > 0 && n < track.duration;
   const cue = track.cues.find(
     (c) => !c.suggested && /\bdrop\b/i.test(c.name) && valid(c.time),
@@ -84,7 +113,17 @@ export function dropTarget(track) {
     (c) => !c.suggested && /^peak$/i.test(c.name) && valid(c.time),
   );
   if (peak) return { time: peak.time, label: "Peak cue" };
-  if (valid(track.drop)) return { time: track.drop, label: "Estimated peak" };
+  if (valid(track.analysis?.drop)) {
+    const { drop, alternatives } = track.analysis;
+    // A later reprise is preferable to a lead-in without a reliable pulse.
+    const time =
+      [drop, ...(alternatives || [])].find(
+        (t) => t >= fade && supported(track, t - fade, t + 0.01),
+      ) ?? drop;
+    return { time, label: "Bass rise", inferred: true };
+  }
+  if (valid(track.drop))
+    return { time: track.drop, label: "Estimated peak", inferred: true };
   return null;
 }
 
@@ -98,40 +137,60 @@ export function transitionPlan(
     sync = true,
     startA,
     startB,
+    exactCues = false,
     tail = 8,
     target,
     nudge = 0,
     bass = true,
   } = {},
 ) {
-  const drop =
-    target === undefined
-      ? dropTarget(b)
-      : target === null
-        ? null
-        : { time: target, label: "Cue" };
   const bar = (g) => ((parseInt(g?.meter) || 4) * 60) / (g?.bpm || 120);
+  const manualA = manualCue(a, /^(mix[ -]?out|outro)\b/i);
+  const release = a.analysis?.release;
   const hintA =
-    startA ?? nearestNamedCue(a, ["mix out", "outro"]) ?? a.duration;
+    startA ??
+    manualA ??
+    release ??
+    nearestNamedCue(a, ["mix out", "outro"]) ??
+    a.duration;
   const aBar = bar(gridAt(a, hintA) || { bpm: a.bpm });
-  const limit = Math.max(0, a.duration - (fadeSeconds ?? bars * aBar));
-  const autoA = Math.max(0, Math.min(hintA, limit));
+  const fade = Math.min(80, fadeSeconds ?? bars * aBar);
+  const limit = Math.max(0, a.duration - fade);
+  const autoA = Math.max(
+    0,
+    Math.min(manualA === undefined && release ? release - fade : hintA, limit),
+  );
   const snap = (track, time) => {
     const point = positionOnGrid(track, time, true);
     return point === time ? positionOnGrid(track, time, true, "after") : point;
   };
   const out =
     startA === undefined
-      ? positionOnGrid(a, autoA, true, "before")
-      : sync
+      ? (manualA ?? positionOnGrid(a, autoA, true, "before"))
+      : sync && !exactCues
         ? snap(a, startA)
         : startA;
   const ga = gridAt(a, out);
   const beat = 60 / (ga?.bpm || a.bpm || 120);
   const barA = beat * (parseInt(ga?.meter) || 4);
   const desired = Math.min(80, fadeSeconds ?? bars * barA);
+  const overlap = Math.min(desired, a.duration - out);
+  const shiftB = tempoChange(ga?.bpm, b.bpm).shift;
+  const targetFade =
+    sync && Math.abs(shiftB) <= 0.12 ? overlap * (1 + shiftB) : overlap;
+  const suggested = dropTarget(b, targetFade);
+  const drop =
+    target === undefined
+      ? suggested
+      : target === null
+        ? null
+        : { time: target, label: "Cue" };
   const intro =
-    nearestNamedCue(b, ["intro", "mix in"]) ?? gridAt(b, 0)?.time ?? 0;
+    manualCue(b, /^(mix[ -]?in|intro)\b/i) ??
+    b.analysis?.intro ??
+    nearestNamedCue(b, ["intro", "mix in"]) ??
+    gridAt(b, 0)?.time ??
+    0;
   const hintB = startB ?? drop?.time ?? intro;
   const localB = gridAt(b, hintB);
   const initial = tempoChange(ga?.bpm, localB?.bpm);
@@ -139,12 +198,19 @@ export function transitionPlan(
     sync && initial.shift !== null && Math.abs(initial.shift) <= 0.12
       ? 1 + initial.shift
       : 1;
-  const overlap = Math.min(desired, a.duration - out);
   const autoB = drop
     ? Math.max(0, drop.time - overlap * rate)
     : Math.max(0, intro);
+  const mixIn =
+    target === undefined && (!drop || drop.inferred)
+      ? manualCue(b, /^mix[ -]?in\b/i)
+      : undefined;
   const downbeat =
-    startB === undefined ? snap(b, autoB) : sync ? snap(b, startB) : startB;
+    startB === undefined
+      ? (mixIn ?? snap(b, autoB))
+      : sync && !exactCues
+        ? snap(b, startB)
+        : startB;
   const incoming = Math.max(0, Math.min(b.duration, downbeat + nudge / 1000));
   const gb = gridAt(b, downbeat);
   const { factor, shift } = tempoChange(ga?.bpm, gb?.bpm);
@@ -165,7 +231,10 @@ export function transitionPlan(
           : crosses(ga, out + overlap) ||
               crosses(gb, incoming + overlap * (1 + shift))
             ? "Grid changes during the fade"
-            : "";
+            : !supported(a, out, out + overlap) ||
+                !supported(b, downbeat, downbeat + overlap * (1 + shift))
+              ? "Weak beat grid in the fade"
+              : "";
   // When sync is unavailable, keep manual cue times exact.
   if (reason && sync) {
     return {
@@ -176,6 +245,7 @@ export function transitionPlan(
         sync: false,
         startA,
         startB,
+        exactCues,
         tail,
         target,
         nudge,
@@ -214,6 +284,7 @@ export function transitionPlan(
   return {
     out,
     incoming,
+    downbeat,
     duration,
     bass,
     speed,
@@ -227,6 +298,7 @@ export function transitionPlan(
     total,
     beat,
     barA,
+    suggested,
     drop,
     dropAt,
     skip,

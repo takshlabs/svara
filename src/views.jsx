@@ -937,19 +937,26 @@ function SetTimeline({ tracks, chapters, selectChapter }) {
     </div>
   );
 }
-export function SetView({ list }) {
-  const { byId, saveList, setModal, select, toggle, selected, library, notify, checks, setChecks } =
+export function SetView({ list, open, setOpen }) {
+  const { finder, openFinder, byId, saveList, setModal, select, toggle, selected, library, notify, checks, setChecks } =
     useApp();
-  const [index, setIndex] = useState(0);
+  const [playlistIndex, setPlaylistIndex] = useState(0);
+  const index = finder?.chapter ?? playlistIndex;
+  function setIndex(chapter) {
+    if (!finder) return setPlaylistIndex(chapter);
+    if (chapter !== ci) finder.visit({ chapter, afterId: list.chapters[chapter].ids.at(-1) });
+  }
   const anchor = useRef(null);
   const touchReorder = useTouchReorder(move);
   const ci = Math.min(index, list.chapters.length - 1);
   const chapters = list.chapters,
     c = chapters[ci];
-  const ids = chapters.flatMap((c) => c.ids),
+  const ids = useMemo(() => chapters.flatMap(c => c.ids), [chapters]),
     used = new Set(ids);
   const prior = chapters.slice(0, ci + 1).flatMap((c) => c.ids);
-  const seed = byId.get(prior.at(-1));
+  const reference = c.ids.indexOf(finder?.afterId);
+  const slot = reference < 0 ? c.ids.length : reference + 1;
+  const seed = byId.get(prior[prior.length - c.ids.length + slot - 1]);
   function save(chapters) {
     return saveList({ ...list, chapters });
   }
@@ -993,12 +1000,16 @@ export function SetView({ list }) {
   function add(...added) {
     const fresh = added.filter((id) => byId.has(id) && !used.has(id));
     if (!fresh.length) return false;
-    return update({ ids: [...c.ids, ...fresh] });
+    const ids = c.ids.slice();
+    ids.splice(slot, 0, ...fresh);
+    if (finder) finder.visit({ afterId: fresh.at(-1) });
+    return update({ ids });
   }
   const sequence = ids.map((id) => byId.get(id)).filter(Boolean);
   return (
-    <div className="scroll content builder">
+    <div className={"scroll content builder" + (finder ? " set-editor" : "")}>
       <div className="running-order">
+        {finder && !open && <Button className="finder-reopen" icon={Plus} onClick={openFinder}>Find tracks</Button>}
         {!!sequence.length && (
           <SetTimeline
             tracks={sequence}
@@ -1157,14 +1168,15 @@ export function SetView({ list }) {
           })}
         </div>
       </div>
-      <TrackPicker
+      {(!finder || open) && <TrackPicker
+        hideFinder={() => setOpen(false)}
         title="Add tracks"
         ids={ids}
         before={seed}
         target={c.target}
         add={add}
         contextKey={ci}
-      />
+      />}
     </div>
   );
 }

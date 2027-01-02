@@ -10,6 +10,8 @@ import { Library, writeUpload } from "./library.mjs";
 import { existsSync, readFileSync, rmSync, appendFileSync, mkdtempSync } from "node:fs";
 import { mkdtemp, rename, rm, stat, unlink } from "node:fs/promises";
 import { transition } from "./transition.mjs";
+import { analyzeTransitionDeck } from "./transition-analysis.mjs";
+import { previewTrack } from "../src/grid.mjs";
 import { discoverRekordboxXml } from "./rekordbox-discovery.mjs";
 import { stopDecoders } from "./source.mjs";
 import { manifest, trackPathKey } from "./formats.mjs";
@@ -112,6 +114,22 @@ const library = new Library(root),
   uploads = new Map(),
   sources = new Map(),
   sourceTokens = new Map();
+function detailFor(id) {
+  if (typeof id !== "string") throw Error("Select a track.");
+  if (detailJobs.has(id)) return detailJobs.get(id);
+  if (detailJobs.size >= 4 || restoring) return Promise.resolve(null);
+  const signal = pilotWork.signal;
+  const job = measureDetail(() => library.detailWave(id, signal)).finally(() => detailJobs.delete(id));
+  detailJobs.set(id, job);
+  return job;
+}
+
+async function transitionDeck(id) {
+  const track = library.get(id);
+  const detail = await detailFor(id).catch(() => null);
+  return { detail, analysis: analyzeTransitionDeck(track, detail) };
+}
+
 let accountExport;
 let backup, preparingBackup = false, restoring = false, reviewing = 0, learning = false;
 const account = new Account({ dir: root, cloud: publicConfig.cloud ?? process.env.SVARA_CLOUD_URL,
@@ -628,8 +646,14 @@ const server = http.createServer(async (req, res) => {
         return send(accountInfo());
       case "/save-mix":
         return send(library.saveMix(b));
-      case "/transition":
-        return await transition(library, b, res);
+      case "/transition": {
+        const decks = b.checkGrid && await Promise.all([b.from, b.to].map(async id => {
+          const { analysis } = await transitionDeck(id);
+          return previewTrack(library.get(id), analysis);
+        }));
+        if (!res.destroyed) await transition(library, b, res, decks || undefined);
+        return;
+      }
       case "/track-bitrates":
         return send(await library.backfillBitrates());
       case "/library": {
@@ -733,16 +757,10 @@ const server = http.createServer(async (req, res) => {
         const data = await wave.measurement;
         return send(wave === nativeWave ? data : null);
       }
-      case "/wave-detail": {
-        if (typeof b.id !== "string") throw Error("Select a track.");
-        if (detailJobs.has(b.id)) return send(await detailJobs.get(b.id));
-        if (detailJobs.size >= 4 || restoring) return send(null);
-        const signal = pilotWork.signal;
-        const job = measureDetail(() => library.detailWave(b.id, signal))
-          .finally(() => detailJobs.delete(b.id));
-        detailJobs.set(b.id, job);
-        return send(await job);
-      }
+      case "/wave-detail":
+        return send(await detailFor(b.id));
+      case "/transition-deck":
+        return send(await transitionDeck(b.id));
       case "/status":
         return send(library.job);
       case "/edit":

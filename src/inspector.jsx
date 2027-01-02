@@ -298,7 +298,7 @@ function QuickTags({ t }) {
 }
 
 function Hero({ t, onLoad }) {
-  const { setModal, go, setFilters, setSearch } = useApp();
+  const { setModal, filterLibrary } = useApp();
   return (
     <section className="track-hero">
       <div className="hero-identity">
@@ -310,9 +310,7 @@ function Hero({ t, onLoad }) {
             <Fav t={t} />
           </div>
           <button className="artist-filter" title={"Show tracks by " + t.artist} onClick={() => {
-            go("all");
-            setSearch("");
-            setFilters({ artist: t.artist });
+            filterLibrary({ artist: t.artist });
           }}>{t.artist}</button>
           <QuickTags t={t} />
         </div>
@@ -370,9 +368,17 @@ function neighbors(key) {
   ];
 }
 function Harmonic({ t, filter, setFilter }) {
-  const { go, setFilters, setSearch } = useApp();
+  const { filterLibrary, finder, openFinder, list } = useApp();
   const keys = neighbors(t.key);
-  const toggle = (k) => setFilter(k === filter ? "" : k);
+  function toggle(k) {
+    if (!finder) return setFilter(k === filter ? "" : k);
+    openFinder();
+    const chapter = list.chapters.findIndex(c => c.ids.includes(t.id));
+    const reference = chapter < 0 ? {} : { chapter, afterId: t.id };
+    finder.visit(k === "tempo"
+      ? { ...reference, scope: "tempo" }
+      : { ...reference, scope: "all", filters: { ...finder.filters, key: k } });
+  }
   if (!keys.length && !t.bpm) return null;
   return (
     <section className="harmonic">
@@ -405,9 +411,7 @@ function Harmonic({ t, filter, setFilter }) {
               }
               onClick={(e) => {
                 if (e.shiftKey) {
-                  go("all");
-                  setSearch("");
-                  setFilters({ key });
+                  filterLibrary({ key });
                 } else toggle(key);
               }}
             >
@@ -962,6 +966,8 @@ function Analysis({ t }) {
 }
 export function Inspector({ trigger }) {
   const {
+    finder,
+    openFinder,
     selected,
     checks,
     setChecks,
@@ -993,7 +999,7 @@ export function Inspector({ trigger }) {
   const matches = useRankedMatches(
     t,
     tracks,
-    checks.length < 2 && (tab === "Overview" || tab === "Matches"),
+    !finder && checks.length < 2 && (tab === "Overview" || tab === "Matches"),
   );
   const index = useMemo(
     () => rows.findIndex((row) => row.id === t?.id),
@@ -1091,11 +1097,11 @@ export function Inspector({ trigger }) {
         {tabs.map((x) => (
           <button
             key={x}
-            aria-label={x}
+            aria-label={finder && x === "Matches" ? "Return to track search" : x}
             aria-pressed={tab === x}
-            onClick={() => setTab(x)}
+            onClick={() => finder && x === "Matches" ? openFinder() : setTab(x)}
           >
-            {x === "Analysis" ? "Data" : x}
+            {x === "Analysis" ? "Data" : finder && x === "Matches" ? "Search" : x}
             {x === "Cues" && t.cues.length > 0 && (
               <small>{t.cues.length}</small>
             )}
@@ -1120,7 +1126,7 @@ export function Inspector({ trigger }) {
         {tab === "Overview" ? (
           <>
             <Hero t={t} onLoad={onLoad} />
-            <MixNext key={filter} t={t} matches={matches} filter={filter} />
+            {!finder && <MixNext key={filter} t={t} matches={matches} filter={filter} />}
             <details className="overview-tools">
               <summary>Harmonic and cue tools</summary>
               <Harmonic t={t} filter={filter} setFilter={setFilter} />

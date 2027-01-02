@@ -60,8 +60,10 @@ export function validateTransition(a, b, options) {
           "bass",
           "startA",
           "startB",
+          "exactCues",
         ].includes(k),
     ) ||
+    (options.exactCues !== undefined && typeof options.exactCues !== "boolean") ||
     typeof options.sync !== "boolean" ||
     typeof options.bass !== "boolean" ||
     !Number.isFinite(options.nudge ?? 0) ||
@@ -86,9 +88,8 @@ export function validateTransition(a, b, options) {
     throw Error("Select an earlier cue.");
   return plan;
 }
-export async function transition(library, { from, to, options }, res) {
-  const a = library.get(from),
-    b = library.get(to);
+export async function transition(library, { from, to, options }, res, decks) {
+  const [a, b] = decks ?? [library.get(from), library.get(to)];
   const plan = validateTransition(a, b, options);
   const controller = new AbortController();
   let worker;
@@ -133,6 +134,8 @@ export async function transition(library, { from, to, options }, res) {
     });
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("X-Sample-Rate", rate);
+    const { out, incoming, duration, lead, total } = plan;
+    res.setHeader("X-Transition-Timing", JSON.stringify({ out, incoming, duration, speed, lead, total, skip }));
     res.setHeader("X-Levels", Buffer.from(levels).toString("base64"));
     if (colors?.length === 2) res.setHeader("X-Wave-Colors", colors.join(","));
     res.end(Buffer.from(output.buffer));

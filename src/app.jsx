@@ -44,6 +44,7 @@ import {
   Context,
   api,
   Button,
+  FilterPills,
   total,
   Empty,
   modKey,
@@ -101,6 +102,8 @@ import "./ux.css";
 import "./brand/theme.css";
 import "./track-table.css";
 import "./native-win.css";
+import { useSetSearch } from "./set-search";
+import "./set-search.css";
 import { appearance } from "./appearance.mjs";
 import { loadPoint } from "./cue-standards.mjs";
 const nav = [
@@ -190,8 +193,8 @@ function App() {
     [modal, setDialog] = useState(null),
     [drawerState, setDrawerState] = useState(null),
     [queueIds, setQueueIds] = useState(null),
-    [search, setSearch] = useState(""),
-    [filters, setFilters] = useState({}),
+    [viewSearch, setViewSearch] = useState(""),
+    [viewFilters, setViewFilters] = useState({}),
     [sorting, setSorting] = useState({}),
     [hiddenTrackColumns, setTrackColumns] = useState([]),
     [order, setManual] = useState(null),
@@ -484,13 +487,28 @@ function App() {
   const canvas = list?.kind === "set" && (list.canvas || !!flow);
   const collapsed = manualNav ?? (narrow || exploring || list?.kind === "set");
   const usesPicker = list && !list.origin;
+  const finder = useSetSearch(usesPicker && !canvas && list.kind === "set" ? list : null);
+  const search = finder?.search ?? viewSearch;
+  const filters = finder?.filters ?? viewFilters;
+  const setSearch = finder ? value => finder.visit({ search: value }) : setViewSearch;
+  const setFilters = finder
+    ? value => finder.visit({ filters: typeof value === "function" ? value(filters) : value })
+    : setViewFilters;
+  function openFinder() {
+    if (finder) {
+      setPanel(false);
+      setPickerOpen(true);
+      if (finder.saved) finder.toggleBasket();
+    }
+    requestAnimationFrame(() => pickerField.current?.focus());
+  }
   const trackIndex = useMemo(
     () => new Map(tracks.map((t) => [t.id, indexTrack(t)])),
     [tracks],
   );
   const smart = useMemo(() => parseQuery(search.startsWith(">") ? "" : search), [search]);
   const terms = useMemo(() => searchTerms(smart.text), [smart]);
-  const details = (!linear && drawer === "queue") || (canvas && panel !== true)
+  const details = (!linear && drawer === "queue") || ((canvas || finder) && panel !== true)
     ? false
     : exploring
       ? explorePanel
@@ -576,6 +594,7 @@ function App() {
       : q.indexOf(selected);
   }
   const navigate = (id) => {
+    if (finder && id === page) return;
     const first = lists
       .find((list) => list.id === id)
       ?.chapters.flatMap((c) => c.ids)
@@ -592,9 +611,9 @@ function App() {
     setPage(id);
     if (!narrow && (canvas || lists.find(l=>l.id===id)?.kind==="set")) setPanel(null);
     setPickerOpen(true);
-    setSearch("");
+    setViewSearch("");
     setChecks([]);
-    setFilters({});
+    setViewFilters({});
     setManual(null);
     setSorting({});
     setTab("Overview");
@@ -620,8 +639,8 @@ function App() {
       layout,
     },
     restore: (saved) => {
-      setSearch(saved.search);
-      setFilters(saved.filters);
+      setViewSearch(saved.search);
+      setViewFilters(saved.filters);
       setSorting(saved.sorting);
       setManual(saved.order);
       setPanel(saved.panel);
@@ -751,6 +770,7 @@ function App() {
     }
   }
   function clearFilters() {
+    if (finder) return finder.visit({ filters: {}, favorites: false, scope: "all" });
     const before = { search, filters };
     if (!search && !Object.keys(filters).length) return;
     setSearch("");
@@ -1193,6 +1213,13 @@ function App() {
     search,
     setSearch,
     pickerField,
+    finder,
+    openFinder,
+    filterLibrary: criteria => {
+      go("all");
+      setViewSearch("");
+      setViewFilters(criteria);
+    },
     filters,
     setFilters,
     sorting,
@@ -1547,7 +1574,7 @@ function App() {
             <Button
               icon={Plus}
               label="Add tracks"
-              onClick={() => pickerField.current?.focus()}
+              onClick={openFinder}
             >
               <span>Add tracks</span>
             </Button>
@@ -1651,7 +1678,11 @@ function App() {
             </button>
           </div>
           {linear && <TabStrip navigation={navigation}/>}
-          <div className="search" data-no-drag onClick={e=>{if(!e.target.closest("button"))field.current?.focus()}}>
+          {finder ? (
+            <button type="button" className="search" data-no-drag aria-label="Search" onClick={openFinder}>
+              <Find size={14} /><kbd>{shortcut("K")}</kbd>
+            </button>
+          ) : <div className="search" data-no-drag onClick={e=>{if(!e.target.closest("button"))field.current?.focus()}}>
             {linear ? <Find size={14}/> : <Search size={14}/> }
             <input
               ref={field}
@@ -1680,7 +1711,7 @@ function App() {
             ) : (
               <kbd>{modKey === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
             )}
-          </div>
+          </div>}
           <div className="top-right">
             {job.busy ? (
               <span className="status" title={job.name} role="status" data-no-drag>
@@ -1849,35 +1880,8 @@ function App() {
           <div key="workspace" className="workspace">
             <PlanBar />
             {!linear && viewHeader}
-            {numFilters > 0 && page !== "collection" && (
-              <div className="pills">
-                {Object.entries(filters).map(([name, value]) => (
-                  <button
-                    key={name}
-                    title={"Remove " + name}
-                    onClick={() =>
-                      setFilters((old) => {
-                        const next = { ...old };
-                        delete next[name];
-                        if (name === "key") delete next.compatible;
-                        return next;
-                      })
-                    }
-                  >
-                    {{
-                      minBpm: "Min BPM",
-                      maxBpm: "Max BPM",
-                      minEnergy: "Min energy",
-                      maxEnergy: "Max energy",
-                      minDance: "Min dance",
-                      bpmSource: "BPM source",
-                      noGrid: "No beat grid",
-                      compatible: "Compatible keys",
-                    }[name] || name}{" "}
-                    {value === "on" ? "" : value} <X size={12} />
-                  </button>
-                ))}
-              </div>
+            {!finder && numFilters > 0 && page !== "collection" && (
+              <FilterPills />
             )}
             {page === "collection" ? (
               <Collection search={search} />
@@ -1897,7 +1901,7 @@ function App() {
                 setOpen={setPickerOpen}
               />
             ) : list && !list.origin ? (
-              <SetView key={page} list={list} />
+              <SetView key={page} list={list} open={pickerOpen && !details} setOpen={setPickerOpen} />
             ) : page === "map" && tracks.length ? (
               <ScatterMap rows={rows} />
             ) : page === "graph" && tracks.length ? (

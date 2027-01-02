@@ -222,6 +222,8 @@ export function WorkspaceTools({
     search,
     setSearch,
     pickerField,
+    finder,
+    openFinder,
     edit,
     panel,
     setPanel,
@@ -359,6 +361,7 @@ export function WorkspaceTools({
       if (cmd) {
         if (e.code === "KeyK" || e.key.toLowerCase()==="k") {
           e.preventDefault();
+          if (finder) return openFinder();
           setPalette(true);
           if (usesPicker && canvas) setPickerOpen(true);
           requestAnimationFrame(() => {
